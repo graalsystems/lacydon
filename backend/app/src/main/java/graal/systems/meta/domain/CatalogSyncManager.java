@@ -33,6 +33,8 @@ import graal.systems.security.rbac.RbacService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.ReactiveTransactionManager;
+import org.springframework.transaction.reactive.TransactionalOperator;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
@@ -40,13 +42,19 @@ import reactor.core.scheduler.Schedulers;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 
 /**
  * The synchronization of the governance catalog with the TECHNICAL catalog (2026-10-19). Before: Iceberg
@@ -58,6 +66,9 @@ import java.util.concurrent.atomic.AtomicInteger;
  *   <li>the COMPLETE list of the tables of the tenant's namespace ({@code t_<tenant>}), bounded to
  *       {@value #MAX_TABLES};</li>
  *   <li>the {@value #LAYER} layer and the namespace database, created if there is something to put there;</li>
+ *   <li>first, the renames: a table is recognized by its Iceberg UUID, a column by its field id, and
+ *       keeps its row, hence its governance. A name the catalog knows keeps its row; a row whose name is
+ *       taken again soon after takes it back; a classification is never lost ({@link CatalogRenames});</li>
  *   <li>each table created or updated — TECHNICAL columns only: the description, the
  *       owner, the tags, the glossary and the certification are never rewritten; a table whose
  *       metadata file has not changed is not touched;</li>
@@ -67,6 +78,10 @@ import java.util.concurrent.atomic.AtomicInteger;
  *       governance remains; a table recreated under the same name becomes {@code active} again). Nothing is
  *       marked if the list was truncated or failed.</li>
  * </ol>
+ *
+ * <p>A table is written in one transaction (name, technical columns, columns, classifications): a reader
+ * never sees a new name without what protects it, and a failure leaves the row as it was. Tables that
+ * pass data to one another in a rename share that transaction.</p>
  *
  * <h2>Several replicas</h2>
  * <p>One LEASE per tenant and per layer ({@code s_meta.catalog_sync}, taken by an atomic write):
@@ -94,6 +109,8 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
     static final int MAX_REPLAYS = 2;
     static final int MAX_COLUMN_NAME = 100;
     static final Duration LEASE = Duration.ofMinutes(15);
+    /** How long a name a row was renamed from takes that row back: longer than any replacement by rename. */
+    static final Duration NAME_RETURN = Duration.ofHours(24);
     static final String REPLICA = java.util.Optional.ofNullable(System.getenv("HOSTNAME")).filter(h -> !h.isBlank()).orElse("local");
 
     private final ObjectProvider<TechnicalCatalogAdapter> technical;
@@ -112,6 +129,18 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setExternal(ObjectProvider<graal.systems.meta.adapter.ExternalCatalogAdapter> external) {
         this.external = external;
+    }
+
+    private ReactiveTransactionManager transactionManager;
+
+    /** The database's; without one (unit tests), each write commits on its own. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setTransactionManager(ReactiveTransactionManager transactionManager) {
+        this.transactionManager = transactionManager;
+    }
+
+    private Mono<Void> inTransaction(Mono<Void> work) {
+        return this.transactionManager == null ? work : TransactionalOperator.create(this.transactionManager).transactional(work);
     }
 
     graal.systems.meta.adapter.ExternalCatalogAdapter external() {
@@ -301,10 +330,10 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
                                 .flatMap(layer -> database(tenant, layer, namespace)
                                         .flatMap(database -> this.tables.findTables(tenant, layer, database)
                                                 .collectMap(Table::getTechnicalName)
-                                                .flatMap(known -> Flux.fromIterable(engineTables)
-                                                        .concatMap(et -> upsert(tenant, layer, database, known.get(et.name()), et, counts, iceberg()))
-                                                        .then(Mono.defer(() -> truncated ? Mono.empty()
-                                                                : dropMissing(tenant, database, known, engineTables, counts))))))
+                                                .flatMap(before -> write(tenant, layer, database, before, engineTables, truncated,
+                                                        counts, iceberg())
+                                                        .flatMap(known -> truncated ? Mono.empty()
+                                                                : dropMissing(tenant, database, known, engineTables, counts)))))
                                 // the report is built AFTER the pass (thenReturn would evaluate it at assembly, counters at 0)
                                 .then(Mono.fromSupplier(() -> report(trigger, started, engineTables.size(), counts, truncated)));
                     });
@@ -363,6 +392,206 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
                 }));
     }
 
+    // --- renames ----------------------------------------------------------------------------------
+
+    /** The classification the column of a field id had before the pass wrote anything. */
+    private record Former(String fieldId, String classification) {
+    }
+
+    /**
+     * The engine tables of a database carried over: first the renames, then what each written table must
+     * keep of the classifications (read before any write), then the writes. Returns the catalog tables by
+     * their names after the renames.
+     *
+     * @param partial {@code listed} is not the whole database: a name that is not in it may still exist
+     */
+    private Mono<Map<String, Table>> write(Tenant tenant, Layer layer, Database database, Map<String, Table> before,
+                                           List<EngineTable> listed, boolean partial, Counts counts, Kind kind) {
+        return (partial ? stillThere(tenant, database, before, listed) : Mono.just(List.<EngineTable>of())).flatMap(there -> {
+            List<EngineTable> present = Stream.concat(listed.stream(), there.stream()).toList();
+            // An unreadable table is present, but there is nothing to write from it.
+            List<EngineTable> written = Stream.concat(listed.stream(), there.stream().filter(t -> t.metadataLocation() != null)).toList();
+            Followed followed = follow(tenant, database, before, present);
+            Map<String, Table> known = followed.known();
+            Map<String, List<Table>> carriers = new HashMap<>();
+            written.stream().filter(et -> et.uuid() != null && !upToDate(known.get(et.name()), et))
+                    .forEach(et -> carriers.put(et.name(), carriers(before.values(), known.get(et.name()), et.uuid())));
+            return Flux.fromIterable(carriers.entrySet())
+                    .concatMap(c -> formerClassifications(tenant, layer, database, c.getValue())
+                            .map(former -> Map.entry(c.getKey(), former)))
+                    .collectMap(Map.Entry::getKey, Map.Entry::getValue)
+                    .flatMap(former -> Flux.fromIterable(together(written, carriers, followed.moves()))
+                            .concatMap(group -> writeTogether(tenant, layer, database, known, group, followed.renames(), former,
+                                    counts, kind))
+                            .then(Mono.just(known)));
+        });
+    }
+
+    /**
+     * The entries in the groups that must commit together: a table that takes its classifications from the
+     * row of another entry, or its name from a row that leaves it. Mostly groups of one.
+     */
+    private static Collection<List<EngineTable>> together(List<EngineTable> written, Map<String, List<Table>> carriers,
+                                                          Map<String, String> moves) {
+        Map<String, List<EngineTable>> groups = new LinkedHashMap<>();
+        written.forEach(et -> groups.put(et.name(), new ArrayList<>(List.of(et))));
+        carriers.forEach((name, rows) -> rows.forEach(row -> merge(groups, name, row.getTechnicalName())));
+        moves.forEach((old, next) -> merge(groups, next, old));
+        // one list per group, however many names lead to it
+        return groups.values().stream().distinct().toList();
+    }
+
+    private static void merge(Map<String, List<EngineTable>> groups, String one, String other) {
+        List<EngineTable> into = groups.get(one);
+        List<EngineTable> from = groups.get(other);
+        if (into == null || from == null || into == from) {
+            return;
+        }
+        into.addAll(from);
+        // by identity: every name of the absorbed group now leads to the same list
+        groups.replaceAll((name, group) -> group == from ? into : group);
+    }
+
+    /**
+     * One transaction: the renames first, which free the names, then the tables. A failure fails the pass,
+     * whose report then carries no count: what was counted inside a rolled back transaction shows nowhere.
+     */
+    private Mono<Void> writeTogether(Tenant tenant, Layer layer, Database database, Map<String, Table> known,
+                                     List<EngineTable> group, Map<String, Mono<Void>> renames,
+                                     Map<String, Map<Integer, Former>> former, Counts counts, Kind kind) {
+        return Mono.defer(() -> {
+            List<Mono<Void>> writes = new ArrayList<>();
+            group.stream().map(et -> renames.get(et.name())).filter(Objects::nonNull).forEach(writes::add);
+            group.forEach(et -> upsert(tenant, layer, database, known.get(et.name()), et,
+                    former.getOrDefault(et.name(), Map.of()), counts, kind).ifPresent(writes::add));
+            return writes.isEmpty() ? Mono.empty() : inTransaction(Flux.concat(writes).then());
+        });
+    }
+
+    private static boolean upToDate(Table row, EngineTable et) {
+        return row != null && et.uuid().equals(row.getEngineUuid()) && et.metadataLocation() != null
+                && et.metadataLocation().equals(row.getEngineMetadataLocation());
+    }
+
+    /** The catalog tables after the renames (old name → new name), and the write of each, by new name. */
+    private record Followed(Map<String, Table> known, Map<String, String> moves, Map<String, Mono<Void>> renames) {
+    }
+
+    /** Applies the renames to the rows in memory; each is written with its table. */
+    private Followed follow(Tenant tenant, Database database, Map<String, Table> known, List<EngineTable> present) {
+        Instant now = this.instantFactory.now();
+        CatalogRenames.Moves moves = CatalogRenames.moves(known, Table::getEngineUuid, t -> !"dropped".equals(t.getStatus()),
+                Table::getEngineFormerName, Table::getEngineRenamedAt, now.minus(NAME_RETURN), present, EngineTable::name, EngineTable::uuid);
+        Map<String, String> all = moves.all();
+        Map<String, Table> after = new LinkedHashMap<>(known);
+        after.keySet().removeAll(all.keySet());
+        Map<String, Mono<Void>> renames = new HashMap<>();
+        all.forEach((old, next) -> {
+            log.info("catalog {}: table {} renamed to {}, its governance follows", tenant.getId(), old, next);
+            Table table = known.get(old);
+            String former = moves.returned().containsKey(old) ? null : old;
+            renames.put(next, this.tables.renameTechnical(tenant, database, table, next, former, now));
+            table.setName(Objects.equals(table.getName(), table.getTechnicalName()) ? next : table.getName());
+            table.setTechnicalName(next);
+            table.setEngineFormerName(former);
+            table.setEngineRenamedAt(now);
+            after.put(next, table);
+        });
+        return new Followed(after, all, renames);
+    }
+
+    /** The tables that look renamed and whose present name, not in the partial list, is still in the engine. */
+    private Mono<List<EngineTable>> stillThere(Tenant tenant, Database database, Map<String, Table> known, List<EngineTable> listed) {
+        Set<String> names = new HashSet<>();
+        Set<String> unknown = new HashSet<>();
+        Set<String> uuids = new HashSet<>();
+        listed.forEach(t -> {
+            names.add(t.name());
+            if (!known.containsKey(t.name())) {
+                unknown.add(t.name());
+                if (t.uuid() != null) {
+                    uuids.add(t.uuid());
+                }
+            }
+        });
+        return Flux.fromIterable(known.values())
+                .filter(t -> !names.contains(t.getTechnicalName())
+                        && (t.getEngineUuid() != null && uuids.contains(t.getEngineUuid())
+                        || t.getEngineFormerName() != null && unknown.contains(t.getEngineFormerName())))
+                // unreadable is not gone: it stays in the list, with no identity
+                .concatMap(t -> technical().loadTable(tenant, database.getTechnicalName(), t.getTechnicalName())
+                        .onErrorResume(e -> Mono.just(new EngineTable(database.getTechnicalName(), t.getTechnicalName(), null, null, null,
+                                null, null, null, Map.of()))))
+                .collectList();
+    }
+
+    /** The rows that carried this UUID when the pass started; only the one about to be written, if it did. */
+    private static List<Table> carriers(Collection<Table> rows, Table target, String uuid) {
+        return target != null && uuid.equals(target.getEngineUuid()) ? List.of(target)
+                : rows.stream().filter(t -> uuid.equals(t.getEngineUuid())).toList();
+    }
+
+    /** What the columns of a table about to be written must not lose: by field id, the classification held by its carriers. */
+    private Mono<Map<Integer, Former>> formerClassifications(Tenant tenant, Layer layer, Database database, List<Table> carriers) {
+        return Flux.fromIterable(carriers)
+                .concatMap(t -> this.fields.findFields(tenant, layer, database, t))
+                // a dropped column may carry the id of a table that was here before
+                .filter(f -> f.getEngineFieldId() != null && f.getClassification() != null && !"dropped".equals(f.getStatus()))
+                .collect(HashMap::new, (former, f) -> former.merge(f.getEngineFieldId(), new Former(f.getId(), f.getClassification()),
+                        (a, b) -> CatalogRenames.rank(b.classification()) > CatalogRenames.rank(a.classification()) ? b : a));
+    }
+
+    /** Gives a column the classification its field id had, when it was on another row and is higher. */
+    private Mono<Void> keepClassifications(Tenant tenant, Layer layer, Database database, Table table,
+                                           Map<Integer, Former> former, Instant now) {
+        if (former.isEmpty()) {
+            return Mono.empty();
+        }
+        // Read whole before the first write: both are on the one connection of the transaction, and a write that waits behind
+        // rows nobody asks for any more never comes back (it did, from the 33rd column).
+        return this.fields.findFields(tenant, layer, database, table).collectList().flatMapMany(Flux::fromIterable)
+                .concatMap(field -> {
+                    Former was = field.getEngineFieldId() == null || "dropped".equals(field.getStatus()) ? null
+                            : former.get(field.getEngineFieldId());
+                    if (was == null || was.fieldId().equals(field.getId())
+                            || CatalogRenames.rank(was.classification()) <= CatalogRenames.rank(field.getClassification())) {
+                        return Mono.empty();
+                    }
+                    log.info("catalog {}: column {} of {} keeps the classification {} through a rename", tenant.getId(),
+                            field.getTechnicalName(), table.getTechnicalName(), was.classification());
+                    return this.fields.raiseClassification(tenant, table, field, was.classification(),
+                            CatalogRenames.below(was.classification()), now);
+                })
+                .then();
+    }
+
+    /** As {@link #follow}, for the columns of a table. */
+    private Mono<Map<String, Field>> followColumns(Tenant tenant, Table table, Map<String, Field> known,
+                                                   List<EngineColumn> columns, boolean sameTable) {
+        Instant now = this.instantFactory.now();
+        // A field id only means something inside one table: another UUID under the same name reuses them. And
+        // only a column that was there can have been renamed: a dropped one may carry the id of a former table.
+        CatalogRenames.Moves moves = CatalogRenames.moves(known,
+                f -> sameTable && !"dropped".equals(f.getStatus()) ? f.getEngineFieldId() : null, f -> true,
+                Field::getEngineFormerName, Field::getEngineRenamedAt, now.minus(NAME_RETURN), columns, EngineColumn::name,
+                EngineColumn::fieldId);
+        moves.renamed().putAll(CatalogRenames.byCase(known.keySet(), columns.stream().map(EngineColumn::name).toList(), moves.all()));
+        moves.all().forEach((old, next) -> log.info("catalog {}: column {} of {} renamed to {}, its governance follows", tenant.getId(),
+                old, table.getTechnicalName(), next));
+        return CatalogRenames.apply(known, moves, (field, name, former) -> this.fields
+                .renameTechnical(tenant, table, field, name, former, now)
+                .then(Mono.fromRunnable(() -> {
+                    field.setName(Objects.equals(field.getName(), technicalName(field)) ? name : field.getName());
+                    field.setTechnicalName(name);
+                    field.setEngineFormerName(former);
+                    field.setEngineRenamedAt(now);
+                })));
+    }
+
+    private static String technicalName(Field field) {
+        return field.getTechnicalName() == null ? field.getName() : field.getTechnicalName();
+    }
+
     private static void applyEngine(Table table, EngineTable et, TableEngine engine, Instant now, Kind kind) {
         table.setFormat(et.format());
         try {
@@ -377,6 +606,10 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
         table.setQualifiedName(engine.qualifiedName());
         table.setProperties(et.properties() == null || et.properties().isEmpty() ? null : Map.copyOf(et.properties()));
         table.setEngineMetadataLocation(et.metadataLocation());
+        // an unreadable table keeps the identity it was last seen with
+        if (et.uuid() != null) {
+            table.setEngineUuid(et.uuid());
+        }
         table.setStatus("active");
         table.setDroppedAt(null);
         Metadata metadata = table.getMetadata() == null ? new Metadata() : table.getMetadata();
@@ -388,12 +621,9 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
         table.setUpdated(now);
     }
 
-    /** An engine table carried over to the catalog: created, updated (technical columns) or left as is. */
-    Mono<Void> upsert(Tenant tenant, Layer layer, Database database, Table known, EngineTable et, Counts counts) {
-        return upsert(tenant, layer, database, known, et, counts, iceberg());
-    }
-
-    Mono<Void> upsert(Tenant tenant, Layer layer, Database database, Table known, EngineTable et, Counts counts, Kind kind) {
+    /** The writes that carry an engine table over to the catalog: created or updated; empty if left as is. */
+    private Optional<Mono<Void>> upsert(Tenant tenant, Layer layer, Database database, Table known, EngineTable et,
+                              Map<Integer, Former> former, Counts counts, Kind kind) {
         Instant now = this.instantFactory.now();
         // Iceberg: the technical catalog namespace is the database. Hive: the Hive database (and not the graal database,
         // which carries the connection as a suffix).
@@ -408,24 +638,40 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
             table.setDescription(kind.description());
             table.setCreated(now);
             applyEngine(table, et, engine, now, kind);
-            return this.tables.createTable(tenant, layer, database, table)
-                    .flatMap(t -> columns(tenant, layer, database, t, et.columns(), counts, now))
-                    .doOnSuccess(v -> counts.created.incrementAndGet());
+            return Optional.of(this.tables.createTable(tenant, layer, database, table)
+                    .flatMap(t -> columns(tenant, layer, database, t, et.columns(), false, counts, now)
+                            .then(keepClassifications(tenant, layer, database, t, former, now)))
+                    .doOnSuccess(v -> counts.created.incrementAndGet()));
+        }
+        // Unreadable (the storage did not answer): the row keeps what was last read, columns included.
+        if (et.columns() == null) {
+            counts.unchanged.incrementAndGet();
+            return Optional.empty();
         }
         if ("active".equals(known.getStatus()) && et.metadataLocation() != null
-                && Objects.equals(et.metadataLocation(), known.getEngineMetadataLocation()) && engine.equals(known.getEngine())) {
+                && Objects.equals(et.metadataLocation(), known.getEngineMetadataLocation()) && engine.equals(known.getEngine())
+                // a row from before the identities were kept is read once, to receive them
+                && (et.uuid() == null || et.uuid().equals(known.getEngineUuid()))) {
             counts.unchanged.incrementAndGet();
-            return Mono.empty();
+            return Optional.empty();
         }
+        boolean sameTable = et.uuid() != null && et.uuid().equals(known.getEngineUuid());
         applyEngine(known, et, engine, now, kind);
-        return this.tables.updateTechnical(tenant, database, known)
-                .flatMap(t -> columns(tenant, layer, database, t, et.columns(), counts, now))
-                .doOnSuccess(v -> counts.updated.incrementAndGet());
+        return Optional.of(this.tables.updateTechnical(tenant, database, known)
+                .flatMap(t -> columns(tenant, layer, database, t, et.columns(), sameTable, counts, now)
+                        .then(keepClassifications(tenant, layer, database, t, former, now)))
+                .doOnSuccess(v -> counts.updated.incrementAndGet()));
     }
 
     /** The columns: added, retyped, or marked dropped; description, classification, tags and terms untouched. */
-    private Mono<Void> columns(Tenant tenant, Layer layer, Database database, Table table, List<EngineColumn> columns, Counts counts, Instant now) {
-        return this.fields.findFields(tenant, layer, database, table).collectMap(f -> f.getTechnicalName() == null ? f.getName() : f.getTechnicalName())
+    private Mono<Void> columns(Tenant tenant, Layer layer, Database database, Table table, List<EngineColumn> columns,
+                               boolean sameTable, Counts counts, Instant now) {
+        // Iceberg only: elsewhere the field id is a position, which says nothing about identity.
+        boolean identified = table.getEngineUuid() != null;
+        List<EngineColumn> listed = columns == null ? List.of() : columns.stream()
+                .filter(c -> c.name() != null && c.name().length() <= MAX_COLUMN_NAME).toList();
+        return this.fields.findFields(tenant, layer, database, table).collectMap(CatalogSyncManager::technicalName)
+                .flatMap(before -> followColumns(tenant, table, before, listed, sameTable))
                 .flatMap(known -> {
                     Set<String> seen = new HashSet<>();
                     Flux<Field> writes = Flux.fromIterable(columns == null ? List.<EngineColumn>of() : columns).concatMap(c -> {
@@ -445,6 +691,7 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
                             field.setTrinoType(c.trinoType());
                             field.setNullable(!c.required());
                             field.setPosition(c.position());
+                            field.setEngineFieldId(identified ? c.fieldId() : null);
                             field.setDescription(c.doc());
                             field.setStatus("active");
                             field.setCreated(now);
@@ -453,6 +700,7 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
                         }
                         boolean same = Objects.equals(old.getType(), c.type()) && Objects.equals(old.getTrinoType(), c.trinoType())
                                 && Objects.equals(old.getNullable(), !c.required()) && Objects.equals(old.getPosition(), c.position())
+                                && (!identified || Objects.equals(old.getEngineFieldId(), c.fieldId()))
                                 && "active".equals(old.getStatus());
                         if (same) {
                             return Mono.just(old);
@@ -461,13 +709,16 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
                         old.setTrinoType(c.trinoType());
                         old.setNullable(!c.required());
                         old.setPosition(c.position());
+                        if (identified) {
+                            old.setEngineFieldId(c.fieldId());
+                        }
                         old.setStatus("active");
                         old.setDroppedAt(null);
                         old.setUpdated(now);
                         return this.fields.updateTechnical(tenant, table, old);
                     });
                     Flux<Field> drops = Flux.defer(() -> Flux.fromIterable(known.values())
-                            .filter(f -> !seen.contains(f.getTechnicalName() == null ? f.getName() : f.getTechnicalName()) && !"dropped".equals(f.getStatus()))
+                            .filter(f -> !seen.contains(technicalName(f)) && !"dropped".equals(f.getStatus()))
                             .concatMap(f -> {
                                 f.setStatus("dropped");
                                 f.setDroppedAt(now);
@@ -548,7 +799,7 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
             return Mono.empty();
         }
         Kind kind = new Kind("hive", "Table Hive (" + h.source().name() + ")", HIVE_LAYER);
-        Map<String, List<EngineTable>> byDatabase = new java.util.LinkedHashMap<>();
+        Map<String, List<EngineTable>> byDatabase = new LinkedHashMap<>();
         h.tables().forEach(t -> byDatabase.computeIfAbsent(t.namespace(), k -> new java.util.ArrayList<>()).add(t));
         // a Hive database of this source that was emptied (or gone) keeps its graal database: its tables become dropped
         return this.databases.findDatabases(tenant, layer)
@@ -562,10 +813,9 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
                                     "Hive database " + entry.getKey() + " of metastore " + h.source().name())
                                     .flatMap(database -> this.tables.findTables(tenant, layer, database)
                                             .collectMap(Table::getTechnicalName)
-                                            .flatMap(known -> Flux.fromIterable(entry.getValue())
-                                                    .concatMap(et -> upsert(tenant, layer, database, known.get(et.name()), et, counts, kind))
-                                                    .then(Mono.defer(() -> h.truncated() ? Mono.empty()
-                                                            : dropMissing(tenant, database, known, entry.getValue(), counts)))));
+                                            .flatMap(before -> write(tenant, layer, database, before, entry.getValue(), false, counts, kind))
+                                            .flatMap(known -> h.truncated() ? Mono.empty()
+                                                    : dropMissing(tenant, database, known, entry.getValue(), counts)));
                         })
                         .then()));
     }
@@ -603,14 +853,23 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
                                 return Mono.empty();
                             }
                             return layer(tenant, existing.orElse(null)).flatMap(layer -> database(tenant, layer, namespace)
-                                    .flatMap(database -> this.tables.findTableByIdOrName(tenant, layer, database, name)
-                                            .map(java.util.Optional::of)
-                                            .defaultIfEmpty(java.util.Optional.empty())
-                                            .flatMap(known -> engineTable.isPresent()
-                                                    ? upsert(tenant, layer, database, known.orElse(null), engineTable.get(), counts, iceberg())
-                                                    : known.filter(t -> !"dropped".equals(t.getStatus()))
-                                                    .map(t -> markDropped(tenant, database, t, this.instantFactory.now()))
-                                                    .orElse(Mono.empty()))));
+                                    .flatMap(database -> this.tables.findTables(tenant, layer, database)
+                                            .collectMap(Table::getTechnicalName)
+                                            .flatMap(before -> {
+                                                Table known = before.get(name);
+                                                if (engineTable.isEmpty()) {
+                                                    return known == null || "dropped".equals(known.getStatus()) ? Mono.empty()
+                                                            : markDropped(tenant, database, known, this.instantFactory.now());
+                                                }
+                                                EngineTable et = engineTable.get();
+                                                if (known != null && known.getEngineUuid() != null && et.uuid() != null
+                                                        && !known.getEngineUuid().equals(et.uuid())) {
+                                                    // another table under this name: the former one may live under a new
+                                                    // one, which only the whole list tells
+                                                    return reconcile(tenant, CatalogSynchronization.EVENT).then();
+                                                }
+                                                return write(tenant, layer, database, before, List.of(et), true, counts, iceberg()).then();
+                                            })));
                         }));
     }
 }

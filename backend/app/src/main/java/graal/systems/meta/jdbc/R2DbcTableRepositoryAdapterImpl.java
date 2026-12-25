@@ -106,6 +106,9 @@ public class R2DbcTableRepositoryAdapterImpl implements TableRepositoryAdapter {
             table.setEngine(new TableEngine(row.get("engine_catalog", String.class), row.get("engine_namespace", String.class), engineName));
         }
         table.setEngineMetadataLocation(row.get("engine_metadata_location", String.class));
+        table.setEngineUuid(row.get("engine_uuid", String.class));
+        table.setEngineFormerName(row.get("engine_former_name", String.class));
+        table.setEngineRenamedAt(row.get("engine_renamed_at", Instant.class));
         table.setQualityStatus(row.get("quality_status", String.class));
         String properties = row.get("properties", String.class);
         if (properties != null) {
@@ -180,12 +183,12 @@ public class R2DbcTableRepositoryAdapterImpl implements TableRepositoryAdapter {
                             id, tenant_id, database_id, name, type, format, uri, public_uri, technical_name, description,
                             created, updated, metadata, properties, status, dropped_at, qualified_name, engine_catalog,
                             engine_namespace, engine_name, engine_metadata_location, owner_type, owner_id, certification,
-                            certification_note, certified_by, certified_at, quality_status
+                            certification_note, certified_by, certified_at, quality_status, engine_uuid
                         ) values (
                             :id, :tenant_id, :database_id, :name, :type, :format, :uri, :public_uri, :technical_name, :description,
                             :created, :updated, :metadata, cast(:properties as jsonb), :status, :dropped_at, :qualified_name, :engine_catalog,
                             :engine_namespace, :engine_name, :engine_metadata_location, :owner_type, :owner_id, :certification,
-                            :certification_note, :certified_by, :certified_at, :quality_status
+                            :certification_note, :certified_by, :certified_at, :quality_status, :engine_uuid
                         )
                         """)
                 .bind("id", table.getId())
@@ -216,6 +219,7 @@ public class R2DbcTableRepositoryAdapterImpl implements TableRepositoryAdapter {
                 .bind("certified_by", fromOrEmpty(certification == null ? null : certification.by(), String.class))
                 .bind("certified_at", fromOrEmpty(certification == null ? null : certification.at(), Instant.class))
                 .bind("quality_status", fromOrEmpty(quality(table), String.class))
+                .bind("engine_uuid", fromOrEmpty(table.getEngineUuid(), String.class))
                 .then()
                 .then(writeLinks(tenant, table))
                 .thenReturn(table);
@@ -323,6 +327,7 @@ public class R2DbcTableRepositoryAdapterImpl implements TableRepositoryAdapter {
                         engine_namespace = :engine_namespace,
                         engine_name = :engine_name,
                         engine_metadata_location = :engine_metadata_location,
+                        engine_uuid = :engine_uuid,
                         status = :status,
                         dropped_at = :dropped_at,
                         metadata = :metadata,
@@ -337,6 +342,7 @@ public class R2DbcTableRepositoryAdapterImpl implements TableRepositoryAdapter {
                 .bind("engine_namespace", fromOrEmpty(engine == null ? null : engine.namespace(), String.class))
                 .bind("engine_name", fromOrEmpty(engine == null ? null : engine.name(), String.class))
                 .bind("engine_metadata_location", fromOrEmpty(table.getEngineMetadataLocation(), String.class))
+                .bind("engine_uuid", fromOrEmpty(table.getEngineUuid(), String.class))
                 .bind("status", status(table))
                 .bind("dropped_at", fromOrEmpty(table.getDroppedAt(), Instant.class))
                 .bind("metadata", fromOrEmpty(metadata(table), String.class))
@@ -616,5 +622,28 @@ public class R2DbcTableRepositoryAdapterImpl implements TableRepositoryAdapter {
                             .thenComparing(TableSearchFacets.FacetCount::value)));
                     return new TableSearchFacets(total, facets);
                 });
+    }
+
+    @Override
+    public Mono<Void> renameTechnical(Tenant tenant, Database database, Table table, String technicalName,
+                                      String formerName, Instant renamedAt) {
+        // In one statement: a display name chosen by a person, maybe at this very moment, is not overwritten.
+        return this.databaseClient
+                .sql("""
+                        update s_meta."table" set
+                        name = case when name = technical_name then :technical_name else name end,
+                        technical_name = :technical_name,
+                        engine_former_name = :former_name,
+                        engine_renamed_at = :renamed_at
+                        where tenant_id = :tenant_id and database_id = :database_id and id = :id
+                        """)
+                .bind("technical_name", technicalName)
+                .bind("former_name", fromOrEmpty(formerName, String.class))
+                .bind("renamed_at", fromOrEmpty(renamedAt, Instant.class))
+                .bind("tenant_id", tenant.getId())
+                .bind("database_id", database.getId())
+                .bind("id", table.getId())
+                .fetch().rowsUpdated()
+                .then();
     }
 }

@@ -38,6 +38,26 @@ Le catalogue se synchronise avec les tables Iceberg réelles :
   description, le propriétaire, les étiquettes, le glossaire et la certification saisis par vos équipes ne sont
   jamais écrasés.
 
+**Renommages.** Une table ou une colonne Iceberg renommée garde sa gouvernance : la description, le
+propriétaire, les étiquettes, les termes du glossaire, la classification et les droits donnés sur la table
+suivent le nouveau nom. Une table est reconnue à son identifiant Iceberg, une colonne à son identifiant de
+champ, y compris quand seule la casse du nom change.
+
+Quand l'ancien nom est réutilisé, comme lorsqu'une table est remplacée par renommage (dbt le fait à chaque
+run), la gouvernance reste avec le nom, et la table ou la colonne renommée garde ses classifications. Cela
+vaut pour un nom que le catalogue a encore, et pendant 24 heures après un renommage ; au-delà, le nom est
+neuf et vide. Quel que soit le moment où passe la synchronisation, un renommage ne retire pas une
+classification.
+
+Les limites :
+
+- le catalogue apprend un nouveau nom à la synchronisation suivante (fin d'un run, demande manuelle, toutes
+  les 15 minutes par défaut) ; d'ici là il ne le connaît pas ;
+- une copie (`CREATE TABLE AS`) est une autre table et n'hérite de rien ;
+- une table enregistrée sous deux noms, et les tables publiées depuis un Hive metastore, sont rapprochées
+  par leur nom ;
+- le lignage déjà enregistré garde l'ancien nom.
+
 ## La fiche de table
 
 La fiche d'une table se lit en huit onglets :

@@ -37,4 +37,10 @@ public abstract class FieldMixin {
     private String trinoType;
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     private Integer position;
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private Integer engineFieldId;
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private String engineFormerName;
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private java.time.Instant engineRenamedAt;
 }

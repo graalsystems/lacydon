@@ -232,7 +232,12 @@ public class IcebergTableListing implements IcebergTableCatalogAdapter {
                 columns(table.schema()),
                 snapshot == null ? null : snapshot.snapshotId(),
                 snapshot == null ? null : Instant.ofEpochMilli(snapshot.timestampMillis()),
-                metadataLocation, Map.copyOf(table.properties()));
+                metadataLocation, Map.copyOf(table.properties()), uuid(table));
+    }
+
+    private static String uuid(Table table) {
+        return table instanceof HasTableOperations ops && ops.operations().current() != null
+                ? ops.operations().current().uuid() : null;
     }
 
     private static List<EngineColumn> columns(Schema schema) {
@@ -282,7 +287,8 @@ public class IcebergTableListing implements IcebergTableCatalogAdapter {
             return new EngineTable(namespace, name, m.path("location").asString(""),
                     properties.getOrDefault("write.format.default", "parquet"), columns(schema),
                     snapshotId < 0 ? null : snapshotId, snapshotId < 0 ? null : snapshotAt,
-                    metadataLocation.isBlank() ? null : metadataLocation, Map.copyOf(properties));
+                    metadataLocation.isBlank() ? null : metadataLocation, Map.copyOf(properties),
+                    m.path("table-uuid").asString("").isBlank() ? null : m.path("table-uuid").asString(""));
         } catch (RuntimeException e) {
             log.warn("Iceberg table {}.{} (REST catalog) unreadable for the catalog: {}", namespace, name, e.getClass().getSimpleName());
             return new EngineTable(namespace, name, null, null, null, null, null, null, Map.of());
