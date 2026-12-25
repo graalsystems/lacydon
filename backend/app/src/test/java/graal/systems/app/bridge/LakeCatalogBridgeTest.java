@@ -8,6 +8,8 @@ package graal.systems.app.bridge;
  */
 
 import graal.systems.core.Tenant;
+import graal.systems.core.catalog.EngineColumn;
+import graal.systems.core.catalog.EngineTable;
 import graal.systems.core.catalog.TableEngine;
 import graal.systems.core.extension.LakeColumn;
 import graal.systems.core.extension.LakeTable;
@@ -27,6 +29,7 @@ import reactor.core.publisher.Mono;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -105,7 +108,8 @@ class LakeCatalogBridgeTest {
         List<Authentication> synchronizedAs = new ArrayList<>();
         List<String> steps = new ArrayList<>();
         when(this.synchronization.onTableChanged(this.tenant, "t_energie_demo", "sales"))
-                .thenReturn(currentAuthentication().doOnNext(synchronizedAs::add).doOnNext(a -> steps.add("synchronized")).then());
+                .thenReturn(currentAuthentication().doOnNext(synchronizedAs::add).doOnNext(a -> steps.add("synchronized"))
+                        .thenReturn(engineTable("iban")));
         LakeTable known = new LakeTable("t1", this.sales, List.of(new LakeColumn("iban", "varchar", "pii", true)));
         when(this.catalog.knownTable(this.tenant, this.sales)).thenReturn(Mono.defer(() -> {
             steps.add("described");
@@ -116,6 +120,34 @@ class LakeCatalogBridgeTest {
 
         assertThat(steps).containsExactly("synchronized", "described");
         assertThat(synchronizedAs).hasSize(1);
+    }
+
+    private static EngineTable engineTable(String... columns) {
+        return new EngineTable("t_energie_demo", "sales", "s3://b/t_energie_demo/sales", "parquet",
+                IntStream.range(0, columns.length).mapToObj(i -> new EngineColumn(i + 1, columns[i], "string", "varchar", false, i, null)).toList(),
+                null, null, "m1", Map.of(), "u1");
+    }
+
+    @Test
+    @DisplayName("a column the table has now and the catalog does not say is one nobody has classified, not one nobody asks about")
+    void whatTheCatalogDoesNotSayYet() {
+        LakeColumn known = new LakeColumn("iban", "varchar", "pii", true, 1);
+        when(this.synchronization.onTableChanged(this.tenant, "t_energie_demo", "sales")).thenReturn(Mono.just(engineTable("iban", "ssn")));
+        when(this.catalog.knownTable(this.tenant, this.sales)).thenReturn(Mono.just(new LakeTable("t1", this.sales, List.of(known), "u0")));
+
+        assertThat(this.bridge.refresh(this.tenant, this.sales).block())
+                .isEqualTo(new LakeTable("t1", this.sales, List.of(known, new LakeColumn("ssn", "varchar", null, false)), "u0"));
+    }
+
+    @Test
+    @DisplayName("a table that is there and that the catalog does not say is an error, not a name nobody has ever known")
+    void thereButNotSaid() {
+        when(this.catalog.knownTable(this.tenant, this.sales)).thenReturn(Mono.empty());
+        when(this.synchronization.onTableChanged(this.tenant, "t_energie_demo", "sales")).thenReturn(Mono.just(engineTable("iban")));
+        assertThatThrownBy(() -> this.bridge.refresh(this.tenant, this.sales).block()).hasMessageContaining("does not say");
+
+        when(this.synchronization.onTableChanged(this.tenant, "t_energie_demo", "sales")).thenReturn(Mono.empty());
+        assertThat(this.bridge.refresh(this.tenant, this.sales).blockOptional()).isEmpty();
     }
 
     @Test

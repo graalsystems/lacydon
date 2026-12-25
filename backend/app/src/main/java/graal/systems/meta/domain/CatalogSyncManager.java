@@ -32,12 +32,15 @@ import graal.systems.security.rbac.CommonActions;
 import graal.systems.security.rbac.RbacService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.ConcurrencyFailureException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.ReactiveTransactionManager;
 import org.springframework.transaction.reactive.TransactionalOperator;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
+import reactor.util.retry.Retry;
 
 import java.net.URI;
 import java.time.Duration;
@@ -88,7 +91,8 @@ import java.util.stream.Stream;
  * a single replica synchronizes a tenant at a time. A request that arrives during a pass is noted,
  * and the holder replays the pass (at most {@value #MAX_REPLAYS} times): the table a run has just written
  * does not wait for the next period. The periodic pass runs only on the LEADER replica
- * ({@link CatalogSyncScheduler}).</p>
+ * ({@link CatalogSyncScheduler}). An event on one table takes no lease: the one who writes a row second
+ * starts again from what the first one wrote, a pass included.</p>
  *
  * <h2>The triggers</h2>
  * <p>The request ({@code POST /layers/iceberg/synchronization}), the period, the end of ANY run (no longer
@@ -284,18 +288,35 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
             Instant started = this.instantFactory.now();
             return (HIVE_LAYER.equals(layerName) ? roundExternal(tenant, trigger, started) : round(tenant, trigger, started))
                     .onErrorResume(e -> {
+                        if (overtaken(e)) {
+                            log.info("catalog {}: a table was carried over by its reader during the pass, which starts again", tenant.getId());
+                            return this.state.request(tenant, layerName).thenReturn(failed(layerName, trigger, started));
+                        }
                         // The detail stays on the server (log); the report, readable by any catalog reader and
                         // kept in the database, carries only the generic code (security review of 2026-10-20).
                         log.error("catalog {}: synchronization with the technical catalog failed ({}, triggered by {}, started at {})",
                                 tenant.getId(), SYNCHRONIZATION_FAILED, trigger, started, e);
-                        return Mono.just(new CatalogSynchronization(layerName, CatalogSynchronization.FAILED, trigger, started, this.instantFactory.now(),
-                                0, 0, 0, 0, 0, 0, false, SYNCHRONIZATION_FAILED));
+                        return Mono.just(failed(layerName, trigger, started));
                     })
                     .flatMap(report -> this.state.release(tenant, layerName, owner, report)
                             .flatMap(again -> again && replay < MAX_REPLAYS
                                     ? reconcile(tenant, trigger, replay + 1, layerName)
-                                    : Mono.just(report)));
+                                    : Mono.just(report)))
+                    // Whoever asked for the pass left (a closed page): the next one does not wait for the lease to end.
+                    .doOnCancel(() -> this.state.release(tenant, layerName, owner, failed(layerName, trigger, started))
+                            .subscribe(again -> log.info("catalog {}: synchronization given up, its caller left ({})", tenant.getId(), trigger),
+                                    e -> log.warn("catalog {}: the lease of a synchronization given up stays until it ends", tenant.getId(), e)));
         });
+    }
+
+    private CatalogSynchronization failed(String layerName, String trigger, Instant started) {
+        return new CatalogSynchronization(layerName, CatalogSynchronization.FAILED, trigger, started, this.instantFactory.now(),
+                0, 0, 0, 0, 0, 0, false, SYNCHRONIZATION_FAILED);
+    }
+
+    /** Somebody else wrote the same rows in the meantime: what was read before writing is no longer true. */
+    private static boolean overtaken(Throwable e) {
+        return e instanceof DuplicateKeyException || e instanceof ConcurrencyFailureException;
     }
 
     /** The counters of a pass. */
@@ -836,40 +857,43 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
     // --- an event ---------------------------------------------------------------------------------
 
     @Override
-    public Mono<Void> onTableChanged(Tenant tenant, String namespace, String name) {
+    public Mono<EngineTable> onTableChanged(Tenant tenant, String namespace, String name) {
         TechnicalCatalogAdapter tech = technical();
         if (!tech.enabled() || namespace == null || !namespace.equals(tech.namespace(tenant)) || name == null) {
             return Mono.empty();
         }
-        Counts counts = new Counts();
-        return tech.loadTable(tenant, namespace, name)
+        return Mono.defer(() -> tech.loadTable(tenant, namespace, name))
                 .map(java.util.Optional::of)
                 .defaultIfEmpty(java.util.Optional.empty())
-                .flatMap(engineTable -> this.layers.findLayerByIdOrName(tenant, LAYER)
-                        .map(java.util.Optional::of)
-                        .defaultIfEmpty(java.util.Optional.empty())
-                        .flatMap(existing -> {
-                            if (existing.isEmpty() && engineTable.isEmpty()) {
-                                return Mono.empty();
-                            }
-                            return layer(tenant, existing.orElse(null)).flatMap(layer -> database(tenant, layer, namespace)
-                                    .flatMap(database -> this.tables.findTables(tenant, layer, database)
-                                            .collectMap(Table::getTechnicalName)
-                                            .flatMap(before -> {
-                                                Table known = before.get(name);
-                                                if (engineTable.isEmpty()) {
-                                                    return known == null || "dropped".equals(known.getStatus()) ? Mono.empty()
-                                                            : markDropped(tenant, database, known, this.instantFactory.now());
-                                                }
-                                                EngineTable et = engineTable.get();
-                                                if (known != null && known.getEngineUuid() != null && et.uuid() != null
-                                                        && !known.getEngineUuid().equals(et.uuid())) {
-                                                    // another table under this name: the former one may live under a new
-                                                    // one, which only the whole list tells
-                                                    return reconcile(tenant, CatalogSynchronization.EVENT).then();
-                                                }
-                                                return write(tenant, layer, database, before, List.of(et), true, counts, iceberg()).then();
-                                            })));
-                        }));
+                .flatMap(engineTable -> carryOver(tenant, namespace, name, engineTable).then(Mono.justOrEmpty(engineTable)))
+                // Many ask for a table nobody has seen yet: all but one start again from the row that one wrote.
+                .retryWhen(Retry.max(MAX_REPLAYS).filter(CatalogSyncManager::overtaken)
+                        .onRetryExhaustedThrow((retries, last) -> last.failure()));
+    }
+
+    private Mono<Void> carryOver(Tenant tenant, String namespace, String name, Optional<EngineTable> engineTable) {
+        return this.layers.findLayerByIdOrName(tenant, LAYER)
+                .map(Optional::of)
+                .defaultIfEmpty(Optional.empty())
+                .flatMap(existing -> existing.isEmpty() && engineTable.isEmpty() ? Mono.empty() : layer(tenant, existing.orElse(null)))
+                .flatMap(layer -> database(tenant, layer, namespace)
+                        .flatMap(database -> this.tables.findTables(tenant, layer, database)
+                                .collectMap(Table::getTechnicalName)
+                                .flatMap(before -> {
+                                    Table known = before.get(name);
+                                    if (engineTable.isEmpty()) {
+                                        return known == null || "dropped".equals(known.getStatus()) ? Mono.empty()
+                                                : markDropped(tenant, database, known, this.instantFactory.now());
+                                    }
+                                    EngineTable et = engineTable.get();
+                                    if (known != null && known.getEngineUuid() != null && et.uuid() != null
+                                            && !known.getEngineUuid().equals(et.uuid())) {
+                                        // Another table under this name: the former one may live under a new one, which only
+                                        // the whole list tells. A reader does not wait for that, nor holds its lease.
+                                        requestReconcile(tenant, CatalogSynchronization.EVENT);
+                                        return Mono.empty();
+                                    }
+                                    return write(tenant, layer, database, before, List.of(et), true, new Counts(), iceberg()).then();
+                                })));
     }
 }

@@ -60,6 +60,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -339,6 +340,8 @@ class CatalogGovernanceDatabaseTest {
     /** An in-memory technical catalog: what the engine would return. */
     static final class FakeEngine implements TechnicalCatalogAdapter {
         final List<EngineTable> tables = new CopyOnWriteArrayList<>();
+        /** The whole list waits for it; one table never does. */
+        volatile CompletableFuture<Void> listed = CompletableFuture.completedFuture(null);
 
         @Override
         public boolean enabled() {
@@ -357,7 +360,7 @@ class CatalogGovernanceDatabaseTest {
 
         @Override
         public Flux<EngineTable> listTables(Tenant tenant, int max) {
-            return Flux.fromIterable(this.tables).take(max);
+            return Mono.fromFuture(() -> this.listed, true).thenMany(Flux.defer(() -> Flux.fromIterable(this.tables)).take(max));
         }
 
         @Override

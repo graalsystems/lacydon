@@ -33,12 +33,18 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.r2dbc.connection.R2dbcTransactionManager;
+import reactor.core.Disposable;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.BooleanSupplier;
 import java.util.stream.IntStream;
 
 import static graal.systems.meta.domain.CatalogGovernanceDatabaseTest.NOW;
@@ -49,7 +55,9 @@ import static graal.systems.meta.domain.CatalogGovernanceDatabaseTest.fields;
 import static graal.systems.meta.domain.CatalogGovernanceDatabaseTest.layers;
 import static graal.systems.meta.domain.CatalogGovernanceDatabaseTest.tables;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 
 /**
  * A table or a column renamed in the engine keeps its row, hence its governance, against a real
@@ -388,17 +396,93 @@ class CatalogRenameDatabaseTest {
     }
 
     @Test
-    @DisplayName("an event on a name another table now holds goes through a full pass")
-    void eventOnAReplacedName() {
+    @DisplayName("an event on a name another table now holds asks for a full pass, without the lease nor waiting for it")
+    void eventOnAReplacedName() throws Exception {
         String uuid = uuid();
         String id = customers(uuid);
+        EngineTable replacement = email("customers", uuid());
         this.engine.tables.clear();
-        this.engine.tables.addAll(List.of(email("customers", uuid()), email("customers_old", uuid)));
+        this.engine.tables.addAll(List.of(replacement, email("customers_old", uuid)));
 
-        block(this.sync.onTableChanged(this.tenant, this.ns, "customers"));
+        // a pass is running elsewhere, on what it had listed before
+        assertThat(block(CatalogGovernanceDatabaseTest.state.tryLease(this.tenant, "iceberg", "another", "manual", Duration.ofMinutes(15)))).isTrue();
+        assertThat(block(this.sync.onTableChanged(this.tenant, this.ns, "customers"))).isEqualTo(replacement);
+        assertThat(rows()).as("nothing is decided on one table").extracting(Table::getTechnicalName).containsExactly("customers");
+        assertGovernanceKept(id);
+        block(CatalogGovernanceDatabaseTest.state.release(this.tenant, "iceberg", "another",
+                CatalogSynchronization.of("iceberg", CatalogSynchronization.COMPLETED, "manual")));
 
+        this.engine.listed = new CompletableFuture<>();
+        assertThat(block(this.sync.onTableChanged(this.tenant, this.ns, "customers"))).as("before the list is there").isEqualTo(replacement);
+        this.engine.listed.complete(null);
+        until("the pass it asked for", () -> rows().size() == 2 && replacement.uuid().equals(row("customers").getEngineUuid()));
         assertGovernanceKept(id);
         assertBareButClassified("customers_old", "email", id);
+    }
+
+    /** For what nobody waits for. */
+    static void until(String what, BooleanSupplier done) throws InterruptedException {
+        for (int i = 0; i < 200; i++) {
+            if (done.getAsBoolean()) {
+                return;
+            }
+            Thread.sleep(50);
+        }
+        fail("still waiting after 10 s for " + what);
+    }
+
+    @Test
+    @Timeout(60)
+    @DisplayName("a table nobody has seen yet, asked for by many at once: each is answered, and there is one row")
+    void manyFirstQuestionsAtOnce() {
+        EngineTable table = table("t", uuid(), "m1", column(1, "a", "string"), column(2, "b", "string"));
+        this.engine.tables.add(table);
+
+        List<EngineTable> answers = block(Flux.range(0, 24)
+                .flatMap(i -> this.sync.onTableChanged(this.tenant, this.ns, "t").subscribeOn(Schedulers.parallel()), 24));
+
+        assertThat(answers).hasSize(24).containsOnly(table);
+        assertThat(rows()).extracting(Table::getTechnicalName).containsExactly("t");
+        assertThat(columns(row("t"))).extracting(Field::getTechnicalName).containsExactlyInAnyOrder("a", "b");
+    }
+
+    @Test
+    @DisplayName("a reader carries a table over while a pass is about to: the pass starts again, and completes")
+    void aPassOvertakenByAReader() {
+        this.engine.tables.addAll(List.of(email("a", uuid()), email("t", uuid()), email("z", uuid())));
+        CatalogSyncManager reader = this.sync;
+        TableRepositoryAdapter spy = Mockito.spy(tables);
+        // Its own subscription: not the transaction of the pass, as from another request.
+        Mockito.doAnswer(i -> Mono.fromFuture(reader.onTableChanged(this.tenant, this.ns, "t").toFuture())
+                        .then(tables.createTable(this.tenant, i.getArgument(1), i.getArgument(2), i.getArgument(3))))
+                .when(spy).createTable(any(), any(), any(), argThat(t -> t != null && "t".equals(t.getTechnicalName())));
+        this.sync = failingOnce(spy, fields);
+
+        CatalogSynchronization report = block(this.sync.reconcile(this.tenant, CatalogSynchronization.MANUAL));
+
+        assertThat(report.status()).isEqualTo(CatalogSynchronization.COMPLETED);
+        assertThat(rows()).extracting(Table::getTechnicalName).containsExactlyInAnyOrder("a", "t", "z");
+        assertThat(columns(row("t"))).extracting(Field::getTechnicalName).containsExactly("email");
+    }
+
+    @Test
+    @DisplayName("a pass whose caller leaves gives its turn back: the next one does not wait for the end of the lease")
+    void aPassGivenUp() throws Exception {
+        this.engine.tables.add(email("t", uuid()));
+        this.engine.listed = new CompletableFuture<>();
+        Disposable page = this.sync.reconcile(this.tenant, CatalogSynchronization.MANUAL).subscribe();
+        until("the pass to start", () -> CatalogSynchronization.RUNNING.equals(lastPass()));
+
+        page.dispose();
+
+        until("the lease", () -> CatalogSynchronization.FAILED.equals(lastPass()));
+        this.engine.listed = CompletableFuture.completedFuture(null);
+        assertThat(block(this.sync.reconcile(this.tenant, CatalogSynchronization.MANUAL)).status()).isEqualTo(CatalogSynchronization.COMPLETED);
+    }
+
+    String lastPass() {
+        return CatalogGovernanceDatabaseTest.state.last(this.tenant, "iceberg").map(CatalogSynchronization::status)
+                .blockOptional(Duration.ofSeconds(30)).orElse(null);
     }
 
     @Test

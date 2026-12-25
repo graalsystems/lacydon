@@ -8,7 +8,9 @@ package graal.systems.app.bridge;
  */
 
 import graal.systems.core.Tenant;
+import graal.systems.core.catalog.EngineTable;
 import graal.systems.core.catalog.TableEngine;
+import graal.systems.core.extension.LakeColumn;
 import graal.systems.core.extension.LakeTable;
 import graal.systems.meta.port.CatalogSyncInputPort;
 import graal.systems.meta.port.TableAccessInputPort;
@@ -23,8 +25,12 @@ import org.springframework.context.annotation.Configuration;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Who reads which table (ADR 0131): the engine ({@code system}) asks the catalog ({@code meta}), under the caller's
@@ -65,7 +71,12 @@ public class CatalogAccessBridges {
                 return Mono.defer(() -> Mono.justOrEmpty(synchronization.getIfAvailable()))
                         .flatMap(sync -> internalCall.getObject()
                                 .as(tenant.getId(), sync.onTableChanged(tenant, table.namespace(), table.name())))
-                        .then(describe(tenant, table));
+                        .map(Optional::of).defaultIfEmpty(Optional.empty())
+                        .flatMap(now -> describe(tenant, table)
+                                .map(known -> now.map(there -> withColumnsOf(there, known)).orElse(known))
+                                // It is there and the catalog does not say so: not a name nobody has ever known.
+                                .switchIfEmpty(now.isEmpty() ? Mono.empty() : Mono.error(() -> new IllegalStateException(
+                                        "the catalog does not say the table " + table.qualifiedName()))));
             }
 
             private Mono<Boolean> readsEverything(Tenant tenant, String principalType, String principalId) {
@@ -101,5 +112,17 @@ public class CatalogAccessBridges {
                 return rights.getObject().groupsOfUser(tenant, userId);
             }
         };
+    }
+
+    /**
+     * What the catalog says of the table, and the columns it has now that the catalog does not say: another table has just
+     * taken this name, or the name of the column is longer than the catalog keeps.
+     */
+    private static LakeTable withColumnsOf(EngineTable now, LakeTable known) {
+        Set<String> said = known.columns().stream().map(LakeColumn::name).collect(Collectors.toSet());
+        List<LakeColumn> columns = new ArrayList<>(known.columns());
+        Stream.ofNullable(now.columns()).flatMap(List::stream).filter(c -> !said.contains(c.name()))
+                .forEach(c -> columns.add(new LakeColumn(c.name(), c.trinoType(), null, false)));
+        return new LakeTable(known.tableId(), known.engine(), columns, known.uuid());
     }
 }
