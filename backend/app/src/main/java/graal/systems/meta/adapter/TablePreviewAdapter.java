@@ -8,6 +8,7 @@ package graal.systems.meta.adapter;
  */
 
 import graal.systems.core.Tenant;
+import graal.systems.core.catalog.TableStatistics;
 import graal.systems.core.catalog.TableEngine;
 import graal.systems.core.catalog.TablePreview;
 import reactor.core.publisher.Mono;
@@ -29,5 +30,13 @@ public interface TablePreviewAdapter {
      */
     default Mono<Boolean> allowsPreview(Tenant tenant) {
         return Mono.just(false);
+    }
+
+    /**
+     * The statistics of a table as the CALLER may see them (ADR 0136), for one who may preview: without the bounds of what
+     * the access rules hide from them. Unchanged where no add-on module narrows the reads.
+     */
+    default Mono<TableStatistics> visibleTo(Tenant tenant, TableEngine engine, TableStatistics statistics) {
+        return Mono.just(statistics);
     }
 }

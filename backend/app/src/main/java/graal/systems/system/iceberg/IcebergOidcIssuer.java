@@ -72,6 +72,11 @@ public final class IcebergOidcIssuer {
     public static final String AUDIENCE = "polaris";
     public static final String SCOPE = "polaris";
     /**
+     * The audience of a RUN token while the reads of the lake are governed (ADR 0136): Polaris refuses it, only graal-api's
+     * relay accepts it. Without it, the run would reach Polaris around the rules.
+     */
+    public static final String RELAY_AUDIENCE = "graal-polaris-relay";
+    /**
      * The {@code sub} under which graal-api ADMINISTERS Polaris: the {@code root} principal, bootstrapped by the
      * administration tool (its name is set by the tool). No other path yields this subject: a tenant
      * principal always carries {@link #SEP}, the technical client has a fixed name.
@@ -291,16 +296,37 @@ public final class IcebergOidcIssuer {
         return sign(subject, displayName, extra, now);
     }
 
+    /** The same token for the same principal, which the relay alone accepts ({@link #RELAY_AUDIENCE}). */
+    public String mintForRelay(String subject, String displayName, Map<String, Object> extra, Instant now) {
+        if (ADMIN.equals(subject)) {
+            throw new IllegalArgumentException("the subject " + ADMIN + " is reserved for the administration of Polaris");
+        }
+        return sign(RELAY_AUDIENCE, subject, displayName, extra, now);
+    }
+
+    /**
+     * The token the relay sends to Polaris in the place of a relay-only one, already {@linkplain #verifyRun verified}: the
+     * same principal and the same {@code graal_*} claims, the audience Polaris requires. It never goes back to the run.
+     */
+    String forPolaris(JWTClaimsSet relayOnly, Instant now) {
+        Object name = relayOnly.getClaim("name");
+        return mint(relayOnly.getSubject(), name == null ? null : name.toString(), relayOnly.getClaims(), now);
+    }
+
     /** The token under which graal-api ADMINISTERS Polaris ({@link #ADMIN}); only {@link PolarisClient} calls it. */
     String mintAdmin(Instant now) {
         return sign(ADMIN, SELF, Map.of(), now);
     }
 
     private String sign(String subject, String displayName, Map<String, Object> extra, Instant now) {
+        return sign(AUDIENCE, subject, displayName, extra, now);
+    }
+
+    private String sign(String audience, String subject, String displayName, Map<String, Object> extra, Instant now) {
         JWTClaimsSet.Builder c = new JWTClaimsSet.Builder()
                 .issuer(this.issuer)
                 .subject(subject)
-                .audience(AUDIENCE)
+                .audience(audience)
                 .issueTime(Date.from(now))
                 .notBeforeTime(Date.from(now.minusSeconds(30)))
                 .expirationTime(Date.from(now.plus(this.lifetime)))
@@ -334,6 +360,17 @@ public final class IcebergOidcIssuer {
      * the token exchange (RFC 8693) by which Java Iceberg clients renew theirs.
      */
     public Optional<com.nimbusds.jwt.JWTClaimsSet> verify(String token, Instant now) {
+        return verify(token, now, List.of(AUDIENCE));
+    }
+
+    /**
+     * Like {@link #verify}, for what graal-api itself accepts from a run: the token Polaris accepts, or the relay-only one.
+     */
+    Optional<JWTClaimsSet> verifyRun(String token, Instant now) {
+        return verify(token, now, List.of(AUDIENCE, RELAY_AUDIENCE));
+    }
+
+    private Optional<JWTClaimsSet> verify(String token, Instant now, List<String> audiences) {
         try {
             SignedJWT jwt = SignedJWT.parse(token);
             ECKey key = this.previous != null && this.previous.getKeyID().equals(jwt.getHeader().getKeyID()) ? this.previous : this.jwk;
@@ -342,7 +379,7 @@ public final class IcebergOidcIssuer {
                 return Optional.empty();
             }
             JWTClaimsSet c = jwt.getJWTClaimsSet();
-            if (!this.issuer.equals(c.getIssuer()) || c.getAudience() == null || !c.getAudience().contains(AUDIENCE)
+            if (!this.issuer.equals(c.getIssuer()) || c.getAudience() == null || audiences.stream().noneMatch(c.getAudience()::contains)
                     || c.getExpirationTime() == null || !now.isBefore(c.getExpirationTime().toInstant())) {
                 return Optional.empty();
             }

@@ -152,6 +152,11 @@ public class MetaManager implements MetaManagerInputPort, TableAccessInputPort {
     }
 
     @Override
+    public Flux<graal.systems.core.catalog.TableDirectory> sharing(Tenant tenant, TableEngine table, String place) {
+        return this.tableRepositoryAdapter.findSharing(tenant, table, place);
+    }
+
+    @Override
     public Flux<Table> findTables(Tenant tenant, Layer layer, Database database) {
         return granted(tenant, CommonActions.CATALOG_READ).flatMapMany(granted -> {
             if (granted.covers(layer.getId(), database.getId())) {

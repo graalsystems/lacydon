@@ -33,9 +33,14 @@ public record TableStatistics(@JsonProperty("snapshot_id") String snapshotId,
      * permission). The counters remain. Optional contract fields, absent from the JSON when null.
      */
     public TableStatistics withoutBounds() {
+        return withoutBounds(column -> true);
+    }
+
+    /** The same, without the bounds of the columns {@code hidden} names (ADR 0136: a masked column shows no value). */
+    public TableStatistics withoutBounds(java.util.function.Predicate<String> hidden) {
         List<ColumnStatistics> redacted = this.columns == null ? null : this.columns.stream()
-                .map(c -> new ColumnStatistics(c.name(), c.fieldId(), c.valueCount(), c.nullCount(), c.nanCount(), c.distinctCount(),
-                        null, null, c.sizeBytes()))
+                .map(c -> !hidden.test(c.name()) ? c : new ColumnStatistics(c.name(), c.fieldId(), c.valueCount(), c.nullCount(),
+                        c.nanCount(), c.distinctCount(), null, null, c.sizeBytes()))
                 .toList();
         return new TableStatistics(this.snapshotId, this.recordCount, this.fileCount, this.deleteFileCount, this.totalSizeBytes,
                 this.partitionSpec, this.sortOrder, redacted, this.filesScanned, this.complete, this.computedAt);

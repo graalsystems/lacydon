@@ -260,8 +260,8 @@ class IcebergTableListingTest {
         assertThat(analyzed.columns().stream().filter(c -> c.name().equals("region")).findFirst().orElseThrow().distinctCount()).isEqualTo(7L);
 
         // the key carries the tenant: another tenant never reads a first one's entry
-        assertThat(new IcebergTableListing.StatisticsKey("energie-demo", "ventes", 1L, "m"))
-                .isNotEqualTo(new IcebergTableListing.StatisticsKey("other", "ventes", 1L, "m"));
+        assertThat(new IcebergTableListing.StatisticsKey("energie-demo", "ventes", 1L, "m", false))
+                .isNotEqualTo(new IcebergTableListing.StatisticsKey("other", "ventes", 1L, "m", false));
         assertThat(this.listing.statistics(this.other, "ventes").blockOptional()).isEmpty();
     }
 

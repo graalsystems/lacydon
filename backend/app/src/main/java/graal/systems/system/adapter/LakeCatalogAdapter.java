@@ -10,6 +10,7 @@ package graal.systems.system.adapter;
  */
 
 import graal.systems.core.Tenant;
+import graal.systems.core.catalog.TableDirectory;
 import graal.systems.core.catalog.TableEngine;
 import graal.systems.core.extension.LakeTable;
 import reactor.core.publisher.Flux;
@@ -38,6 +39,16 @@ public interface LakeCatalogAdapter {
      * synchronization. Empty: it does not exist there, and the catalog never knew it.
      */
     Mono<LakeTable> refresh(Tenant tenant, TableEngine table);
+
+    /**
+     * Where the other tables keep their files, those the engine has dropped included, when they share a place with
+     * {@code table} or with {@code place}: the same directory, one above it or one under it. Dropping a table may leave its
+     * files, and what is hidden of the table is still in them.
+     *
+     * @param table its name may be empty: {@code place} is then all that counts
+     * @param place the start of a path ({@code s3://bucket/…}), or {@code null}
+     */
+    Flux<TableDirectory> sharing(Tenant tenant, TableEngine table, String place);
 
     /** May this principal ({@code user} or {@code client}) read this table? The groups of a person count. */
     Mono<Boolean> mayRead(Tenant tenant, String principalType, String principalId, TableEngine table);

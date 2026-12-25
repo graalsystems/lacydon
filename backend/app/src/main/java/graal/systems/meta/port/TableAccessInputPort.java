@@ -10,6 +10,7 @@ package graal.systems.meta.port;
  */
 
 import graal.systems.core.Tenant;
+import graal.systems.core.catalog.TableDirectory;
 import graal.systems.core.catalog.TableEngine;
 import graal.systems.core.extension.LakeTable;
 import reactor.core.publisher.Flux;
@@ -36,4 +37,11 @@ public interface TableAccessInputPort {
      * never for an answer to a user. Empty: nobody has ever known this name.
      */
     Mono<LakeTable> knownTable(Tenant tenant, TableEngine table);
+
+    /**
+     * The directories of the other tables of the same engine namespace, dropped ones included, that are, hold or are inside
+     * one of {@code table} or {@code place} (the start of a path, or {@code null}). As {@link #knownTable}, no right is
+     * checked.
+     */
+    Flux<TableDirectory> sharing(Tenant tenant, TableEngine table, String place);
 }

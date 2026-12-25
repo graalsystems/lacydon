@@ -10,6 +10,7 @@ package graal.systems.system.lake;
  */
 
 import graal.systems.core.Tenant;
+import graal.systems.core.catalog.TableDirectory;
 import graal.systems.core.catalog.TableEngine;
 import graal.systems.core.extension.LakeAccessListener;
 import graal.systems.core.extension.LakeAccessPolicy;
@@ -92,6 +93,11 @@ class LakeEngineFixture {
                 columns.addAll(LakeEngineFixture.this.addedSinceSync.getOrDefault(table, List.of()));
                 return new LakeTable(known.tableId(), table, columns);
             });
+        }
+
+        @Override
+        public Flux<TableDirectory> sharing(Tenant tenant, TableEngine table, String place) {
+            return Flux.error(new AssertionError("the engine asks about tables, never about directories"));
         }
 
         @Override

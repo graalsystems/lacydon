@@ -38,6 +38,9 @@ public interface TableRepositoryAdapter {
     /** The rows that carry this engine reference, dropped ones included, with all their columns, in one query. */
     Mono<graal.systems.core.extension.LakeTable> findKnownTable(Tenant tenant, graal.systems.core.catalog.TableEngine table);
 
+    /** The directories of the other rows, dropped ones included, that overlap those of this engine table or {@code place}. */
+    Flux<graal.systems.core.catalog.TableDirectory> findSharing(Tenant tenant, graal.systems.core.catalog.TableEngine table, String place);
+
     Mono<Table> findTableByIdOrName(Tenant tenant, Layer layer, Database database, String idOrName);
 
     /** The table that has this identifier; never the one that has it as a name. */

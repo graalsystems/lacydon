@@ -71,6 +71,8 @@ public class IcebergOidcEndpoints implements WebFilter, Ordered {
     private final RunTokenAuthenticator runTokens;
     private final TenantManagerInputPort tenants;
     private final Map<String, String> clients;
+    private LakeFiles lakeFiles = LakeFiles.NONE;
+    private boolean relayed = true;
 
     /**
      * @param trinoSecret {@code graal.iceberg.oidc.trino-client-secret}; empty = client refused
@@ -85,6 +87,16 @@ public class IcebergOidcEndpoints implements WebFilter, Ordered {
             c.put(PolarisCatalog.TRINO_CLIENT, trinoSecret);
         }
         this.clients = Map.copyOf(c);
+    }
+
+    /**
+     * The access rules of the lake (ADR 0136). While they govern the reads, the token of a run is only good for graal-api's
+     * relay; {@code relayed} false ({@code graal.iceberg.polaris.run-relay}), no run gets a token at all.
+     */
+    public IcebergOidcEndpoints withLakeFiles(LakeFiles files, boolean relayEnabled) {
+        this.lakeFiles = files;
+        this.relayed = relayEnabled;
+        return this;
     }
 
     @Override
@@ -163,6 +175,13 @@ public class IcebergOidcEndpoints implements WebFilter, Ordered {
             return error(exchange, HttpStatus.NOT_IMPLEMENTED, "feature_disabled", "iceberg.polaris (graal.iceberg.catalog=rest)");
         }
         String grant = form.getFirst("grant_type");
+        boolean governed = this.lakeFiles.governed();
+        if (governed && !this.relayed
+                && !("client_credentials".equals(grant) && isEngineClient(clientCredentials(exchange, form)[0], tenantId))) {
+            return error(exchange, HttpStatus.NOT_IMPLEMENTED, "feature_disabled", "iceberg.polaris.run-relay: the reads of the lake are "
+                    + "governed, a run only reaches the catalog through graal-api — set polaris.runRelay=true "
+                    + "(GRAAL_ICEBERG_POLARIS_RUN_RELAY)");
+        }
         Mono<Authentication> auth;
         Instant now = Instant.now();
         if ("client_credentials".equals(grant) && isEngineClient(clientCredentials(exchange, form)[0], tenantId)) {
@@ -175,7 +194,7 @@ public class IcebergOidcEndpoints implements WebFilter, Ordered {
             }
             auth = this.runTokens.authenticate(tenantId, secret);
         } else if (TOKEN_EXCHANGE.equals(grant)) {
-            JWTClaimsSet c = issuer.verify(StringUtils.defaultString(form.getFirst("subject_token")), now).orElse(null);
+            JWTClaimsSet c = issuer.verifyRun(StringUtils.defaultString(form.getFirst("subject_token")), now).orElse(null);
             RunTokens.Claims claims = c == null ? null : claimsOf(c, tenantId);
             if (claims == null) {
                 return error(exchange, HttpStatus.UNAUTHORIZED, "invalid_grant", "subject_token is not a valid run catalog token");
@@ -187,7 +206,7 @@ public class IcebergOidcEndpoints implements WebFilter, Ordered {
         return auth
                 .flatMap(a -> this.tenants.findTenantById(tenantId)
                         .switchIfEmpty(Mono.error(() -> new org.springframework.security.access.AccessDeniedException("tenant")))
-                        .flatMap(tenant -> mintForRun(issuer, tenant, a, now).contextWrite(ReactiveSecurityContextHolder.withAuthentication(a))))
+                        .flatMap(tenant -> mintForRun(issuer, tenant, a, now, governed).contextWrite(ReactiveSecurityContextHolder.withAuthentication(a))))
                 .flatMap(token -> issued(exchange, issuer, token))
                 .onErrorResume(org.springframework.security.core.AuthenticationException.class,
                         e -> error(exchange, HttpStatus.UNAUTHORIZED, "invalid_client", e.getMessage()))
@@ -267,7 +286,7 @@ public class IcebergOidcEndpoints implements WebFilter, Ordered {
         }
     }
 
-    private Mono<String> mintForRun(IcebergOidcIssuer issuer, Tenant tenant, Authentication a, Instant now) {
+    private Mono<String> mintForRun(IcebergOidcIssuer issuer, Tenant tenant, Authentication a, Instant now, boolean relayOnly) {
         org.springframework.security.oauth2.jwt.Jwt jwt = (org.springframework.security.oauth2.jwt.Jwt) a.getPrincipal();
         // Without /catalog/read: the roles already set are REMOVED before the refusal (security review of the Polaris
         // lot, point 3) — a token issued earlier stops being valid on its next request.
@@ -282,7 +301,7 @@ public class IcebergOidcEndpoints implements WebFilter, Ordered {
                     extra.put("graal_job", jwt.getClaimAsString("graal_job"));
                     extra.put("graal_run", jwt.getClaimAsString("graal_run"));
                     extra.put("graal_run_iat", jwt.getIssuedAt() == null ? now.getEpochSecond() : jwt.getIssuedAt().getEpochSecond());
-                    return issuer.mint(subject, subject, extra, now);
+                    return relayOnly ? issuer.mintForRelay(subject, subject, extra, now) : issuer.mint(subject, subject, extra, now);
                 });
     }
 

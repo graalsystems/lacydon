@@ -196,6 +196,62 @@ class IcebergOidcEndpointsTest {
         post("/iceberg/" + TENANT + "/v1/oauth/tokens", Map.of("grant_type", IcebergOidcEndpoints.TOKEN_EXCHANGE, "subject_token", young), 200);
     }
 
+    private WebTestClient governed(boolean relayed) {
+        return WebTestClient.bindToRouterFunction(RouterFunctions.route().GET("/other", r -> ServerResponse.ok().build()).build())
+                .webFilter(new IcebergOidcEndpoints(this.catalog, this.authenticator, this.tenants, "secret-trino")
+                        .withLakeFiles(new FakeLakeAccess().files(), relayed)).build();
+    }
+
+    @Test
+    @DisplayName("governed reads (ADR 0136): the token of a run is of an audience Polaris refuses, at issuance and at exchange")
+    void governedRunTokensAreForTheRelayOnly() throws Exception {
+        this.rbac.grant(tenant(), IDENTITY, "/catalog/read");
+        String grt = this.runTokens.issue(TENANT, "job-1", "run-1", IDENTITY, Instant.now());
+        this.client = governed(true);
+        String token = post("/iceberg/" + TENANT + "/v1/oauth/tokens", Map.of("grant_type", "client_credentials", "client_secret", grt), 200)
+                .path("access_token").asString("");
+        assertThat(SignedJWT.parse(token).getJWTClaimsSet().getAudience()).containsExactly(IcebergOidcIssuer.RELAY_AUDIENCE);
+        assertThat(this.issuer.verify(token, Instant.now())).isEmpty();
+        String exchanged = post("/iceberg/" + TENANT + "/v1/oauth/tokens",
+                Map.of("grant_type", IcebergOidcEndpoints.TOKEN_EXCHANGE, "subject_token", token), 200).path("access_token").asString("");
+        assertThat(SignedJWT.parse(exchanged).getJWTClaimsSet().getAudience()).containsExactly(IcebergOidcIssuer.RELAY_AUDIENCE);
+        // A token issued before the module was installed is exchanged for a relay-only one too.
+        Map<String, Object> claims = Map.of("graal_tenant", TENANT, "graal_client", IDENTITY, "graal_job", "job-1", "graal_run", "run-1",
+                "graal_run_iat", Instant.now().getEpochSecond());
+        String before = this.issuer.mint(TENANT + "~" + IDENTITY, "x", claims, Instant.now());
+        String after = post("/iceberg/" + TENANT + "/v1/oauth/tokens",
+                Map.of("grant_type", IcebergOidcEndpoints.TOKEN_EXCHANGE, "subject_token", before), 200).path("access_token").asString("");
+        assertThat(this.issuer.verify(after, Instant.now())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("governed reads without the relay: no token for a run at all, and what to set")
+    void governedRunsNeedTheRelay() {
+        this.rbac.grant(tenant(), IDENTITY, "/catalog/read");
+        String grt = this.runTokens.issue(TENANT, "job-1", "run-1", IDENTITY, Instant.now());
+        this.client = governed(false);
+        JsonNode refused = post("/iceberg/" + TENANT + "/v1/oauth/tokens",
+                Map.of("grant_type", "client_credentials", "client_secret", grt), 501);
+        assertThat(refused.path("error").asString("")).isEqualTo("feature_disabled");
+        assertThat(refused.path("error_description").asString("")).contains("polaris.runRelay=true");
+        assertThat(refused.has("access_token")).isFalse();
+    }
+
+    @Test
+    @DisplayName("without a module: the token of a run is the one Polaris accepts, relay or not")
+    void withoutAModuleTheTokenIsUnchanged() {
+        this.rbac.grant(tenant(), IDENTITY, "/catalog/read");
+        String grt = this.runTokens.issue(TENANT, "job-1", "run-1", IDENTITY, Instant.now());
+        FakeLakeAccess none = new FakeLakeAccess();
+        none.governed = false;
+        this.client = WebTestClient.bindToRouterFunction(RouterFunctions.route().GET("/other", r -> ServerResponse.ok().build()).build())
+                .webFilter(new IcebergOidcEndpoints(this.catalog, this.authenticator, this.tenants, "secret-trino")
+                        .withLakeFiles(none.files(), false)).build();
+        String token = post("/iceberg/" + TENANT + "/v1/oauth/tokens", Map.of("grant_type", "client_credentials", "client_secret", grt), 200)
+                .path("access_token").asString("");
+        assertThat(this.issuer.verify(token, Instant.now())).isPresent();
+    }
+
     @Test
     @DisplayName("jdbc mode: no Polaris token for a run (501 feature_disabled)")
     void jdbcModeRefusesRunTokens() {

@@ -205,4 +205,46 @@ class TableStatisticsBoundsTest {
                 .isInstanceOf(InternalException.class);
         assertThat(this.engineReads).hasValue(0);
     }
+
+    @Test
+    @DisplayName("with the preview permission, the access rules still apply; when they cannot be known, no bound at all")
+    void theAccessRulesApplyOnTopOfThePermission() {
+        TablePreviewAdapter narrowed = new TablePreviewAdapter() {
+            @Override
+            public Mono<TablePreview> preview(Tenant tenant, TableEngine engine, int limit) {
+                return Mono.empty();
+            }
+
+            @Override
+            public Mono<Boolean> allowsPreview(Tenant tenant) {
+                return Mono.just(true);
+            }
+
+            @Override
+            public Mono<TableStatistics> visibleTo(Tenant tenant, TableEngine engine, TableStatistics statistics) {
+                return Mono.just(statistics.withoutBounds("region"::equals));
+            }
+        };
+        TableStatistics seen = manager(narrowed).statistics(this.tenant, this.layer, this.database, this.table).block();
+        assertThat(seen.columns()).extracting(TableStatistics.ColumnStatistics::min).containsExactly(null, "1.50");
+
+        TablePreviewAdapter broken = new TablePreviewAdapter() {
+            @Override
+            public Mono<TablePreview> preview(Tenant tenant, TableEngine engine, int limit) {
+                return Mono.empty();
+            }
+
+            @Override
+            public Mono<Boolean> allowsPreview(Tenant tenant) {
+                return Mono.just(true);
+            }
+
+            @Override
+            public Mono<TableStatistics> visibleTo(Tenant tenant, TableEngine engine, TableStatistics statistics) {
+                return Mono.error(new IllegalStateException("gone"));
+            }
+        };
+        assertThat(manager(broken).statistics(this.tenant, this.layer, this.database, this.table).block().columns())
+                .extracting(TableStatistics.ColumnStatistics::min).containsOnlyNulls();
+    }
 }

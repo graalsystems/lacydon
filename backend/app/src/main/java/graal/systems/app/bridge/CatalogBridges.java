@@ -7,6 +7,12 @@ package graal.systems.app.bridge;
  * #L%
  */
 
+import java.util.TreeSet;
+import java.util.Set;
+import java.util.LinkedHashSet;
+import org.springframework.security.core.context.ReactiveSecurityContextHolder;
+import graal.systems.system.port.LakeAccessInputPort;
+import graal.systems.system.iceberg.LakeFiles;
 import graal.systems.core.FeatureDisabledException;
 import graal.systems.core.Tenant;
 import graal.systems.core.catalog.EngineTable;
@@ -192,8 +198,32 @@ public class CatalogBridges {
     }
 
     @Bean
-    public TablePreviewAdapter metaTablePreviewBridge() {
+    public TablePreviewAdapter metaTablePreviewBridge(ObjectProvider<LakeAccessInputPort> lake) {
         return new TablePreviewAdapter() {
+            @Override
+            public Mono<TableStatistics> visibleTo(Tenant tenant, TableEngine engine, TableStatistics statistics) {
+                LakeAccessInputPort access = lake.getIfAvailable();
+                if (access == null || !access.isGoverned()) {
+                    return Mono.just(statistics);
+                }
+                // The names of the columns as the table has them now: one added since the last synchronization is asked too.
+                Set<String> columns = new LinkedHashSet<>();
+                statistics.columns().forEach(c -> columns.add(c.name()));
+                return ReactiveSecurityContextHolder.getContext()
+                        .flatMap(context -> Mono.justOrEmpty(LakeFiles.sessionOf(context.getAuthentication())))
+                        .flatMap(session -> access.readerOf(tenant, session))
+                        .flatMap(reader -> access.restrictionsNaming(tenant, reader, engine, columns))
+                        .map(rules -> {
+                            if (!rules.rowFilters().isEmpty()) {
+                                return statistics.withoutBounds();
+                            }
+                            Set<String> masked = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+                            masked.addAll(rules.columnMasks().keySet());
+                            return statistics.withoutBounds(masked::contains);
+                        })
+                        .defaultIfEmpty(statistics.withoutBounds());
+            }
+
             @Override
             public Mono<TablePreview> preview(Tenant tenant, TableEngine engine, int limit) {
                 return trinoWarehouse(tenant)
