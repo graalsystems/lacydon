@@ -31,6 +31,7 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.function.BiFunction;
 
 import static org.springframework.r2dbc.core.Parameter.fromOrEmpty;
@@ -174,5 +175,19 @@ public class R2DbcLocalApplicationRepositoryAdapterImpl implements LocalApplicat
                 .bind("remote_application_id", remoteApplicationId)
                 .map(this.applicationMapper)
                 .one();
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public Flux<Application> findApplicationsByIds(Tenant tenant, List<String> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return Flux.empty();
+        }
+        return this.databaseClient
+                .sql("select * from s_iam.application where tenant_id = :tenant_id and id = any(:ids)")
+                .bind("tenant_id", tenant.getId())
+                .bind("ids", ids.toArray(String[]::new))
+                .map(this.applicationMapper)
+                .all();
     }
 }

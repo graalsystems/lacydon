@@ -33,6 +33,7 @@ import reactor.core.publisher.Mono;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 @Slf4j
@@ -131,13 +132,25 @@ public class GroupManager implements GroupManagerInputPort {
                         })));
     }
 
+    /** How many members one statement reads. */
+    private static final int MEMBERS_PER_READ = 500;
+
     @Override
     public Flux<User> findMembers(Tenant tenant, Group group) {
+        // The ids whole, then the users by sets. One read per member behind the open list of ids never came back inside the
+        // transaction of a caller, where everything is on one connection: a group of 33 people was enough.
         return this.rbacService.doIfPermission(tenant, CommonActions.GROUP, group.getId(), CommonActions.GROUP_READ,
                         this.localGroupRepositoryAdapter.findMemberIds(tenant, group.getId())
-                                .concatMap(userId -> this.localUserRepositoryAdapter.findUserById(tenant, userId))
-                                .map(GroupManager::withoutPassword)
-                                .collectList())
+                                .collectList()
+                                .flatMap(ids -> Flux.fromIterable(ids)
+                                        .buffer(MEMBERS_PER_READ)
+                                        .concatMap(slice -> this.localUserRepositoryAdapter.findUsersByIds(tenant, slice))
+                                        .collectMap(User::getId)
+                                        .map(users -> ids.stream()
+                                                .map(users::get)
+                                                .filter(Objects::nonNull)
+                                                .map(GroupManager::withoutPassword)
+                                                .toList())))
                 .flatMapMany(Flux::fromIterable);
     }
 
