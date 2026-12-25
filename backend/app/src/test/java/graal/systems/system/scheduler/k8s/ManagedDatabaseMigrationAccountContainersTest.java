@@ -37,18 +37,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * The ACTUAL PERMISSIONS of a managed database's migration account (ADR 0100, addendum of 2026-11-12): the script
  * that the pod's {@code accounts} container runs ({@link KubernetesManagedDatabaseSchedulerAdapter#accountsReconcileScript},
- * the SAME text) is launched IN the engine's container, on the production image
- * ({@code registry.example.com/dockerhub-proxy/library/…}, those of {@code graal.datawarehouse.managed.images.*}),
- * then we connect as {@code graal_migrate} over JDBC: it creates a table and writes to it; it can neither create a
- * role, nor create a database, nor read outside its database, nor read what the superuser created; replayed, the
- * script realigns the password and removes a privilege granted by hand.
+ * the SAME text) is launched IN the engine's container, on the official image (the one a registry mirrors for
+ * {@code graal.datawarehouse.managed.images.*}), then we connect as {@code graal_migrate} over JDBC: it creates a table
+ * and writes to it; it can neither create a role, nor create a database, nor read outside its database, nor read what the
+ * superuser created; replayed, the script realigns the password and removes a privilege granted by hand.
  *
  * <p>Docker required: without a daemon, the class is SKIPPED and says so ({@code disabledWithoutDocker}).</p>
  */
 @org.testcontainers.junit.jupiter.Testcontainers(disabledWithoutDocker = true)
 class ManagedDatabaseMigrationAccountContainersTest {
 
-    private static final String HARBOR = "registry.example.com/dockerhub-proxy/library/";
     private static final List<JdbcDatabaseContainer<?>> STARTED = new ArrayList<>();
 
     @AfterAll
@@ -98,7 +96,7 @@ class ManagedDatabaseMigrationAccountContainersTest {
     @Test
     @DisplayName("PostgreSQL 17: graal_migrate creates and writes in its database; no role, no database, no read outside it or of what it did not create; replayed, it realigns")
     void postgresql() throws Exception {
-        PostgreSQLContainer db = start(() -> new PostgreSQLContainer(DockerImageName.parse(HARBOR + "postgres:17").asCompatibleSubstituteFor("postgres")));
+        PostgreSQLContainer db = start(() -> new PostgreSQLContainer(DockerImageName.parse("postgres:17").asCompatibleSubstituteFor("postgres")));
         String[] env = {"POSTGRES_USER=" + db.getUsername(), "POSTGRES_PASSWORD=" + db.getPassword(), "POSTGRES_DB=" + db.getDatabaseName()};
         String first = password();
         String other = db.getJdbcUrl().replace("/" + db.getDatabaseName(), "/other");
@@ -175,7 +173,7 @@ class ManagedDatabaseMigrationAccountContainersTest {
     }
 
     private static MySQLContainer mysql() {
-        return new MySQLContainer(DockerImageName.parse(HARBOR + "mysql:8.4").asCompatibleSubstituteFor("mysql")) {
+        return new MySQLContainer(DockerImageName.parse("mysql:8.4").asCompatibleSubstituteFor("mysql")) {
             @Override
             public String getDriverClassName() {
                 return "org.mariadb.jdbc.Driver";
@@ -208,7 +206,7 @@ class ManagedDatabaseMigrationAccountContainersTest {
     @Test
     @DisplayName("MariaDB 11.4: graal_migrate creates and writes in ITS database (named my_ql: `_` escaped); no user, no database, no mysql.*, no read outside it; replayed, it realigns")
     void mariadbAccount() throws Exception {
-        MariaDBContainer db = start(() -> (MariaDBContainer) new MariaDBContainer(DockerImageName.parse(HARBOR + "mariadb:11.4").asCompatibleSubstituteFor("mariadb")) {
+        MariaDBContainer db = start(() -> (MariaDBContainer) new MariaDBContainer(DockerImageName.parse("mariadb:11.4").asCompatibleSubstituteFor("mariadb")) {
             @Override
             public String getJdbcUrl() {
                 return "jdbc:mariadb://" + getHost() + ":" + getMappedPort(3306) + "/" + getDatabaseName() + "?sslMode=trust";
