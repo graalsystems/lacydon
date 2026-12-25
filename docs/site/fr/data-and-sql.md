@@ -114,6 +114,9 @@ certificat et le nom du serveur sont vérifiés).
 port TCPS de votre écouteur, souvent 2484 : indiquez ce port, le défaut reste 1521. Si TLS n'est pas
 possible, la connexion échoue : elle ne repasse jamais en clair. Le champ base est le nom de service.
 
+Un flux low-code en Pandas qui disait `require` ou `verify` face à un port en clair fonctionnait
+jusqu'ici, en clair. Il échoue désormais : indiquez-lui le port TCPS.
+
 Ce que cela ne fait pas :
 
 - Aucun champ pour une autorité de certification privée. `verify` utilise le magasin de confiance de

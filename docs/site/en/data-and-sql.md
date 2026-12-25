@@ -112,6 +112,9 @@ the name of the server are checked).
 TCPS port of your listener, often 2484: give that port, the default stays 1521. If TLS cannot be had,
 the connection fails: it never falls back to clear text. The database field is the service name.
 
+A low-code flow in Pandas that said `require` or `verify` against a clear port worked until now, in
+clear. It now fails: give it the TCPS port.
+
 What it does not do:
 
 - There is no field for a private certificate authority. `verify` uses the trust store of the Java

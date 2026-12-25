@@ -76,9 +76,15 @@ def create_engine_py(reader) -> str:
             "Pandas in this version (python-tds requires pyOpenSSL, absent from the image); "
             "PySpark supports it"
         )
+    address = ""
+    if scheme == "oracle" and mode != "disable":
+        address = (
+            f", {py_str(sql_dialects.host(reader.url))}, "
+            f"{sql_dialects.effective_port(reader)}, {py_str(reader.db)}"
+        )
     return (
         "engine = sa.create_engine(database_url, "
-        f"connect_args=gr.sql_connect_args({py_str(scheme)}, {py_str(mode)}))"
+        f"connect_args=gr.sql_connect_args({py_str(scheme)}, {py_str(mode)}{address}))"
     )
 
 
