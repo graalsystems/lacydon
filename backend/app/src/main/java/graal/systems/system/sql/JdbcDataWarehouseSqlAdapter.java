@@ -1004,7 +1004,8 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
 
     private static InternalException restartNeeded() {
         return StandardErrorCodes.DATAWAREHOUSE_INVALID.wrapAsException(
-                "this data warehouse was started before the access rules were installed: restart it");
+                "this data warehouse was started before the access rules were installed: restart it, "
+                        + "or create it again if it has never read the lake");
     }
 
     /** The session of the caller of the request; an identifier the engine cannot carry reads nothing. */
@@ -1076,7 +1077,9 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
         if (StringUtils.containsAny(message, "OPA ", "policy server", "column mask", "row filter", "Column mask", "Row filter")) {
             log.warn("Data warehouse {}: the engine got no usable answer about a read: {}", dataWarehouse.getId(), message);
             return Optional.of(new graal.systems.core.ServiceUnavailableException(
-                    StandardErrorCodes.DATAWAREHOUSE_UNAVAILABLE.getError(dataWarehouse.getId(), "the access rules did not answer, retry"), 5));
+                    // it lasts when graal-api moved since the engine started: the engine asks where it was
+                    StandardErrorCodes.DATAWAREHOUSE_UNAVAILABLE.getError(dataWarehouse.getId(),
+                            "the access rules did not answer: retry, and restart the data warehouse if it lasts"), 5));
         }
         return Optional.empty();
     }

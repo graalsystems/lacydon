@@ -21,6 +21,7 @@ import graal.systems.system.adapter.DedicatedEngineCatalogAdapter;
 import graal.systems.system.port.InfrastructureManagerInputPort;
 import graal.systems.system.port.InstanceTypeManagerInputPort;
 import graal.systems.system.adapter.DataWarehouseRepositoryAdapter;
+import io.fabric8.kubernetes.api.model.ConfigMap;
 import io.fabric8.kubernetes.api.model.KeyToPath;
 import io.fabric8.kubernetes.api.model.Secret;
 import io.fabric8.kubernetes.api.model.apps.Deployment;
@@ -87,6 +88,9 @@ class DedicatedEngineRotationTest {
         /** The name the platform gives to the storage, and where it answers. */
         String s3Endpoint = "https://rgw.example.org";
         String s3Address = "192.0.2.20:443";
+        /** Where the engine reaches graal-api. */
+        String api = "https://api.example.org";
+        String decisionsUrl = DECISIONS_URL;
 
         static String credential(int g) {
             return "t~engine-x:" + String.join("-", "secret", "engine", "g" + g);
@@ -112,9 +116,9 @@ class DedicatedEngineRotationTest {
             int g = this.generation.get();
             Map<String, Object> iceberg = new LinkedHashMap<>();
             iceberg.put("catalog", "iceberg");
-            iceberg.put("uri", "https://api.example.org/iceberg/t/polaris");
+            iceberg.put("uri", this.api + "/iceberg/t/polaris");
             iceberg.put("warehouse", "graal");
-            iceberg.put("oauthUri", "https://api.example.org/iceberg/t/v1/oauth/tokens");
+            iceberg.put("oauthUri", this.api + "/iceberg/t/v1/oauth/tokens");
             iceberg.put("scope", "polaris");
             iceberg.put("schema", "t_acme");
             iceberg.put("s3Endpoint", this.s3Endpoint);
@@ -124,7 +128,7 @@ class DedicatedEngineRotationTest {
             iceberg.put("reader", READER_USER);
             iceberg.put("apiPort", 8080);
             return Mono.just(Optional.of(new Resolved(iceberg, credential(g), writer(g), reader(g), Set.of(this.s3Address),
-                    this.decisions ? new Decisions(DECISIONS_URL, decisionKey(g)) : null)));
+                    this.decisions ? new Decisions(this.decisionsUrl, decisionKey(g)) : null)));
         }
 
         /** Generation that the rotation reads: behind by {@code staleBy} (another rotation passed in the meantime). */
@@ -457,9 +461,9 @@ class DedicatedEngineRotationTest {
         KubernetesClient real = this.client;
         KubernetesClient failing = Mockito.mock(KubernetesClient.class, org.mockito.AdditionalAnswers.delegatesTo(real));
         AtomicInteger calls = new AtomicInteger();
-        // The first call deletes the ConfigMap, the second one, which creates it, fails.
+        // The first call reads the ConfigMap, the second one deletes it, the third one, which creates it, fails.
         Mockito.doAnswer(i -> {
-            if (calls.incrementAndGet() == 2) {
+            if (calls.incrementAndGet() == 3) {
                 throw new IllegalStateException("the apiserver refuses the ConfigMap");
             }
             return real.configMaps();
@@ -479,5 +483,154 @@ class DedicatedEngineRotationTest {
         onlyGeneration(secret(dw), 2);
         assertThat(dw.isEngineDecisions()).isTrue();
         assertThat(configuration(dw)).containsKey("access-control-opa.properties");
+    }
+
+    private ConfigMap configMap(DataWarehouse dw) {
+        return this.client.configMaps().inNamespace(NS).withName(KubernetesManagedSqlEngineSchedulerAdapter.configName(dw.getId())).get();
+    }
+
+    /** The configuration a former version of the platform would have written. */
+    private void configuredByAFormerVersion(DataWarehouse dw) {
+        this.client.configMaps().inNamespace(NS).withName(KubernetesManagedSqlEngineSchedulerAdapter.configName(dw.getId())).edit(present -> {
+            present.getData().put("rules.json", "{\"catalogs\": [{\"allow\": \"all\"}]}\n");
+            present.getData().put("jvm.config", "-server\n-XX:+Former\n");
+            return present;
+        });
+    }
+
+    @Test
+    @DisplayName("ADR 0133: a restart gives the engine today's access rules and addresses, whatever the day it was created; its other files stay those of its image")
+    void aRestartTakesTodaysRulesAndAddresses() {
+        this.lake.decisions = true;
+        KubernetesManagedSqlEngineSchedulerAdapter adapter = adapter(true);
+        DataWarehouseRepositoryAdapter repository = registry(adapter);
+        DataWarehouse dw = created(adapter);
+        String rules = configuration(dw).get("rules.json");
+        List<String> projected = projectedKeys(dw);
+
+        configuredByAFormerVersion(dw);
+        this.lake.api = "http://moved.example.org";
+        this.lake.decisionsUrl = "http://moved.example.org/api/v1/lake-decisions/t/dwh";
+        StepVerifier.create(adapter.rotate(TemplateModels.tenant(), dw, Mono.just(RO_PASSWORD))).verifyComplete();
+
+        assertThat(configuration(dw).get("rules.json")).isEqualTo(rules);
+        assertThat(configuration(dw).get("access-control-opa.properties")).contains("opa.policy.uri=http://moved.example.org/api/v1/lake-decisions/t/dwh/allow")
+                .doesNotContain(DECISIONS_URL);
+        assertThat(configuration(dw).get("iceberg.properties")).contains("iceberg.rest-catalog.uri=http://moved.example.org/iceberg/t/polaris",
+                "iceberg.rest-catalog.oauth2.server-uri=http://moved.example.org/iceberg/t/v1/oauth/tokens").doesNotContain("api.example.org");
+        assertThat(configuration(dw).get("jvm.config")).isEqualTo("-server\n-XX:+Former\n");
+        assertThat(configMap(dw).getMetadata().getOwnerReferences()).singleElement()
+                .satisfies(o -> assertThat(o.getUid()).isEqualTo(deployment(dw, "coordinator").getMetadata().getUid()));
+        // It asked before and it asks now: nothing to record, and its pods name the same files.
+        assertThat(projectedKeys(dw)).isEqualTo(projected);
+        Mockito.verify(repository, Mockito.never()).setEngineDecisions(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.anyBoolean());
+
+        // The same for an engine that is stopped, then started.
+        configuredByAFormerVersion(dw);
+        StepVerifier.create(adapter.stop(TemplateModels.tenant(), dw)).verifyComplete();
+        StepVerifier.create(adapter.start(TemplateModels.tenant(), dw, Mono.just(RO_PASSWORD))).verifyComplete();
+        assertThat(configuration(dw).get("rules.json")).isEqualTo(rules);
+    }
+
+    @Test
+    @DisplayName("ADR 0133: nothing new on the platform — a restart leaves the configuration where it is")
+    void aRestartWithNothingNewWritesNothing() {
+        this.lake.decisions = true;
+        KubernetesManagedSqlEngineSchedulerAdapter adapter = adapter(true);
+        registry(adapter);
+        DataWarehouse dw = created(adapter);
+        ConfigMap before = configMap(dw);
+        assertThat(before.getMetadata().getUid()).isNotBlank();
+
+        StepVerifier.create(adapter.rotate(TemplateModels.tenant(), dw, Mono.just(RO_PASSWORD))).verifyComplete();
+        assertThat(configMap(dw)).isEqualTo(before);
+        onlyGeneration(secret(dw), 1);
+    }
+
+    @Test
+    @DisplayName("ADR 0113: the storage changed its name — a restart names it and opens it at once, without waiting for the next pass")
+    void aRestartTakesTheStorageOfToday() {
+        KubernetesManagedSqlEngineSchedulerAdapter adapter = adapter(true);
+        DataWarehouse dw = created(adapter);
+        this.lake.s3Endpoint = "https://another.example.org";
+        this.lake.s3Address = "192.0.2.31:443";
+        StepVerifier.create(adapter.rotate(TemplateModels.tenant(), dw, Mono.just(RO_PASSWORD))).verifyComplete();
+
+        assertThat(configuration(dw).get("iceberg.properties")).contains("s3.endpoint=https://another.example.org").doesNotContain("rgw.example.org");
+        assertThat(this.client.network().v1().networkPolicies().inNamespace(NS).list().getItems().stream()
+                .flatMap(policy -> policy.getSpec().getEgress().stream()).flatMap(rule -> rule.getTo().stream())
+                .filter(to -> to.getIpBlock() != null).map(to -> to.getIpBlock().getCidr())).contains("192.0.2.31/32");
+    }
+
+    @Test
+    @DisplayName("ADR 0133: the configuration was lost on the way — a restart writes it again, even when the engine asks as before")
+    void aRestartWritesALostConfiguration() {
+        KubernetesManagedSqlEngineSchedulerAdapter adapter = adapter(true);
+        DataWarehouse dw = created(adapter);
+        Map<String, String> before = configuration(dw);
+        this.client.configMaps().inNamespace(NS).withName(KubernetesManagedSqlEngineSchedulerAdapter.configName(dw.getId())).delete();
+        StepVerifier.create(adapter.rotate(TemplateModels.tenant(), dw, Mono.just(RO_PASSWORD))).verifyComplete();
+        assertThat(configuration(dw)).isEqualTo(before);
+    }
+
+    @Test
+    @DisplayName("ADR 0133: the engine was made to ask, the warehouse did not record it, then the module left — the pods name no file that is gone")
+    void aRestartThatWasNotRecorded() {
+        this.lake.decisions = true;
+        KubernetesManagedSqlEngineSchedulerAdapter adapter = adapter(true);
+        registry(adapter);
+        DataWarehouse dw = created(adapter);
+        dw.setEngineDecisions(false);
+        this.lake.decisions = false;
+
+        StepVerifier.create(adapter.rotate(TemplateModels.tenant(), dw, Mono.just(RO_PASSWORD))).verifyComplete();
+        assertThat(configuration(dw)).doesNotContainKey("access-control-opa.properties");
+        assertThat(projectedKeys(dw)).doesNotContain("access-control-opa.properties", "opa-context.properties").contains("rules.json", "password.db");
+    }
+
+    @Test
+    @DisplayName("ADR 0133: today's configuration cannot be written (its instance type is gone) — the engine restarts with the one it has; it does not start asking half-way")
+    void anEngineWhoseConfigurationCannotBeWritten() {
+        KubernetesManagedSqlEngineSchedulerAdapter adapter = adapter(true);
+        DataWarehouseRepositoryAdapter repository = registry(adapter);
+        DataWarehouse dw = created(adapter);
+        Map<String, String> before = configuration(dw);
+        Mockito.when(this.instanceTypes.findInstanceTypes(ArgumentMatchers.any())).thenReturn(Flux.empty());
+        this.lake.api = "http://moved.example.org";
+
+        StepVerifier.create(adapter.rotate(TemplateModels.tenant(), dw, Mono.just(RO_PASSWORD))).verifyComplete();
+        assertThat(configuration(dw)).isEqualTo(before);
+        onlyGeneration(secret(dw), 1);
+        String restarted = deployment(dw, "coordinator").getSpec().getTemplate().getMetadata().getAnnotations()
+                .get(KubernetesManagedSqlEngineSchedulerAdapter.RESTARTED_AT);
+        assertThat(restarted).isNotNull();
+
+        this.lake.decisions = true;
+        StepVerifier.create(adapter.rotate(TemplateModels.tenant(), dw, Mono.just(RO_PASSWORD)))
+                .verifyErrorMatches(e -> e instanceof InternalException ie && ie.getError().getCode().equals("WRONG_TYPE_PARAMETER"));
+        assertThat(configuration(dw)).isEqualTo(before);
+        assertThat(dw.isEngineDecisions()).isFalse();
+        Mockito.verify(repository, Mockito.never()).setEngineDecisions(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.anyBoolean());
+    }
+
+    @Test
+    @DisplayName("ADR 0133: an engine created before the lake was served stays without it — its pods have no credential for it, a configuration that names one would keep them from starting")
+    void anEngineCreatedWithoutTheLakeStaysWithoutIt() {
+        DataWarehouse dw = created(adapter(false));
+        Map<String, String> before = configuration(dw);
+        assertThat(before).doesNotContainKey("iceberg.properties");
+        List<String> projected = projectedKeys(dw);
+
+        KubernetesManagedSqlEngineSchedulerAdapter adapter = adapter(true);
+        DataWarehouseRepositoryAdapter repository = registry(adapter);
+        this.lake.decisions = true;
+        StepVerifier.create(adapter.rotate(TemplateModels.tenant(), dw, Mono.just(RO_PASSWORD))).verifyComplete();
+
+        assertThat(configuration(dw)).isEqualTo(before);
+        assertThat(projectedKeys(dw)).isEqualTo(projected);
+        assertThat(dw.isEngineDecisions()).isFalse();
+        Mockito.verify(repository, Mockito.never()).setEngineDecisions(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.anyBoolean());
+        assertThat(deployment(dw, "coordinator").getSpec().getTemplate().getMetadata().getAnnotations())
+                .containsKey(KubernetesManagedSqlEngineSchedulerAdapter.RESTARTED_AT);
     }
 }

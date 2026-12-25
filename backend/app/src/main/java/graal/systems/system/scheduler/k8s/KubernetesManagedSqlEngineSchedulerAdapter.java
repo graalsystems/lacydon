@@ -924,7 +924,7 @@ public class KubernetesManagedSqlEngineSchedulerAdapter implements ManagedSqlEng
     private static boolean readsThisStorage(KubernetesClient client, String namespace, String dataWarehouseId,
                                             DedicatedEngineCatalogAdapter.Resolved lake) {
         ConfigMap config = client.configMaps().inNamespace(namespace).withName(configName(dataWarehouseId)).get();
-        String catalog = config == null || config.getData() == null ? null : config.getData().get("iceberg.properties");
+        String catalog = config == null || config.getData() == null ? null : config.getData().get(EngineConfiguration.LAKE);
         return catalog != null && catalog.lines().anyMatch(("s3.endpoint=" + lake.model().get("s3Endpoint"))::equals);
     }
 
@@ -990,12 +990,19 @@ public class KubernetesManagedSqlEngineSchedulerAdapter implements ManagedSqlEng
     public Mono<Void> start(Tenant tenant, DataWarehouse dataWarehouse, Mono<String> readOnlyPassword) {
         return ensureEnginePrincipal(tenant, dataWarehouse)
                 .then(Mono.defer(() -> rotateCredentialIfStopped(tenant, dataWarehouse, readOnlyPassword)))
-                // nobody followed the storage of a stopped engine; it starts without it all the same, the next pass opens it
-                .then(Mono.defer(() -> followStorage(tenant, dataWarehouse)).onErrorResume(e -> {
-                    log.warn("Dedicated SQL engine {}: started, the address of its storage is not opened yet ({})", dataWarehouse.getId(), e.toString());
-                    return Mono.empty();
-                }))
+                .then(openStorage(tenant, dataWarehouse))
                 .then(Mono.defer(() -> scale(tenant, dataWarehouse, true)));
+    }
+
+    /**
+     * Nobody followed the storage of a stopped engine, and an engine that restarts may name another one than before. It
+     * starts without its storage all the same: the next pass opens it.
+     */
+    private Mono<Void> openStorage(Tenant tenant, DataWarehouse dataWarehouse) {
+        return Mono.defer(() -> followStorage(tenant, dataWarehouse)).onErrorResume(e -> {
+            log.warn("Dedicated SQL engine {}: started, the address of its storage is not opened yet ({})", dataWarehouse.getId(), e.toString());
+            return Mono.empty();
+        }).then();
     }
 
     /**
@@ -1069,66 +1076,97 @@ public class KubernetesManagedSqlEngineSchedulerAdapter implements ManagedSqlEng
     }
 
     /**
-     * ADR 0133: an engine that must start (or stop) asking graal-api before each read gets its configuration again, then
-     * the warehouse records it. Nothing when it already is as wanted. Until both are done, graal-api and the engine
-     * disagree, and every read is refused: the engine denies the impersonation, or denies the account that does not take
-     * one.
+     * ADR 0133, point 7: an engine that restarts takes today's access rules and addresses ({@link EngineConfiguration}).
+     * It starts, or stops, asking graal-api before each read, and the warehouse records it. Until both are done, graal-api
+     * and the engine disagree, and every read is refused: the engine denies the impersonation, or denies the account that
+     * does not take one.
      */
     private Mono<Boolean> reconfigure(Tenant tenant, DataWarehouse dataWarehouse, KubernetesTarget target,
                                       DedicatedEngineCatalogAdapter.Resolved iceberg) {
-        boolean wanted = iceberg.decisions() != null;
-        if (wanted == dataWarehouse.isEngineDecisions()) {
-            return Mono.just(true);
-        }
-        DataWarehouseRepositoryAdapter repository = this.warehouses == null ? null : this.warehouses.getIfAvailable();
-        if (repository == null) {
-            return Mono.error(new IllegalStateException("no warehouse registry to record the configuration of the engine"));
-        }
         ManagedDataWarehouseOptions options = (ManagedDataWarehouseOptions) dataWarehouse.getOptions();
         String engine = engineOf(dataWarehouse);
         String id = dataWarehouse.getId();
-        return Mono.zip(instanceTypes(tenant, options), hiveCatalog(tenant, options, false))
-                .flatMap(t -> this.kubernetesClientFactory.usingKubeClient(target, client -> {
-                    String namespace = NamespaceUtils.targetNamespace(target);
-                    Map<String, Object> root = model(tenant, dataWarehouse, engine, t.getT1().get(coordinatorTypeOf(options)),
-                            t.getT1().get(workerTypeOf(options)), workersOf(options), namespace, image(engine));
-                    root.put("role", COORDINATOR);
-                    root.put("iceberg", iceberg.model());
-                    t.getT2().ifPresent(hive -> root.put("hive", hive.model()));
-                    if (wanted) {
-                        root.put("decisions", Map.of("url", iceberg.decisions().url()));
-                    }
-                    replaceConfiguration(client, namespace, root, id);
-                    return Boolean.TRUE;
-                }).subscribeOn(Schedulers.boundedElastic()))
-                .then(Mono.defer(() -> repository.setEngineDecisions(tenant, id, wanted)))
-                .then(Mono.fromSupplier(() -> {
-                    dataWarehouse.setEngineDecisions(wanted);
-                    return true;
-                }));
+        String namespace = NamespaceUtils.targetNamespace(target);
+        DataWarehouseRepositoryAdapter repository = this.warehouses == null ? null : this.warehouses.getIfAvailable();
+        Mono<Map<String, Object>> today = Mono.zip(instanceTypes(tenant, options), hiveCatalog(tenant, options, false)).map(t -> {
+            Map<String, Object> root = model(tenant, dataWarehouse, engine, t.getT1().get(coordinatorTypeOf(options)),
+                    t.getT1().get(workerTypeOf(options)), workersOf(options), namespace, image(engine));
+            root.put("role", COORDINATOR);
+            root.put("iceberg", iceberg.model());
+            t.getT2().ifPresent(hive -> root.put("hive", hive.model()));
+            if (iceberg.decisions() != null) {
+                root.put("decisions", Map.of("url", iceberg.decisions().url()));
+            }
+            return root;
+        });
+        if ((iceberg.decisions() != null) == dataWarehouse.isEngineDecisions()) {
+            // an instance type no longer offered, a hive connection that is gone: no reason to keep the engine from restarting
+            today = today.onErrorResume(e -> {
+                log.warn("Data warehouse {}: restarted with the configuration it has, today's access rules and addresses cannot be written ({})",
+                        id, e.toString());
+                return Mono.empty();
+            });
+        } else if (repository == null) {
+            return Mono.error(new IllegalStateException("no warehouse registry to record the configuration of the engine"));
+        }
+        return today
+                .flatMap(root -> this.kubernetesClientFactory.usingKubeClient(target, client -> configure(client, namespace, root, dataWarehouse))
+                        .subscribeOn(Schedulers.boundedElastic()))
+                .filter(asks -> asks != dataWarehouse.isEngineDecisions())
+                .flatMap(asks -> repository.setEngineDecisions(tenant, id, asks)
+                        .then(Mono.fromRunnable(() -> dataWarehouse.setEngineDecisions(asks))))
+                .thenReturn(true);
     }
 
     /**
-     * The ConfigMap deleted and created again (the Role grants no patch on it), then the volumes of the coordinator, which
-     * name each file they project.
+     * Writes what changed, nothing when nothing did, and says whether the engine asks graal-api. The ConfigMap is deleted
+     * and created again (the Role grants no patch on it). The volumes of the coordinator name each file they project: they
+     * change with the list of its files, and when an engine that starts or stops asking is not recorded as such yet.
      */
-    private void replaceConfiguration(KubernetesClient client, String namespace, Map<String, Object> root, String dataWarehouseId) {
-        String name = deploymentName(dataWarehouseId, COORDINATOR);
+    private boolean configure(KubernetesClient client, String namespace, Map<String, Object> root, DataWarehouse dataWarehouse) {
+        String id = dataWarehouse.getId();
+        String name = deploymentName(id, COORDINATOR);
         Deployment running = client.apps().deployments().inNamespace(namespace).withName(name).get();
         if (running == null) {
-            throw StandardErrorCodes.DATAWAREHOUSE_NOT_FOUND.wrapAsException(dataWarehouseId);
+            throw StandardErrorCodes.DATAWAREHOUSE_NOT_FOUND.wrapAsException(id);
         }
+        if (!hasTheLake(running)) {
+            log.warn("Data warehouse {}: created without the lake, it stays without it: create it again to read the lake", id);
+            root.remove("iceberg");
+            root.remove("decisions");
+        }
+        boolean asks = root.containsKey("decisions");
         ConfigMap config = Serialization.unmarshal(
                 this.freemarkerRenderer.renderFromTemplateAsString("dwh.configmap.yaml.ftl", root), ConfigMap.class);
-        config.getMetadata().setOwnerReferences(List.of(ownerOf(running)));
-        Deployment rendered = client.apps().deployments().inNamespace(namespace)
-                .load(this.freemarkerRenderer.renderFromTemplate("dwh.deployment.yaml.ftl", root)).item();
-        client.configMaps().inNamespace(namespace).withName(configName(dataWarehouseId)).delete();
-        client.configMaps().inNamespace(namespace).resource(config).create();
-        client.apps().deployments().inNamespace(namespace).withName(name)
-                .patch(io.fabric8.kubernetes.client.dsl.base.PatchContext.of(io.fabric8.kubernetes.client.dsl.base.PatchType.JSON_MERGE),
-                        "{\"spec\":{\"template\":{\"spec\":{\"volumes\":"
-                                + Serialization.asJson(rendered.getSpec().getTemplate().getSpec().getVolumes()) + "}}}}");
+        ConfigMap present = client.configMaps().inNamespace(namespace).withName(configName(id)).get();
+        Map<String, String> before = present == null || present.getData() == null ? Map.of() : present.getData();
+        config.setData(EngineConfiguration.restarted(before, config.getData()));
+        boolean sameFiles = config.getData().keySet().equals(before.keySet());
+        // rendered before anything is written
+        String volumes = sameFiles && asks == dataWarehouse.isEngineDecisions() ? null
+                : Serialization.asJson(client.apps().deployments().inNamespace(namespace)
+                .load(this.freemarkerRenderer.renderFromTemplate("dwh.deployment.yaml.ftl", root)).item()
+                .getSpec().getTemplate().getSpec().getVolumes());
+
+        Set<String> changed = EngineConfiguration.changed(before, config.getData());
+        if (!changed.isEmpty()) {
+            config.getMetadata().setOwnerReferences(List.of(ownerOf(running)));
+            client.configMaps().inNamespace(namespace).withName(configName(id)).delete();
+            client.configMaps().inNamespace(namespace).resource(config).create();
+            log.info("Data warehouse {}: its configuration follows the platform ({})", id, String.join(", ", changed));
+        }
+        if (volumes != null) {
+            client.apps().deployments().inNamespace(namespace).withName(name)
+                    .patch(io.fabric8.kubernetes.client.dsl.base.PatchContext.of(io.fabric8.kubernetes.client.dsl.base.PatchType.JSON_MERGE),
+                            "{\"spec\":{\"template\":{\"spec\":{\"volumes\":" + volumes + "}}}}");
+        }
+        return asks;
+    }
+
+    /** Only the creation gives an engine the lake: its pods then carry the credential that the catalog refers to. */
+    private static boolean hasTheLake(Deployment coordinator) {
+        return coordinator.getSpec().getTemplate().getSpec().getContainers().stream()
+                .flatMap(container -> container.getEnv().stream()).anyMatch(env -> "ICEBERG_CREDENTIAL".equals(env.getName()));
     }
 
     /**
@@ -1206,7 +1244,7 @@ public class KubernetesManagedSqlEngineSchedulerAdapter implements ManagedSqlEng
                                 .then(this.icebergCatalogs.generation(tenant, dataWarehouse.getId()))
                                 .flatMap(current -> rewriteSecret(tenant, dataWarehouse, target, readOnlyPassword, current))
                                 .switchIfEmpty(Mono.error(() -> new FeatureDisabledException("datawarehouse.trino-iceberg"))))
-                        .flatMap(rotated -> restart(target, dataWarehouse.getId())))
+                        .flatMap(rotated -> openStorage(tenant, dataWarehouse).then(Mono.defer(() -> restart(target, dataWarehouse.getId())))))
                 .then();
     }
 

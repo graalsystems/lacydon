@@ -40,9 +40,11 @@ with it was measured on a running engine:
 6. **A view that runs as its owner is refused**, whoever the owner is: whoever can write a view (a Spark job, through
    the REST catalog) chooses that owner, the platform included. A view that runs as the caller is judged like a table,
    then the tables under it are judged as the caller; a module is asked about it as a table the catalog does not know.
-7. **An engine changes when it is restarted.** The warehouse remembers whether its engine was last configured to
-   ask (`engine_decisions`), and graal-api opens its sessions accordingly. `graal.lake.engine-decisions`: `auto`
-   (engines started while a module governs the lake) or `always`.
+7. **An engine changes when it is restarted, and only then.** It takes today's access rules, whole, and today's
+   addresses (graal-api, the storage): what may be read does not depend on the day an engine was created. Its other
+   files stay as they were created, like the image of its pods. The warehouse remembers whether its engine was last
+   configured to ask (`engine_decisions`), and graal-api opens its sessions accordingly.
+   `graal.lake.engine-decisions`: `auto` (engines started while a module governs the lake) or `always`.
 
 ## What does not change
 
@@ -57,7 +59,9 @@ with it was measured on a running engine:
   Two replicas of graal-api share nothing and need not.
 - graal-api down means no query on the lake of an engine that asks.
 - **Installing a module requires restarting each engine** (`POST /datawarehouses/{id}/rotate`, or stop then
-  start). Until then, reads of the lake through that engine are refused, with a message that says to restart it.
+  start). Until then, reads of the lake through that engine are refused, with a message that says to restart it. So
+  does an update of the platform that changes the rules or the addresses. An engine created before the platform served
+  the lake stays without it, restarted or not: its pods have no credential for it. Create it again.
 - On an engine that asks, table functions (`table_changes`…) and any operation not listed in `LakeDecisions` are
   refused, also to someone who may read everything.
 - `SHOW STATS` is not a statement graal-api accepts from anyone.

@@ -112,6 +112,11 @@ need a hand:
 - **a storage whose name gives other addresses at every answer**, like the public endpoint of a large cloud: open its ranges
   with a NetworkPolicy of yours.
 
+An engine takes its access rules and its addresses (the API, the storage) from the platform **when it starts**. After an
+update of the platform, or when one of these names changes, restart each dedicated engine: from the page of the warehouse
+in the console, or with `POST /datawarehouses/{id}/rotate`. An engine created before the platform served the lake has to be
+created again to read it.
+
 Practical consequence: **the Data Platform cannot be installed with a cluster-admin account by accident**, and an
 audit of your permissions does not have to trust our documentation — the rendered chart can be read.
 
