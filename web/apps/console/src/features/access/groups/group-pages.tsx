@@ -57,9 +57,8 @@ export function GroupCreatePage({ tenantId }: { tenantId: string }) {
 /**
  * Group — detail (porting README #7). Summary and permissions of the group (assignments, revocable).
  *
- * No Members tab: the contract has NO membership operation (neither read, nor add, nor
- * remove), and the backend RBAC does not evaluate groups (FI-16 review, workstream C15). The screen
- * says so in one line. No Definition tab either: `PATCH /groups/{id}` exists in the backend but
+ * No Members tab yet: membership is written by the API or the directory (SCIM). The screen says so
+ * in one line, and that the roles of the group apply to its members. No Definition tab either: `PATCH /groups/{id}` exists in the backend but
  * not in the contract (addition to register, C7).
  */
 export function GroupDetailPage({

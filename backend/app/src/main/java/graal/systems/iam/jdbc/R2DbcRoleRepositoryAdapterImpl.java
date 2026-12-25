@@ -144,6 +144,18 @@ public class R2DbcRoleRepositoryAdapterImpl implements RoleRepositoryAdapter {
 
     @Transactional(readOnly = false)
     @Override
+    public Mono<Void> touchRole(Tenant tenant, Role role, Instant updated) {
+        return this.databaseClient
+                .sql("update s_iam.role set updated = :updated where tenant_id = :tenant_id and id = :id")
+                .bind("updated", updated)
+                .bind("tenant_id", tenant.getId())
+                .bind("id", role.getId())
+                .fetch().rowsUpdated()
+                .flatMap(NothingWrittenException.atLeastOne(() -> StandardErrorCodes.ROLE_NOT_FOUND.getError(role.getId())));
+    }
+
+    @Transactional(readOnly = false)
+    @Override
     public Mono<Void> deleteRole(Tenant tenant, Role role) {
         return this.databaseClient
                 // The tenant's OWN role only: a platform role (tenant_id NULL) or another
@@ -551,10 +563,11 @@ public class R2DbcRoleRepositoryAdapterImpl implements RoleRepositoryAdapter {
                         "ra.resource_type as \"ra_resource_type\"," +
                         "ra.updated as \"ra_updated\"," +
                         "ra.created as \"ra_created\"" +
-                        " from s_iam.role as r left join s_iam.role_assignment as ra on r.id = ra.role_id where ra.tenant_id = :tenant_id and ra.principal_id = :principal_id and ra.principal_type = :principal_type")
+                        // A machine token is assigned and checked as 'client'; 'identity' rows written by
+                        // earlier calls are still listed, so that they can be seen and revoked.
+                        " from s_iam.role as r left join s_iam.role_assignment as ra on r.id = ra.role_id where ra.tenant_id = :tenant_id and ra.principal_id = :principal_id and ra.principal_type in ('client', 'identity')")
                 .bind("tenant_id", tenant.getId())
                 .bind("principal_id", identity.getId())
-                .bind("principal_type", "identity")
                 .map(this.roleAndAssignmentMapper)
                 .all();
     }

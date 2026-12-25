@@ -34,6 +34,19 @@ A role is a named set of permissions. Those of a typical installation:
 
 The exact catalogue depends on your installation: `GET /roles` is authoritative, not this table.
 
+### Custom roles
+
+A tenant administrator can add roles to the built-in ones, from the **Roles** screen or with
+`POST /roles` and a `permissions` list; `PUT /roles/<id>/permissions` replaces the list, and the
+holders' rights change at once. `GET /permissions/catalog` lists what a role may carry. Three rules:
+
+- an author gives only permissions they hold on the tenant themselves;
+- wildcards, the administration of the tenant, group membership and identity providers, and what
+  is reserved to the platform administrator are not offered;
+- built-in roles are read-only.
+
+A role held by a group applies to each of its members.
+
 ## Holders: three kinds, one model
 
 | Holder                     | What it is                                                                  | When to use it                                                                  |

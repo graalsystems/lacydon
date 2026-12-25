@@ -115,8 +115,10 @@ test.describe('tokens and agents', () => {
     await signIn(page, `/${TENANT}/tokens`);
     const list = page.getByTestId('tokens-list');
     await expect(list.getByRole('row', { name: /agent-mcp/u })).toContainText('Agent');
-    await expect(list.getByRole('row', { name: /camille-workstation/u })).toContainText('API personnel');
-    await expect(list.getByRole('row', { name: /camille-workstation/u })).toContainText('vos droits');
+    const personal = list.getByRole('row', { name: /camille-workstation/u });
+    await expect(personal).toContainText('API personnel');
+    // Its own roles are counted, like those of an agent: it never borrows its creator's.
+    await expect(personal.getByRole('cell').nth(3)).toHaveText('0');
     await noLeak(page);
     await shoot(page, 'l4-tokens');
     expect(errors).toEqual([]);
@@ -196,12 +198,12 @@ test.describe('tokens and agents', () => {
     expect(resources).toEqual([]);
   });
 
-  test('personal API token: acts with its creator’s permissions, no Permissions tab', async ({ page }) => {
+  test('personal API token: its own rights only, with a Permissions tab', async ({ page }) => {
     const { errors, resources } = watchConsole(page);
     await signIn(page, `/${TENANT}/tokens/api/app_desk_camille`);
     await expect(page.getByTestId('token-summary')).toContainText('Camille Martin');
-    await expect(page.getByTestId('tab-rights')).toHaveCount(0);
-    await expect(page.getByTestId('token-detail')).toContainText('il agit avec vos propres droits');
+    await expect(page.getByTestId('token-detail')).toContainText('Il n’hérite pas des vôtres');
+    await expect(page.getByTestId('tab-rights')).toBeVisible();
     await noLeak(page);
     await shoot(page, 'l4-token-api');
     expect(errors).toEqual([]);

@@ -29,6 +29,7 @@ import {
   listPermissions,
   listProjectRuns,
   listProjects,
+  listPermissionCatalogue,
   listRolePermissions,
   listRoles,
   listRunEvents,
@@ -96,6 +97,7 @@ export const queryKeys = {
   workflowRunEvents: (tenant: string, workflowId: string, runId: string) =>
     [tenant, 'workflow', workflowId, 'run', runId, 'events'] as const,
   roles: (tenant: string) => [tenant, 'roles'] as const,
+  permissionCatalogue: (tenant: string) => [tenant, 'permission-catalogue'] as const,
   role: (tenant: string, roleId: string) => [tenant, 'role', roleId] as const,
   rolePermissions: (tenant: string, roleId: string) => [tenant, 'role', roleId, 'permissions'] as const,
   assignments: (tenant: string) => [tenant, 'assignments'] as const,
@@ -329,6 +331,13 @@ export const roleQuery = (tenant: string, roleId: string) =>
   queryOptions({
     queryKey: queryKeys.role(tenant, roleId),
     queryFn: ({ signal }) => getRole(roleId, signal),
+  });
+
+export const permissionCatalogueQuery = (tenant: string) =>
+  queryOptions({
+    queryKey: queryKeys.permissionCatalogue(tenant),
+    queryFn: ({ signal }) => listPermissionCatalogue(signal),
+    staleTime: 5 * 60_000,
   });
 
 export const rolePermissionsQuery = (tenant: string, roleId: string) =>

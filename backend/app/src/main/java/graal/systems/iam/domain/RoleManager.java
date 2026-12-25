@@ -37,6 +37,7 @@ import reactor.core.publisher.Mono;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
@@ -172,22 +173,8 @@ public class RoleManager implements RoleManagerInputPort {
 
     @Override
     public Mono<Boolean> hasPermission(Tenant tenant, String permission, String resourceType, String resourceId) {
-        return ReactiveSecurityContextHolder.getContext()
-                .map(SecurityContext::getAuthentication)
-                .flatMap(a -> {
-                    InternalAuthentication authentication = (InternalAuthentication) a;
-
-                    // Grant if from another API (internal client)
-                    if (AuthenticationType.CLIENT.equals(authentication.getType())) {
-                        // A machine token only grants if it is the PLATFORM's (role platform-admin): before, any
-                        // token of the admin realm, and `return null` (hence a 500) for a client of another realm (2026-10-03).
-                        return this.rbacService.isPlatformAdministrator();
-                        // If authentication from user, grant if user has action /<<resource type>>/grant
-                    } else if (AuthenticationType.USER.equals(authentication.getType())) {
-                        return this.rbacService.hasPermission(tenant, Scope.of(resourceType, resourceId, permission), "user", authentication.getUser().getId());
-                    }
-                    return Mono.error(SharedErrorCodes.G_UNAUTHORIZED.wrapAsException());
-                });
+        // The answer of the enforcement itself (groups, wildcards, platform administrator): it cannot diverge from it.
+        return this.rbacService.hasPermission(tenant, Scope.of(resourceType, resourceId, permission));
     }
 
     @Transactional(readOnly = true)
@@ -205,8 +192,64 @@ public class RoleManager implements RoleManagerInputPort {
     @Transactional(readOnly = false)
     @Override
     public Mono<Role> createRole(Tenant tenant, Role role) {
-        return this.rbacService.doIfPermission(tenant, CommonActions.TENANT, tenant.getId(), CommonActions.ROLE_CREATE,
-                internalCreateRole(tenant, role));
+        return doIfRoleWriter(tenant, CommonActions.ROLE_CREATE, Mono.defer(() -> {
+            List<String> permissions = role.getPermissions() == null ? List.of() : role.getPermissions().stream().distinct().toList();
+            role.setPermissions(permissions);
+            return mayGive(tenant, permissions)
+                    .then(Mono.defer(() -> internalCreateRole(tenant, role)))
+                    .delayUntil(created -> addPermissions(tenant, created, permissions));
+        }));
+    }
+
+    @Transactional(readOnly = false)
+    @Override
+    public Mono<List<String>> replacePermissionsForRole(Tenant tenant, String roleId, Mono<List<String>> body) {
+        return doIfRoleWriter(tenant, CommonActions.ROLE_WRITE, this.roleRepositoryAdapter.findRoleById(tenant, roleId)
+                .switchIfEmpty(Mono.error(() -> new NothingWrittenException(StandardErrorCodes.ROLE_NOT_FOUND.getError(roleId))))
+                .filter(role -> "custom".equalsIgnoreCase(role.getType()))
+                .switchIfEmpty(Mono.error(() -> StandardErrorCodes.ROLE_READ_ONLY.wrapAsException(roleId)))
+                .flatMap(role -> body
+                        .switchIfEmpty(Mono.error(() -> SharedErrorCodes.MISSING_PARAMETER.wrapAsException("permissions")))
+                        .map(list -> list.stream().distinct().toList())
+                        .flatMap(permissions -> mayGive(tenant, permissions)
+                                // The role row first: its lock makes two replacements of one role follow each other.
+                                .then(Mono.defer(() -> this.roleRepositoryAdapter.touchRole(tenant, role, this.instantFactory.now())))
+                                .then(Mono.defer(() -> this.roleRepositoryAdapter.deletePermissionByRole(tenant, role)))
+                                .then(Mono.defer(() -> addPermissions(tenant, role, permissions)))
+                                .thenReturn(permissions))));
+    }
+
+    @Override
+    public Flux<String> findPermissionCatalogue(Tenant tenant) {
+        return this.rbacService.doIfPermission(tenant, CommonActions.TENANT, tenant.getId(), CommonActions.TENANT_ADMIN,
+                Flux.fromIterable(PermissionCatalogue.permissions()));
+    }
+
+    /** Writing a role changes what its holders may do: /tenant/admin on top of the role permission. */
+    private <T> Mono<T> doIfRoleWriter(Tenant tenant, String permission, Mono<T> write) {
+        return this.rbacService.doIfAllPermissions(tenant, List.of(
+                Scope.of(CommonActions.TENANT, tenant.getId(), CommonActions.TENANT_ADMIN),
+                Scope.of(CommonActions.TENANT, tenant.getId(), permission)), write);
+    }
+
+    /** Every permission is one of the catalogue, and one the author holds on the tenant themselves. */
+    private Mono<Void> mayGive(Tenant tenant, List<String> permissions) {
+        for (String permission : permissions) {
+            if (permission == null || !PermissionCatalogue.permissions().contains(permission)) {
+                return Mono.error(StandardErrorCodes.UNKNOWN_PERMISSION.wrapAsException(String.valueOf(permission)));
+            }
+        }
+        // One at a time: the transaction holds one connection.
+        return Flux.fromIterable(permissions)
+                .concatMap(permission -> this.rbacService.doIfPermission(tenant, CommonActions.TENANT, tenant.getId(), permission,
+                        Mono.just(permission)))
+                .then();
+    }
+
+    private Mono<Void> addPermissions(Tenant tenant, Role role, List<String> permissions) {
+        return Flux.fromIterable(permissions)
+                .concatMap(permission -> this.roleRepositoryAdapter.addPermissionForRole(tenant, role, permission))
+                .then();
     }
 
     private Mono<Role> internalCreateRole(Tenant tenant, Role role) {
@@ -350,7 +393,16 @@ public class RoleManager implements RoleManagerInputPort {
     @Transactional(readOnly = true)
     @Override
     public Flux<String> findPermissionsForPrincipalAndResource(Tenant tenant, String principalType, String principalId, String resourceType, String resourceId) {
-        return this.roleRepositoryAdapter.findPermissionsForPrincipalAndResource(tenant, principalType, principalId, resourceType, resourceId);
+        // Asked about THEMSELVES, the caller gets what the enforcement would grant them, groups included; about
+        // another principal, the assignments of that principal alone.
+        return ReactiveSecurityContextHolder.getContext()
+                .map(context -> context.getAuthentication() instanceof InternalAuthentication authentication
+                        && authentication.getType().toString().toLowerCase(Locale.ROOT).equals(principalType)
+                        && principalId.equals(AbstractRbacService.principalIdOf(authentication)))
+                .defaultIfEmpty(false)
+                .flatMapMany(self -> self
+                        ? this.rbacService.effectivePermissions(tenant, principalType, principalId, resourceType, resourceId)
+                        : this.roleRepositoryAdapter.findPermissionsForPrincipalAndResource(tenant, principalType, principalId, resourceType, resourceId));
     }
 
     @Transactional(readOnly = true)
