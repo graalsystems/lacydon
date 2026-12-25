@@ -8,6 +8,7 @@ import type { ContractAssignmentRow } from '@/api/contract';
 import { assignmentsQuery, projectsQuery } from '@/api/queries';
 import { asPage, ResourceListPage, type ListColumn, type ListPrimaryAction } from '@/components/patterns';
 import { PrincipalCell, principalName, ResourceCell } from '@/features/security/principals';
+import { expiredRowClass, useUntilColumn } from '@/features/security/expiry';
 import { RevokeButton } from '@/features/security/revoke-button';
 import { formatRelative } from '@/lib/format';
 import { resourceAssignmentsQuery } from './access-api';
@@ -81,6 +82,7 @@ export function PrincipalRights({
   );
   const rows = (assignments.data ?? []).filter((row) => row.assignment?.principal_id === principalId);
   const since = useSince();
+  const until = useUntilColumn();
 
   const columns: ListColumn<ContractAssignmentRow>[] = [
     {
@@ -96,6 +98,7 @@ export function PrincipalRights({
       cell: (row) => <ResourceCell tenantId={tenantId} row={row} projectNames={projectNames} />,
     },
     since,
+    until,
   ];
 
   return (
@@ -109,6 +112,7 @@ export function PrincipalRights({
       }}
       columns={columns}
       rowKey={(row) => row.assignment?.id ?? ''}
+      rowClassName={expiredRowClass}
       rowActions={(row) => (
         <RevokeButton tenantId={tenantId} row={row} testId={`revoke-${row.assignment?.id ?? ''}`} />
       )}
@@ -151,6 +155,7 @@ export function ResourceAccess({
   const { t } = useTranslation();
   const assignments = useQuery(resourceAssignmentsQuery(tenantId, resource));
   const since = useSince();
+  const until = useUntilColumn();
 
   const columns: ListColumn<ContractAssignmentRow>[] = [
     {
@@ -166,6 +171,7 @@ export function ResourceAccess({
       cell: (row) => <RoleCell tenantId={tenantId} row={row} />,
     },
     since,
+    until,
   ];
 
   return (
@@ -175,6 +181,7 @@ export function ResourceAccess({
       state={{ isPending: assignments.isPending, error: assignments.error, data: asPage(assignments.data) }}
       columns={columns}
       rowKey={(row) => row.assignment?.id ?? ''}
+      rowClassName={expiredRowClass}
       {...(shareOn === null
         ? {}
         : {

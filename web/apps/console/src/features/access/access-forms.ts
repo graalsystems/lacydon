@@ -78,6 +78,58 @@ const PRINCIPAL_FIELD: Record<GrantPrincipalType, string> = {
   client: 'principalClient',
 };
 
+/** How long a grant lasts (ADR 0134): permanent, a duration from now, or up to the end of a chosen day. */
+export const GRANT_EXPIRIES = ['none', '1d', '1w', '1m', '3m', 'date'] as const;
+export type GrantExpiry = (typeof GRANT_EXPIRIES)[number];
+export const EXPIRY_MAX_YEARS = 5;
+
+/** The last second of the chosen day, on the clock of the person who chose it; undefined if unreadable. */
+function endOfDay(day: string): Date | undefined {
+  const [, year, month, date] = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day) ?? [];
+  if (!year) return undefined;
+  return new Date(Number(year), Number(month) - 1, Number(date), 23, 59, 59);
+}
+
+/** The same day `months` later, or the last day of that month: `setMonth` alone spills into the next one. */
+function addMonths(date: Date, months: number): void {
+  const day = date.getDate();
+  date.setMonth(date.getMonth() + months, 1);
+  const last = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+  date.setDate(Math.min(day, last));
+}
+
+/** `expires_at` of the grant, or undefined for a permanent one. */
+export function grantEnd(values: FormValues, now = new Date()): string | undefined {
+  const end = new Date(now);
+  switch (values['expiry']) {
+    case '1d':
+      end.setDate(end.getDate() + 1);
+      break;
+    case '1w':
+      end.setDate(end.getDate() + 7);
+      break;
+    case '1m':
+      addMonths(end, 1);
+      break;
+    case '3m':
+      addMonths(end, 3);
+      break;
+    case 'date':
+      return endOfDay(text(values['expiryDate']))?.toISOString();
+    default:
+      return undefined;
+  }
+  return end.toISOString();
+}
+
+/** A chosen day is not over and is within the bound the API accepts. */
+function validDay(day: string, now = new Date()): boolean {
+  const end = endOfDay(day);
+  const limit = new Date(now);
+  limit.setFullYear(limit.getFullYear() + EXPIRY_MAX_YEARS);
+  return end !== undefined && end > now && end <= limit;
+}
+
 /**
  * Everything is checked in ONE refinement: zod does not refine an object one of whose fields already failed, and
  * the user would otherwise discover the principal error only after choosing the role.
@@ -89,8 +141,16 @@ export const grantSchema = z
     principalGroup: optional,
     principalClient: optional,
     roleId: optional,
+    expiry: optional,
+    expiryDate: optional,
   })
   .superRefine((values, context) => {
+    if (values.expiry === 'date') {
+      if (!nonEmpty(values.expiryDate))
+        context.addIssue({ code: 'custom', path: ['expiryDate'], message: 'required' });
+      else if (!validDay(text(values.expiryDate)))
+        context.addIssue({ code: 'custom', path: ['expiryDate'], message: 'invalid' });
+    }
     const type = GRANT_PRINCIPAL_TYPES.find((candidate) => candidate === values.principalType);
     if (!type) context.addIssue({ code: 'custom', path: ['principalType'], message: 'required' });
     else if (!nonEmpty(values[PRINCIPAL_FIELD[type] as keyof typeof values]))
@@ -99,7 +159,15 @@ export const grantSchema = z
   });
 
 export function grantDefaults(principalType: GrantPrincipalType = 'user'): FormValues {
-  return { principalType, principalUser: '', principalGroup: '', principalClient: '', roleId: '' };
+  return {
+    principalType,
+    principalUser: '',
+    principalGroup: '',
+    principalClient: '',
+    roleId: '',
+    expiry: 'none',
+    expiryDate: '',
+  };
 }
 
 export function grantFields(
@@ -134,6 +202,20 @@ export function grantFields(
       options: options.roles,
       wide: true,
     },
+    {
+      name: 'expiry',
+      kind: 'select',
+      label: t('access.grant.expiry'),
+      description: t('access.grant.expiryHelp'),
+      options: GRANT_EXPIRIES.map((value) => ({ value, label: t(`access.grant.expiries.${value}`) })),
+    },
+    {
+      name: 'expiryDate',
+      kind: 'date',
+      label: t('access.grant.expiryDate'),
+      required: true,
+      visibleWhen: (values) => values['expiry'] === 'date',
+    },
   ];
 }
 
@@ -143,7 +225,9 @@ export function toGrantPayload(
   values: FormValues,
 ): ContractRoleAssignment {
   const type = GRANT_PRINCIPAL_TYPES.find((candidate) => candidate === values['principalType']) ?? 'user';
+  const expiresAt = grantEnd(values);
   return {
+    ...(expiresAt ? { expires_at: expiresAt } : {}),
     resource_type: resource.type,
     resource_id: resource.id,
     principal_type: type,

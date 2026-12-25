@@ -34,10 +34,10 @@ public class R2DbcMfaAdministratorsAdapterImpl implements MfaAdministratorsAdapt
         return this.databaseClient.sql("""
                         select distinct u.remote_user_id from s_iam."user" u
                         where u.tenant_id = :tenant_id and u.remote_user_id is not null and (
-                          exists (select 1 from s_iam.role_assignment ra
+                          exists (select 1 from s_iam.active_role_assignment ra
                                   where ra.tenant_id = :tenant_id and ra.role_id = :role and ra.principal_type = 'user'
                                     and ra.principal_id = u.id and ra.resource_type = 'tenant' and ra.resource_id = :tenant_id)
-                          or exists (select 1 from s_iam.role_assignment ra join s_iam.group_member gm on gm.group_id = ra.principal_id
+                          or exists (select 1 from s_iam.active_role_assignment ra join s_iam.group_member gm on gm.group_id = ra.principal_id
                                   where ra.tenant_id = :tenant_id and ra.role_id = :role and ra.principal_type = 'group'
                                     and gm.user_id = u.id and ra.resource_type = 'tenant' and ra.resource_id = :tenant_id))
                         """)

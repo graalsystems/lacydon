@@ -35,6 +35,23 @@ public interface RoleRepositoryAdapter {
 
     Mono<Role> updateRole(Tenant tenant, Role role);
 
+    /** Serializes, until the transaction ends, the writes that put an end date on a Tenant Administrator. */
+    Mono<Void> lockAdministrators(Tenant tenant);
+
+    /**
+     * A Tenant Administrator assignment without an end date, held by a user or a group with members,
+     * other than that of this principal.
+     */
+    Mono<Boolean> hasPermanentAdministratorBesides(Tenant tenant, String principalType, String principalId);
+
+    /** The clock that decides whether an assignment is active. */
+    Mono<java.time.Instant> databaseNow();
+
+    /** The tenants where a Tenant Administrator assignment ended in {@code ]after, until]}. */
+    Flux<String> findTenantsWithAdministratorExpired(java.time.Instant after, java.time.Instant until);
+
+    /** Deletes, in every tenant, the assignments that ended before {@code limit}; returns the number removed. */
+    Mono<Long> deleteRoleAssignmentsExpiredBefore(java.time.Instant limit);
     /** Dates a change of the tenant's own role; 404 if it is not the tenant's. */
     Mono<Void> touchRole(Tenant tenant, Role role, Instant updated);
 

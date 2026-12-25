@@ -82,7 +82,8 @@ class GraalMigrationsChecksumsFromLiquibase5Test {
         // 2026-12-11: workflow.failure_policy and iam-updates-1.14-workflows-projet (2 changesets).
         // 2026-12-12: ecphoria engine, default policy row (1 changeset).
         // 2026-12-24, ADR 0130: platform_module, the add-on modules that ran on this database (1 changeset).
-        assertThat(expected).hasSize(400);
+        // 2026-12-24, ADR 0134: iam-updates-1.15-assignment-expiry (3 changesets).
+        assertThat(expected).hasSize(403);
 
         ReplicaTestDatabase db = ReplicaTestDatabase.create("migrations_checksums_from_5");
         migrate(db);

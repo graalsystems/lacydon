@@ -81,6 +81,9 @@ export const fr = {
         'Le coffre externe de l’organisation refuse l’accès : un administrateur doit vérifier ses identifiants (Coffre des secrets).',
       SECRET_STORE_VALUE_MISSING:
         'La valeur de ce secret n’existe plus dans le coffre externe : ressaisissez-la.',
+      ASSIGNMENT_EXPIRY_INVALID: 'La date de fin doit être future, à 5 ans au plus.',
+      ASSIGNMENT_LAST_ADMINISTRATOR:
+        'C’est le dernier administrateur permanent de l’organisation : attribuez-en un autre, sans date de fin, avant d’en fixer une.',
       SECRET_STORE_NOT_CONFIGURED:
         'Ce secret vit dans un coffre externe qui n’est plus désigné : un administrateur doit le reconfigurer (Coffre des secrets).',
     },
@@ -2083,7 +2086,15 @@ export const fr = {
       title: 'Affectations de rôles',
       subtitle: 'Qui porte quel rôle, sur quelle ressource — utilisateurs, groupes et agents.',
       searchPlaceholder: 'Rechercher un principal, un rôle, une ressource…',
-      columns: { principal: 'Principal', role: 'Rôle', resource: 'Ressource', since: 'Depuis' },
+      columns: {
+        principal: 'Principal',
+        role: 'Rôle',
+        resource: 'Ressource',
+        since: 'Depuis',
+        until: 'Jusqu’au',
+      },
+      noEnd: 'Sans date de fin',
+      expired: 'Expirée',
       principalTypes: { user: 'Utilisateur', group: 'Groupe', identity: 'Agent', client: 'Jeton' },
       resourceTypes: {
         tenant: 'Organisation',
@@ -2210,6 +2221,17 @@ export const fr = {
       clientOption: '{{name}} — {{kind}}',
       role: 'Rôle',
       roleHelp: 'Les permissions du rôle s’appliquent sur cette ressource seulement.',
+      expiry: 'Jusqu’au',
+      expiryHelp: 'Passée cette date, le rôle n’accorde plus rien. L’attribuer de nouveau remplace la date.',
+      expiryDate: 'Dernier jour',
+      expiries: {
+        none: 'Sans date de fin',
+        '1d': 'Dans 1 jour',
+        '1w': 'Dans 1 semaine',
+        '1m': 'Dans 1 mois',
+        '3m': 'Dans 3 mois',
+        date: 'Une date',
+      },
       submit: 'Accorder',
       granted: 'Rôle accordé.',
     },

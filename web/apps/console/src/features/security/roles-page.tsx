@@ -5,6 +5,7 @@ import { PlusIcon, ShieldCheckIcon, UsersIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ContractRole } from '@/api/contract';
 import { assignmentsQuery, rolesQuery } from '@/api/queries';
+import { activeRows } from './expiry';
 import { asPage, ResourceListPage, type ListColumn } from '@/components/patterns';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -25,7 +26,7 @@ export function RolesPage({ tenantId }: { tenantId: string }) {
   const now = new Date();
 
   const holders = new Map<string, number>();
-  for (const row of assignments.data ?? []) {
+  for (const row of activeRows(assignments.data)) {
     const roleId = row.assignment?.role_id;
     if (roleId) holders.set(roleId, (holders.get(roleId) ?? 0) + 1);
   }

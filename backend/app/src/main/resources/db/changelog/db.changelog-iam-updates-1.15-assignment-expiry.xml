@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-iam-updates-1.15-assignment-expiry.xml">
+
+    <!-- ADR 0134: a role assignment may have an end date. Null = permanent, so existing rows do not change. -->
+    <changeSet author="graal" id="update-1.15-role_assignment-expires_at">
+        <addColumn tableName="role_assignment">
+            <column name="expires_at" type="timestamptz"/>
+        </addColumn>
+    </changeSet>
+
+    <!-- The ONE place that says when an assignment grants: every decision reads this view, never the table
+         (ActiveRoleAssignmentGuardTest). statement_timestamp() and not now(): the instant of the read, not
+         the start of a transaction that may be older than the end date. -->
+    <changeSet author="graal" id="update-1.15-active_role_assignment-view">
+        <createView viewName="active_role_assignment">
+            select id, tenant_id, role_id, principal_id, principal_type, resource_id, resource_type,
+                   created, updated, metadata, expires_at
+            from ${database.defaultSchemaName}.role_assignment
+            where expires_at is null or expires_at > statement_timestamp()
+        </createView>
+    </changeSet>
+
+    <!-- The leader sweep asks "what expired since my last pass?" every minute; permanent rows are not indexed. -->
+    <changeSet author="graal" id="update-1.15-role_assignment-expires_at-index">
+        <sql>create index role_assignment_expires_at_idx on ${database.defaultSchemaName}.role_assignment (expires_at)
+            where expires_at is not null</sql>
+    </changeSet>
+
+</databaseChangeLog>
