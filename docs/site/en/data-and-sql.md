@@ -108,6 +108,10 @@ MariaDB, SQL Server or Oracle. `ssl_mode` says how graal-api talks to it: `disab
 `require` (encrypted, the certificate is not checked) or `verify` (encrypted, and the certificate and
 the name of the server are checked).
 
+**Database migrations.** A `database-migration` job follows `ssl_mode` for PostgreSQL, MySQL, MariaDB,
+Synapse, DB2 and Oracle; without it, it connects as before. A job with `require` or `verify` against a
+server without TLS worked until now, in clear: it now fails.
+
 **Oracle.** Without `ssl_mode`, the connection is in clear. With `require` or `verify`, it goes to a
 TCPS port of your listener, often 2484: give that port, the default stays 1521. If TLS cannot be had,
 the connection fails: it never falls back to clear text. The database field is the service name.

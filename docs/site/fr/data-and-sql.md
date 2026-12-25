@@ -110,6 +110,10 @@ PostgreSQL, MySQL, MariaDB, SQL Server ou Oracle. `ssl_mode` dit comment graal-a
 `disable` (en clair), `require` (chiffré, le certificat n'est pas vérifié) ou `verify` (chiffré, et le
 certificat et le nom du serveur sont vérifiés).
 
+**Migrations de base.** Un job `database-migration` suit `ssl_mode` pour PostgreSQL, MySQL, MariaDB,
+Synapse, DB2 et Oracle ; sans lui, il se connecte comme avant. Un job avec `require` ou `verify` face à
+un serveur sans TLS fonctionnait jusqu'ici, en clair : il échoue désormais.
+
 **Oracle.** Sans `ssl_mode`, la connexion est en clair. Avec `require` ou `verify`, elle va vers un
 port TCPS de votre écouteur, souvent 2484 : indiquez ce port, le défaut reste 1521. Si TLS n'est pas
 possible, la connexion échoue : elle ne repasse jamais en clair. Le champ base est le nom de service.
