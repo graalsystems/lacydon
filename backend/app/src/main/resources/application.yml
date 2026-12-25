@@ -474,6 +474,13 @@ graal:
     # The API's URL as a graal-run pod reaches it (init containers that download
     # files and secrets). Empty = the tenant metadata (api-endpoint-internal), the legacy behavior.
     internal-url: ${GRAAL_API_INTERNAL_URL:}
+  # ADR 0138 — personal tokens, for a tool that only knows a user name and a password. A token opens the doors it was
+  # created for, never the API. Off by default: 501 on the routes, and no token is accepted.
+  personal-tokens:
+    enabled: ${GRAAL_PERSONAL_TOKENS_ENABLED:false}
+    # The longest a token may live (ISO 8601, at least one day), and the most usable ones per person.
+    max-lifetime: ${GRAAL_PERSONAL_TOKENS_MAX_LIFETIME:P90D}
+    max-per-user: ${GRAAL_PERSONAL_TOKENS_MAX_PER_USER:10}
   # ADR 0020 / 0021 (D-O12) — the SQL engines. A `trino` warehouse is a SCHEMA of the PLATFORM's
   # Trino (chart deploy/graal, `trino.*`), never a Trino deployed per tenant in graal-run.
   # Lot L07 (ADR 0070, 0071): PRIVATE ranges that graal-api is allowed to reach itself to

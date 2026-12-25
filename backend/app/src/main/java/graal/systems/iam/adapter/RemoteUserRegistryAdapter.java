@@ -52,6 +52,12 @@ public interface RemoteUserRegistryAdapter {
     /** Enables or disables the realm account (a person disabled in the directory no longer logs in). */
     Mono<Void> setEnabled(Tenant tenant, String remoteUserId, boolean enabled);
 
+    /**
+     * ADR 0138: may this account sign in at this instant — it exists, it is enabled and so is its realm. An error when
+     * the identity server cannot answer: the caller refuses.
+     */
+    Mono<Boolean> isAccountActive(Tenant tenant, String remoteUserId);
+
     /** The federated links of the account. */
     Flux<FederatedIdentityLink> findFederatedIdentities(Tenant tenant, String remoteUserId);
 

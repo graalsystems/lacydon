@@ -63,7 +63,8 @@ public class RestApiConfig implements WebFluxConfigurer {
             AuditlogHandler auditlogHandler,
             AuditActionHandler auditActionHandler,
             ApplicationHandler applicationHandler,
-            MfaPolicyHandler mfaPolicyHandler
+            MfaPolicyHandler mfaPolicyHandler,
+            PersonalTokenHandler personalTokenHandler
     ) {
         return RouterFunctions.route()
                 .path(Constants.V1, v1 -> v1
@@ -108,6 +109,8 @@ public class RestApiConfig implements WebFluxConfigurer {
                                 .GET("/{user_id}/roles", RequestPredicates.accept(Constants.DATA_ROLE_AND_ASSIGNMENT), userHandler::findRolesForUser)
                                 .POST("", RequestPredicates.accept(Constants.DATA_USER).and(RequestPredicates.contentType(Constants.DATA_USER)), userHandler::createUser)
                                 .DELETE("/{user_id}", userHandler::deleteUserById)
+                                .GET("/{user_id}/tokens", personalTokenHandler::findOfUser)
+                                .DELETE("/{user_id}/tokens/{token_id}", personalTokenHandler::revokeOfUser)
                         )
                         .path("/roles", api -> api
                                 .GET("", RequestPredicates.accept(Constants.DATA_ROLE), roleHandler::findRoles)
@@ -152,6 +155,9 @@ public class RestApiConfig implements WebFluxConfigurer {
                         .path("/me", api -> api
                                 .GET("", RequestPredicates.accept(Constants.DATA_USER), userHandler::findCurrentUser)
                                 .GET("/roles", RequestPredicates.accept(Constants.DATA_ROLE_AND_ASSIGNMENT), userHandler::findCurrentRoles)
+                                .GET("/tokens", personalTokenHandler::findOwn)
+                                .POST("/tokens", personalTokenHandler::create)
+                                .DELETE("/tokens/{token_id}", personalTokenHandler::revokeOwn)
                         )
                 )
                 .build();

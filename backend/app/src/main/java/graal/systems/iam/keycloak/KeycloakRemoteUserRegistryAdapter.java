@@ -26,6 +26,7 @@ import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.keycloak.admin.client.CreatedResponseUtil;
 import org.keycloak.admin.client.Keycloak;
+import org.keycloak.admin.client.resource.RealmResource;
 import org.keycloak.admin.client.resource.UsersResource;
 import org.keycloak.representations.idm.CredentialRepresentation;
 import org.keycloak.representations.idm.EventRepresentation;
@@ -279,6 +280,18 @@ public class KeycloakRemoteUserRegistryAdapter implements RemoteUserRegistryAdap
         return userRepresentation;
     }
 
+
+    @Override
+    public Mono<Boolean> isAccountActive(Tenant tenant, String remoteUserId) {
+        return Mono
+                .fromCallable(() -> {
+                    RealmResource realm = this.keycloakAdminClient.realms().realm(tenant.getRealm());
+                    return Boolean.TRUE.equals(realm.toRepresentation().isEnabled())
+                            && Boolean.TRUE.equals(realm.users().get(remoteUserId).toRepresentation().isEnabled());
+                })
+                .subscribeOn(Schedulers.boundedElastic())
+                .onErrorResume(KeycloakRemoteApplicationRegistryAdapter::isNotFound, e -> Mono.just(false));
+    }
 
     // --- ADR 0121 : provisioning SCIM ------------------------------------------------------------------------
 

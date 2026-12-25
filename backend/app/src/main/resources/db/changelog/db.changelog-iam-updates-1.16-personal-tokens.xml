@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-iam-updates-1.16-personal-tokens.xml">
+
+    <!-- ADR 0138: the personal tokens of a person. The secret is never stored, only its SHA-256 digest (hex) and its
+         last four characters. expires is never null. -->
+    <changeSet author="graal" id="updates-1.16-personal_token-1-table">
+        <createTable tableName="personal_token">
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="id" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="user_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="remote_user_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="scopes" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="secret_hash" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_four" type="VARCHAR(4)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+            <column name="expires" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+            <column name="revoked" type="timestamptz"/>
+            <column name="revoked_by" type="VARCHAR(255)"/>
+            <column name="last_used" type="timestamptz"/>
+        </createTable>
+        <addPrimaryKey tableName="personal_token" columnNames="tenant_id, id" constraintName="pk_personal_token"/>
+        <createIndex tableName="personal_token" indexName="idx_personal_token_user">
+            <column name="tenant_id"/>
+            <column name="user_id"/>
+        </createIndex>
+    </changeSet>
+
+</databaseChangeLog>

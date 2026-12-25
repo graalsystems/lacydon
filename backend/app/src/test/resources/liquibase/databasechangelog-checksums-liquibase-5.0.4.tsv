@@ -116,6 +116,7 @@ s_iam	updates-0.9-tenant-member-without-catalog-read	graal	db/changelog/db.chang
 s_iam	updates-1.10-user-description	graal	db/changelog/db.changelog-iam-updates-1.10-user-description.xml	9:e70174d4f1fac762078878f86df5e747	EXECUTED
 s_iam	updates-1.12-scim_configuration-1-table	graal	db/changelog/db.changelog-iam-updates-1.12-scim.xml	9:6b664f3640a6d3f35a83e59fe837cfe4	EXECUTED
 s_iam	updates-1.13-audit_action-external-ref	graal	db/changelog/db.changelog-iam-updates-1.13-audit-external-ref.xml	9:3232f2f8f57d5fd3ede51c48dbed6d78	EXECUTED
+s_iam	updates-1.16-personal_token-1-table	graal	db/changelog/db.changelog-iam-updates-1.16-personal-tokens.xml	9:f003a9377a31e659b8a685bf17faa066	EXECUTED
 s_iam	updates-1.6-audit_action-actor-kind	graal	db/changelog/db.changelog-iam-updates-1.6-audit-acteur.xml	9:08417a212908fc3f3ce80d34c7f724f0	EXECUTED
 s_meta	2026-12-25-table-engine-name-1-index	graal	db/changelog/db.changelog-meta-updates-2026-12-25-engine-name.xml	9:7c15523aedf36bb2a6991717dee0157e	EXECUTED
 s_meta	init-database-1-table	Vincent DEVILLERS	db/changelog/db.changelog-meta-init.xml	9:62b8690019bca961637c07ef0676d873	EXECUTED

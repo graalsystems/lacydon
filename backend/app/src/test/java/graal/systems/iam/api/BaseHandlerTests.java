@@ -55,6 +55,10 @@ public abstract class BaseHandlerTests {
     @MockitoBean
     protected graal.systems.iam.port.MfaPolicyManagerInputPort mfaPolicyManagerInputPort;
 
+    /** ADR 0138: the {@code /me/tokens} and {@code /users/{user_id}/tokens} routes of the iam router. */
+    @MockitoBean
+    protected PersonalTokenInputPort personalTokenInputPort;
+
     @org.springframework.test.context.bean.override.mockito.MockitoBean
     protected graal.systems.security.rbac.RbacService rbacService;
 

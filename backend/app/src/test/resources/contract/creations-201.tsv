@@ -20,6 +20,7 @@ graal.systems.billing.api.SubscriptionHandler#create	createSubscription
 graal.systems.billing.api.TransactionHandler#createTransaction	createTransaction
 graal.systems.billing.api.UsageHandler#create	createUsage
 graal.systems.firewall.api.FirewallRuleHandler#createFirewallRule	createFirewallRule
+graal.systems.iam.api.PersonalTokenHandler#create	createPersonalToken
 graal.systems.iam.api.ApplicationHandler#createApplication	createApplication
 graal.systems.iam.api.GroupHandler#createGroup	createGroup
 graal.systems.iam.api.IdentityHandler#createIdentity	createIdentity
