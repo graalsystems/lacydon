@@ -36,6 +36,8 @@ import type { Job, Owner } from './types';
 import { EntityRef } from '@/features/references/entity-ref';
 import { isOpaqueId } from '@/features/references/reference-kinds';
 import { useReferenceName } from '@/features/references/use-reference';
+import type { ReactNode } from 'react';
+import { Can, type PermissionRule } from '@/components/patterns';
 
 type View = 'all' | 'running' | 'failed' | 'scheduled' | 'agents';
 
@@ -75,6 +77,24 @@ function OwnerCell({ owner, tenantId }: { owner: Owner; tenantId: string }) {
   );
 }
 
+/** `Can`, for a table that is also drawn without permissions (design lab). */
+function MayCreate({
+  rule,
+  mode = 'hide',
+  children,
+}: {
+  rule: PermissionRule | undefined;
+  mode?: 'hide' | 'disable';
+  children: ReactNode;
+}) {
+  if (!rule) return children;
+  return (
+    <Can {...rule} mode={mode}>
+      {children}
+    </Can>
+  );
+}
+
 /**
  * Dense job list (13 px, 32 px rows). Prefigures the ResourceListPage pattern (J3):
  * saved views, filter, selection, server pagination.
@@ -88,6 +108,7 @@ export function JobsTable({
   runHrefFor,
   jobHrefFor,
   newJobHref,
+  createRule,
   duplicateHrefFor,
   onRunNow,
   onRefresh,
@@ -114,6 +135,8 @@ export function JobsTable({
   jobHrefFor?: (job: Job) => string;
   /** "New job" → l'assistant `jobs/new`. */
   newJobHref?: string;
+  /** What creating a job asks: without it, "New job" is disabled and "Duplicate" is not offered. */
+  createRule?: PermissionRule;
   /** "Duplicate" → the prefilled wizard (`jobs/new?from=<job>`). */
   duplicateHrefFor?: (job: Job) => { to: string; search: Record<string, string> };
   onRunNow?: (job: Job) => void;
@@ -167,12 +190,14 @@ export function JobsTable({
                 {t('common.refresh')}
               </Button>
               {newJobHref ? (
-                <Button asChild data-testid="jobs-new">
-                  <Link to={newJobHref}>
-                    <PlusIcon />
-                    {t('jobs.new')}
-                  </Link>
-                </Button>
+                <MayCreate rule={createRule} mode="disable">
+                  <Button asChild data-testid="jobs-new">
+                    <Link to={newJobHref}>
+                      <PlusIcon />
+                      {t('jobs.new')}
+                    </Link>
+                  </Button>
+                </MayCreate>
               ) : (
                 !routed && (
                   <Button>
@@ -372,9 +397,11 @@ export function JobsTable({
                               </Link>
                             </DropdownMenuItem>
                             {duplicateHrefFor && (
-                              <DropdownMenuItem asChild data-testid={`duplicate-${job.id}`}>
-                                <Link {...duplicateHrefFor(job)}>{t('jobs.duplicate')}</Link>
-                              </DropdownMenuItem>
+                              <MayCreate rule={createRule}>
+                                <DropdownMenuItem asChild data-testid={`duplicate-${job.id}`}>
+                                  <Link {...duplicateHrefFor(job)}>{t('jobs.duplicate')}</Link>
+                                </DropdownMenuItem>
+                              </MayCreate>
                             )}
                           </>
                         ) : (

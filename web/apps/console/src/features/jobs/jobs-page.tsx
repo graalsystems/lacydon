@@ -8,6 +8,7 @@ import { jobsQuery, projectQuery, projectRunsQuery, queryKeys } from '@/api/quer
 import { Skeleton } from '@/components/ui/skeleton';
 import { useRunLauncher } from '@/features/runs/run-launcher';
 import { JobsTable } from './jobs-table';
+import { jobCreateRule } from './job-permissions';
 
 /**
  * List of the project's jobs. The last run of each job comes from
@@ -67,6 +68,7 @@ export function JobsPage({ tenantId, projectId }: { tenantId: string; projectId:
         }}
         jobHrefFor={(job) => `/${tenantId}/projects/${projectId}/jobs/${job.id}`}
         newJobHref={`/${tenantId}/projects/${projectId}/jobs/new`}
+        createRule={jobCreateRule(projectId)}
         duplicateHrefFor={(job) => ({
           to: `/${tenantId}/projects/${projectId}/jobs/new`,
           search: { from: job.id },

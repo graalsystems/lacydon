@@ -12,7 +12,7 @@ import { runtimeEnv } from '@/lib/env';
 import { accessHandlers, MASKED_PASSWORD } from './access-handlers';
 import { adminHandlers } from './admin-handlers';
 import { aiHandlers } from './ai-handlers';
-import { forbiddenFor, withoutAdmin } from './no-admin';
+import { forbiddenFor, projectReader, withoutAdmin } from './no-admin';
 
 /** The permissions to create a data resource (ADR 0096), which an ordinary member does not have. */
 const DATA_RESOURCE_CREATE = [
@@ -253,6 +253,8 @@ export function handlers() {
       // `sessionStorage['graal.mock.no-admin'] = '1'` (e2e, mocks only): an ORDINARY member,
       // without `/tenant/admin` — to prove that the actions reserved to the administrator are greyed.
       const permissions = permissionsFor(resourceType);
+      if (projectReader() && resourceType === 'project')
+        return HttpResponse.json(permissions.filter((permission) => permission.endsWith('/read')));
       // Neither `/tenant/admin` nor the permission to share (`/<type>/grant`, 6d75ab2f): an ordinary member.
       return HttpResponse.json(
         withoutAdmin()

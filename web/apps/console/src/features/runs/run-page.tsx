@@ -295,7 +295,7 @@ export function RunPage({
               {t('run.cancelRun')}
             </Button>
           </Can>
-          <Can permission="/job/run" resource={resource} mode="disable">
+          <Can permission="/run/create" resource={resource} mode="disable">
             <Button size="sm" disabled={launcher.pending} onClick={rerun} data-testid="run-rerun">
               <RotateCwIcon className="size-3.5" />
               {t('run.rerun')}

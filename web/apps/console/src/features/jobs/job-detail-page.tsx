@@ -226,7 +226,7 @@ export function JobDetailPage({
             projectId={projectId}
             options={job.data?.options as Record<string, unknown> | undefined}
           />
-          <Can permission="/job/run" resource={resource} mode="disable">
+          <Can permission="/run/create" resource={resource} mode="disable">
             <Button
               onClick={() =>
                 void launcher.start((infrastructureId) =>
@@ -240,7 +240,7 @@ export function JobDetailPage({
               {t('jobs.runNow')}
             </Button>
           </Can>
-          <Can permission="/job/run" resource={resource} mode="disable">
+          <Can permission="/run/create" resource={resource} mode="disable">
             <Button
               variant="outline"
               onClick={() =>
@@ -519,7 +519,7 @@ function DefinitionTab({
           const bindings = bindingServerErrors(error);
           return { fields: Object.keys(bindings).length > 0 ? bindings : listedFieldErrors(error) };
         }}
-        permission={{ permission: '/job/update', resource: { type: 'job', id: jobId } }}
+        permission={{ permission: '/job/edit', resource: { type: 'job', id: jobId } }}
         testId="job-definition-form"
       >
         {editor.unedited.length > 0 && (

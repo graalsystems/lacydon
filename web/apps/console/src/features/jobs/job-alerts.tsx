@@ -142,7 +142,7 @@ export function JobAlertsTab({
         columns={columns}
         rowKey={(row) => row.key}
         rowActions={(row) => (
-          <Can permission="/job/update" resource={resource} mode="disable">
+          <Can permission="/job/edit" resource={resource} mode="disable">
             <Button
               variant="ghost"
               size="sm"
@@ -159,7 +159,7 @@ export function JobAlertsTab({
           label: t('alerts.add'),
           icon: PlusIcon,
           onClick: () => setAdding(true),
-          permission: '/job/update',
+          permission: '/job/edit',
           resource,
         }}
         empty={{ title: t('alerts.empty'), description: t('alerts.emptyHelp') }}
@@ -188,7 +188,7 @@ export function JobAlertsTab({
                 await save(withAdded(job?.notifications, event, notification), t('alerts.saved'));
                 setAdding(false);
               }}
-              permission={{ permission: '/job/update', resource }}
+              permission={{ permission: '/job/edit', resource }}
               testId="alert-form"
             />
           )}

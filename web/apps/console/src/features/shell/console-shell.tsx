@@ -29,6 +29,7 @@ import { showsSubscription } from '@/features/admin/subscription/subscription-mo
 import { navTarget, projectSectionOf } from './nav-targets';
 import { toAgentConnections, toAgentEvents, toAppNotifications } from './live-agents';
 import { useSeenNotifications } from './use-seen-notifications';
+import { jobCreateRule } from '@/features/jobs/job-permissions';
 
 /**
  * Application shell of the real routes: the same `AppShell` as the design lab, wired to
@@ -122,7 +123,12 @@ export function ConsoleShell({
     newWorkflowHref: projectId
       ? `${projectHref(tenantId, projectId)}/workflows/editor`
       : `/${tenantId}/workflows/editor`,
-    ...(projectId ? { newJobHref: `${projectHref(tenantId, projectId)}/jobs/new` } : {}),
+    ...(projectId
+      ? {
+          newJobHref: `${projectHref(tenantId, projectId)}/jobs/new`,
+          newJobRule: jobCreateRule(projectId),
+        }
+      : {}),
     editorHref: `/${tenantId}/editor`,
     searchHref: (query) => `/${tenantId}/search?q=${encodeURIComponent(query)}`,
     apiDocsHref: `/${tenantId}/api-docs`,

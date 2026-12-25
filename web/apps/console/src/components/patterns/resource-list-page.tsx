@@ -20,7 +20,7 @@ import { cn } from '@/lib/utils';
 import { Can } from './can';
 import { classifyError, errorDetail } from './errors';
 import { PageHeader } from './page-header';
-import { usePermission, type ResourceRef } from './permissions';
+import { usePermission, type ResourceRef, type PermissionRule } from './permissions';
 import { ResourceState } from './resource-state';
 
 /**
@@ -72,6 +72,8 @@ export type ListPrimaryAction = {
   /** Goes through `Can` in `disable` mode: visible, never clickable without the permission. */
   permission?: string;
   resource?: ResourceRef;
+  or?: PermissionRule['or'];
+  and?: PermissionRule['and'];
 };
 
 type SortState = { columnId: string; direction: 'asc' | 'desc' } | null;
@@ -459,7 +461,13 @@ function PrimaryAction({ action }: { action: ListPrimaryAction }) {
   );
   if (!action.permission || !action.resource) return button;
   return (
-    <Can permission={action.permission} resource={action.resource} mode="disable">
+    <Can
+      permission={action.permission}
+      resource={action.resource}
+      or={action.or}
+      and={action.and}
+      mode="disable"
+    >
       {button}
     </Can>
   );

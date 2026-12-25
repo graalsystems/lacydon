@@ -11,7 +11,7 @@ import { classifyError, problemDescription, problemTitle } from './errors';
 import { FormFields } from './form/form-fields';
 import type { FieldSpec } from './form/field-spec';
 import { useResourceForm, type FieldErrors, type FormValues } from './form/form-state';
-import { usePermission, type ResourceRef } from './permissions';
+import { useRule, type PermissionRule } from './permissions';
 import { ResourceState } from './resource-state';
 
 /**
@@ -37,7 +37,7 @@ export type ResourceFormProps = {
   cancelLabel?: string;
   onCancel?: () => void;
   /** Permission required to open the form. Refused → "no permission" state, no fields. */
-  permission?: { permission: string; resource: ResourceRef };
+  permission?: PermissionRule;
   /**
    * Translates a server error into field errors and, optionally, into `message` (already
    * translated) that replaces the banner description. By default: the body `errors` convention.
@@ -78,7 +78,7 @@ export function ResourceForm(props: ResourceFormProps) {
   } = props;
   const { t } = useTranslation();
   const form = useResourceForm(schema, initialValues);
-  const access = usePermission(permission?.permission, permission?.resource);
+  const access = useRule(permission);
 
   const mutation = useMutation({
     mutationFn: async (values: FormValues) => {

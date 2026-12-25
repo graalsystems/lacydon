@@ -26,6 +26,8 @@ export {
   useCan,
   usePermission,
   usePermissions,
+  useRule,
+  type PermissionRule,
   type PermissionVerdict,
   type PermissionsContextValue,
   type ResourceRef,

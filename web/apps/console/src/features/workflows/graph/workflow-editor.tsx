@@ -97,6 +97,7 @@ import {
   type Problem,
   type WorkflowSettings,
 } from './workflow-graph';
+import { workflowRule, workflowCreateRule } from '@/features/workflows/workflow-permissions';
 
 /**
  * Graph editor of a workflow (ADR 0102) — creation AND modification. @xyflow/react 12 canvas (same
@@ -456,10 +457,9 @@ function WorkflowEditor({
                 {t('workflowEditor.actions.cancel')}
               </Button>
               <Can
-                permission={original?.id ? '/workflow/update' : '/workflow/create'}
-                resource={
-                  original?.id ? { type: 'workflow', id: original.id } : { type: 'project', id: projectId }
-                }
+                {...(original?.id
+                  ? workflowRule('/workflow/edit', original.id, projectId)
+                  : workflowCreateRule(tenantId, projectId))}
                 mode="disable"
               >
                 <Button

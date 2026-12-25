@@ -64,6 +64,7 @@ import {
   useSqoopConnections,
 } from './job-type-options';
 import { isJobType, JOB_TYPES, type JobType } from './types';
+import { jobCreateRule } from '@/features/jobs/job-permissions';
 
 /** Prefill through the URL: `?type=lowcode&graph=gph_x` (editor) or `?from=job_x` ("Duplicate"). */
 export type JobWizardPrefill = { type?: JobType; graph?: string; from?: string };
@@ -315,7 +316,7 @@ function JobWizard({
       onSubmit={(values) => create.mutateAsync(values)}
       submitLabel={t('jobs.wizard.create')}
       onCancel={() => void navigate({ to: `/${tenantId}/projects/${projectId}/jobs` })}
-      permission={{ permission: '/job/create', resource: { type: 'project', id: projectId } }}
+      permission={jobCreateRule(projectId)}
       mapServerError={(error) => ({ fields: serverFieldErrors(t, error) })}
       testId="job-wizard"
     />

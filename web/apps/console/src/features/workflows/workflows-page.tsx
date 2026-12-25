@@ -9,6 +9,7 @@ import { projectQuery, workflowsQuery } from '@/api/queries';
 import { Can, ResourceListPage, type ListColumn } from '@/components/patterns';
 import { Button } from '@/components/ui/button';
 import { formatRelative } from '@/lib/format';
+import { workflowCreateRule } from '@/features/workflows/workflow-permissions';
 
 /**
  * Reference screen no. 3 — **a list paginated on the SERVER side**.
@@ -111,12 +112,11 @@ export function WorkflowsPage({ tenantId, projectId }: { tenantId: string; proje
         label: t('workflows.new'),
         icon: PlusIcon,
         to: `/${tenantId}/projects/${projectId}/workflows/editor`,
-        permission: '/workflow/create',
-        resource: { type: 'project', id: projectId },
+        ...workflowCreateRule(tenantId, projectId),
       }}
       secondaryActions={
         <>
-          <Can permission="/workflow/create" resource={{ type: 'project', id: projectId }}>
+          <Can {...workflowCreateRule(tenantId, projectId)}>
             <Button variant="outline" asChild>
               <Link to={wizardHref} data-testid="workflows-open-wizard">
                 <ListChecksIcon />

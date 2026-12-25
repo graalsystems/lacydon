@@ -85,6 +85,7 @@ import { WorkflowHistoryTab } from './workflow-history';
 import { isWorkflowTab, type WorkflowTab } from './workflow-tabs';
 import { LAUNCHING_KINDS, taskKindLabel } from './workflow-tasks';
 import { EntityRef } from '@/features/references/entity-ref';
+import { workflowRule } from '@/features/workflows/workflow-permissions';
 
 /**
  * Detail of a workflow — brief `docs/porting/wave-1/workflow-detail.md`
@@ -156,7 +157,6 @@ export function WorkflowDetailPage({
   const queryClient = useQueryClient();
   const workflow = useQuery(workflowQuery(tenantId, workflowId));
   const project = useQuery(projectQuery(tenantId, projectId));
-  const resource = { type: 'workflow', id: workflowId };
   const workflowsHref: string = `/${tenantId}/projects/${projectId}/workflows`;
   // A workflow that declares parameters (ADR 0102) is launched through the form generated from `inputs`.
   const [launching, setLaunching] = useState(false);
@@ -208,7 +208,12 @@ export function WorkflowDetailPage({
       id: 'history',
       label: t('workflowEditor.history.tab'),
       content: () => (
-        <WorkflowHistoryTab tenantId={tenantId} workflowId={workflowId} workflow={workflow.data} />
+        <WorkflowHistoryTab
+          tenantId={tenantId}
+          projectId={projectId}
+          workflowId={workflowId}
+          workflow={workflow.data}
+        />
       ),
     },
     {
@@ -219,6 +224,7 @@ export function WorkflowDetailPage({
           tenantId={tenantId}
           kind="workflow"
           targetId={workflowId}
+          projectId={projectId}
           schedule={workflow.data?.schedule}
         />
       ),
@@ -271,7 +277,7 @@ export function WorkflowDetailPage({
             name={workflow.data?.name ?? workflowId}
           />
           {/* Destructive entry: `Can` in `hide` mode — it does not exist without the permission. */}
-          <Can permission="/workflow/delete" resource={resource}>
+          <Can {...workflowRule('/workflow/delete', workflowId, projectId)}>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" size="icon" aria-label={t('common.moreActions')}>
@@ -290,7 +296,7 @@ export function WorkflowDetailPage({
               </DropdownMenuContent>
             </DropdownMenu>
           </Can>
-          <Can permission="/workflow/update" resource={resource} mode="disable">
+          <Can {...workflowRule('/workflow/edit', workflowId, projectId)} mode="disable">
             <Button
               variant="outline"
               onClick={() =>
@@ -302,7 +308,7 @@ export function WorkflowDetailPage({
               {t('workflowEditor.editGraph')}
             </Button>
           </Can>
-          <Can permission="/workflow/run" resource={resource} mode="disable">
+          <Can {...workflowRule('/run/create', workflowId, projectId)} mode="disable">
             <Button
               onClick={() =>
                 declaresInputs
@@ -656,7 +662,7 @@ function SummaryTab({
             </h2>
             <p className="text-2xs text-muted-foreground">{t('workflowEditor.summary.settings.hint')}</p>
           </div>
-          <Can permission="/workflow/update" resource={{ type: 'workflow', id: workflowId }} mode="disable">
+          <Can {...workflowRule('/workflow/edit', workflowId, projectId)} mode="disable">
             <Button
               variant="outline"
               size="sm"
@@ -674,6 +680,7 @@ function SummaryTab({
         {editing && (
           <DefinitionForm
             tenantId={tenantId}
+            projectId={projectId}
             workflowId={workflowId}
             workflow={workflow}
             infrastructures={infrastructures.data}
@@ -687,11 +694,13 @@ function SummaryTab({
 /** Name, description, labels, schedule and retries: JSON Patch of the complete workflow. */
 function DefinitionForm({
   tenantId,
+  projectId,
   workflowId,
   workflow,
   infrastructures,
 }: {
   tenantId: string;
+  projectId: string;
   workflowId: string;
   workflow: ContractWorkflow;
   infrastructures: Parameters<typeof usableInfrastructures>[0];
@@ -805,7 +814,7 @@ function DefinitionForm({
           toast.success(t('workflows.detail.saved'));
           await queryClient.invalidateQueries({ queryKey: queryKeys.workflow(tenantId, workflowId) });
         }}
-        permission={{ permission: '/workflow/update', resource: { type: 'workflow', id: workflowId } }}
+        permission={workflowRule('/workflow/edit', workflowId, projectId)}
         testId="workflow-definition-form"
       />
     </div>

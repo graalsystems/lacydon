@@ -114,6 +114,26 @@ export function matchesPermission(granted: readonly string[], permission: string
   );
 }
 
+/** What the API asks before an action, when one permission on one resource does not say it. */
+export type PermissionRule = {
+  permission: string;
+  resource: ResourceRef;
+  /** The API accepts this one instead: most often the same permission, held on the project. */
+  or?: { permission: string; resource: ResourceRef } | undefined;
+  /** A second permission the API asks for besides this one. */
+  and?: { permission: string; resource: ResourceRef } | undefined;
+};
+
+/** Verdict of a rule: allowed only when every part of it is; no rule, nothing to check. */
+export function useRule(rule: Partial<PermissionRule> | undefined): PermissionVerdict {
+  const here = usePermission(rule?.permission, rule?.resource);
+  const there = usePermission(rule?.or?.permission, rule?.or?.resource);
+  const also = usePermission(rule?.and?.permission, rule?.and?.resource);
+
+  const either = !rule?.or || here.allowed ? here : there.allowed || there.pending ? there : here;
+  return either.allowed ? also : either;
+}
+
 /** Boolean shortcut, for a `disabled={…}` outside conditional JSX. */
 export function useCan(permission: string | undefined, resource: ResourceRef | undefined): boolean {
   return usePermission(permission, resource).allowed;
