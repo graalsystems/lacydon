@@ -14,10 +14,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.time.Duration;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 /** Which tables a query names (ADR 0131): every one of them, wherever it hides. */
 class ReadTablesTest {
@@ -86,6 +88,14 @@ class ReadTablesTest {
     })
     void failsClosed(String sql) {
         assertThatThrownBy(() -> ReadTables.of(sql)).isInstanceOf(ReadTables.Unreadable.class);
+    }
+
+    @Test
+    @DisplayName("3 KB that the grammar reads for more than twenty seconds are refused in time")
+    void tooSlow() {
+        String sql = "SELECT " + "ARRAY[".repeat(400) + "1" + "]".repeat(400);
+        assertThatThrownBy(() -> assertTimeoutPreemptively(Duration.ofSeconds(15), () -> ReadTables.of(sql, Duration.ofMillis(300))))
+                .isInstanceOf(ReadTables.Unreadable.class).hasMessageContaining("too long to read");
     }
 
     /**

@@ -9,16 +9,17 @@ package graal.systems.system.sql;
  * #L%
  */
 
+import graal.systems.system.StatementTokens;
 import io.trino.grammar.sql.SqlBaseLexer;
 import io.trino.grammar.sql.SqlBaseParser;
 import org.antlr.v4.runtime.BaseErrorListener;
 import org.antlr.v4.runtime.CharStreams;
-import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.RecognitionException;
 import org.antlr.v4.runtime.Recognizer;
 import org.antlr.v4.runtime.atn.PredictionMode;
 import org.antlr.v4.runtime.tree.ParseTree;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -34,7 +35,7 @@ import java.util.Set;
  * error message, would tell about a table absent from the plan. A name in the text cannot be optimized away.</p>
  *
  * <p>Fails closed: a statement that is not a query (or the {@code EXPLAIN} of one), a table function, session
- * properties or inline functions, a quoting the engine refuses, a text the grammar cannot parse.</p>
+ * properties or inline functions, a quoting the engine refuses, a text the grammar cannot parse, or not in time.</p>
  */
 final class ReadTables {
 
@@ -53,8 +54,12 @@ final class ReadTables {
      * The names that designate a {@code WITH} query in scope are not tables and are left out.
      */
     static List<List<String>> of(String sql) {
+        return of(sql, StatementTokens.LONGEST);
+    }
+
+    static List<List<String>> of(String sql, Duration longest) {
         try {
-            SqlBaseParser.StatementContext statement = parse(sql).statement();
+            SqlBaseParser.StatementContext statement = parse(sql, longest).statement();
             if (statement instanceof SqlBaseParser.ExplainContext explain) {
                 statement = explain.statement();
             }
@@ -66,13 +71,14 @@ final class ReadTables {
             return names;
         } catch (StackOverflowError e) {
             throw new Unreadable("the query is nested too deeply");
+        } catch (StatementTokens.TooLong e) {
+            throw new Unreadable(e.getMessage());
         }
     }
 
-    private static SqlBaseParser.SingleStatementContext parse(String sql) {
+    private static SqlBaseParser.SingleStatementContext parse(String sql, Duration longest) {
         SqlBaseLexer lexer = new SqlBaseLexer(CharStreams.fromString(sql));
-        CommonTokenStream tokens = new CommonTokenStream(lexer);
-        SqlBaseParser parser = new SqlBaseParser(tokens);
+        SqlBaseParser parser = new SqlBaseParser(new StatementTokens(lexer, StatementTokens.within(longest)));
         BaseErrorListener fail = new BaseErrorListener() {
             @Override
             public void syntaxError(Recognizer<?, ?> recognizer, Object offendingSymbol, int line, int charPositionInLine,
