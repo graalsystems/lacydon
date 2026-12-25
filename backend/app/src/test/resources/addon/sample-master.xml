@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- The changelog of the sample add-on module, copied into its jar by AddOnModuleContextTest. It is NOT under
+     db/changelog in the test resources: the fingerprint of the platform's own migrations would count it. -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/sample/master.xml">
+    <changeSet author="sample" id="sample-1">
+        <createTable tableName="greeting">
+            <column name="id" type="INT"><constraints nullable="false" primaryKey="true"/></column>
+            <column name="text" type="VARCHAR(64)"/>
+        </createTable>
+        <insert tableName="greeting">
+            <column name="id" valueNumeric="1"/>
+            <column name="text" value="hello from the module"/>
+        </insert>
+    </changeSet>
+</databaseChangeLog>

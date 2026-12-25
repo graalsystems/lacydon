@@ -121,6 +121,7 @@ public class GraalMigrations implements InitializingBean, ResourceLoaderAware {
     private final String contexts;
     private final Map<String, String> changeLogParameters;
     private final boolean skipWhenUnchanged;
+    private final List<Migration> migrations;
     private ResourceLoader resourceLoader;
     private boolean skipped;
 
@@ -137,10 +138,23 @@ public class GraalMigrations implements InitializingBean, ResourceLoaderAware {
      */
     public GraalMigrations(DataSource dataSource, String contexts, Map<String, String> changeLogParameters,
                            boolean skipWhenUnchanged) {
+        this(dataSource, contexts, changeLogParameters, skipWhenUnchanged, List.of());
+    }
+
+    /**
+     * @param contributed the migrations of the add-on modules (ADR 0130), already checked: each one in a schema that is
+     *                    not of the platform. They run after {@link #MIGRATIONS}, under the same lock, and count in
+     *                    the fingerprint: installing, upgrading or removing a module makes Liquibase run again.
+     */
+    public GraalMigrations(DataSource dataSource, String contexts, Map<String, String> changeLogParameters,
+                           boolean skipWhenUnchanged, List<Migration> contributed) {
         this.dataSource = dataSource;
         this.contexts = contexts;
         this.changeLogParameters = changeLogParameters == null ? Map.of() : Map.copyOf(changeLogParameters);
         this.skipWhenUnchanged = skipWhenUnchanged;
+        List<Migration> all = new ArrayList<>(MIGRATIONS);
+        all.addAll(contributed);
+        this.migrations = List.copyOf(all);
     }
 
     /** True if the last {@link #afterPropertiesSet()} launched no changelog (known fingerprint). */
@@ -153,9 +167,13 @@ public class GraalMigrations implements InitializingBean, ResourceLoaderAware {
         this.resourceLoader = resourceLoader;
     }
 
-    /** The distinct schemas targeted by {@link #MIGRATIONS}, in order of first appearance. */
+    /** The distinct schemas targeted by {@link #MIGRATIONS}, in order of first appearance: those of the platform. */
     public static Set<String> schemas() {
-        return new LinkedHashSet<>(MIGRATIONS.stream().map(Migration::schema).toList());
+        return schemas(MIGRATIONS);
+    }
+
+    private static Set<String> schemas(List<Migration> migrations) {
+        return new LinkedHashSet<>(migrations.stream().map(Migration::schema).toList());
     }
 
     /**
@@ -195,7 +213,7 @@ public class GraalMigrations implements InitializingBean, ResourceLoaderAware {
                     return;
                 }
                 this.skipped = false;
-                for (Migration migration : MIGRATIONS) {
+                for (Migration migration : this.migrations) {
                     run(migration);
                 }
                 if (fingerprint != null) {
@@ -210,7 +228,7 @@ public class GraalMigrations implements InitializingBean, ResourceLoaderAware {
             }
         }
         log.info("Liquibase: {} changelogs played on {} schemas, contexts [{}]",
-                MIGRATIONS.size(), schemas().size(), this.contexts);
+                this.migrations.size(), schemas(this.migrations).size(), this.contexts);
     }
 
     /**
@@ -223,7 +241,8 @@ public class GraalMigrations implements InitializingBean, ResourceLoaderAware {
      * <h2>What is compared</h2>
      * <p>A SHA-256 fingerprint of everything that decides what Liquibase would run: the content and
      * relative path of each resource under {@code db/changelog/} (XML, CSV, SQL), the
-     * {@link #MIGRATIONS} list (schema, master changelog), the contexts and the Liquibase version.
+     * {@link #MIGRATIONS} list (schema, master changelog) followed by that of the add-on modules, the
+     * contexts and the Liquibase version.
      * It is only recorded in {@link #FINGERPRINT_TABLE} AFTER the ten changelogs have been
      * run without error, under the advisory lock: when present, it says "this database has already run
      * exactly this to completion". Any change to a changelog, a seed CSV, the
@@ -260,7 +279,7 @@ public class GraalMigrations implements InitializingBean, ResourceLoaderAware {
         update(digest, "graal-migrations-v1");
         update(digest, "liquibase=" + liquibase.util.LiquibaseUtil.getBuildVersion());
         update(digest, "contexts=" + this.contexts);
-        for (Migration migration : MIGRATIONS) {
+        for (Migration migration : this.migrations) {
             update(digest, "migration=" + migration.schema() + "=" + migration.changeLog());
         }
         List<Resource> resources = new ArrayList<>();
@@ -272,6 +291,19 @@ public class GraalMigrations implements InitializingBean, ResourceLoaderAware {
         }
         if (resources.isEmpty()) {
             throw new IllegalStateException("no changelog under " + CHANGELOG_RESOURCES + ": fingerprint impossible");
+        }
+        // A jar built without directory entries hides its files from this pattern: the changelog of the module would run
+        // once and its changes never would. Better no startup than tables one version behind.
+        for (Migration migration : this.migrations) {
+            String path = migration.changeLog().replaceFirst("^classpath:/*", "");
+            boolean seen = false;
+            for (Resource resource : resources) {
+                seen = seen || path.equals(relativePath(resource));
+            }
+            if (!seen) {
+                throw new IllegalStateException("changelog " + path + " not found under " + CHANGELOG_RESOURCES
+                        + ": is it in a jar without directory entries?");
+            }
         }
         List<String[]> entries = new ArrayList<>();
         for (Resource resource : resources) {
@@ -354,9 +386,9 @@ public class GraalMigrations implements InitializingBean, ResourceLoaderAware {
     private void createSchemas() throws Exception {
         try (Connection connection = this.dataSource.getConnection();
              Statement statement = connection.createStatement()) {
-            for (String schema : schemas()) {
-                // The name comes from a code constant, never from an input: no concatenation
-                // from an external source here.
+            for (String schema : schemas(this.migrations)) {
+                // The name comes from a code constant (of the platform, or of a module whose schema name
+                // ModuleRegistry has checked), never from an input: no concatenation from an external source here.
                 statement.execute("CREATE SCHEMA IF NOT EXISTS " + schema);
                 log.debug("Schema {} present", schema);
             }

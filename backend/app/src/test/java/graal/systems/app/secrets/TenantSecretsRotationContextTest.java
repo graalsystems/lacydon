@@ -13,6 +13,7 @@ import graal.systems.app.context.FullContext;
 import graal.systems.app.context.FullContextTest;
 import graal.systems.core.Tenant;
 import graal.systems.core.adapter.TenantSecretStore;
+import graal.systems.core.extension.SealedValueOwner;
 import graal.systems.core.secrets.EncryptedMetadataTenantSecretStore;
 import graal.systems.jdbc.cluster.LeaderElection;
 import graal.systems.vault.RoutingTenantSecretStore;
@@ -22,6 +23,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.http.HttpStatus;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 import java.sql.Connection;
 import java.sql.ResultSet;
@@ -30,6 +33,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -59,12 +64,15 @@ class TenantSecretsRotationContextTest extends FullContextTest {
         return new RoutingTenantSecretStore(new EncryptedMetadataTenantSecretStore(current, List.of(previous)));
     }
 
-    TenantSecretsRotation rotation(TenantSecretStore store) {
+    TenantSecretsRotation rotation(TenantSecretStore store, SealedValueOwner... modules) {
         DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
         beans.registerSingleton("store", store);
         beans.registerSingleton("leader", LeaderElection.ALWAYS);
+        for (int i = 0; i < modules.length; i++) {
+            beans.registerSingleton("module-" + i, modules[i]);
+        }
         return new TenantSecretsRotation(this.context.getBean(DatabaseClient.class), beans.getBeanProvider(TenantSecretStore.class),
-                beans.getBeanProvider(LeaderElection.class), false);
+                beans.getBeanProvider(LeaderElection.class), beans.getBeanProvider(SealedValueOwner.class), false);
     }
 
     static Tenant tenant() {
@@ -197,6 +205,84 @@ class TenantSecretsRotationContextTest extends FullContextTest {
         assertThat(report.complete()).isFalse();
         assertThat(store(NEW_ROOT).open(tenant(), "secret/" + fine,
                 FullContext.queryString("select data from s_system.secret where id = '" + fine + "'"))).isEqualTo("sain");
+    }
+
+    /** A module that keeps one sealed value. */
+    static final class ModuleValue implements SealedValueOwner {
+        final AtomicReference<String> stored = new AtomicReference<>();
+        final AtomicInteger writes = new AtomicInteger();
+
+        @Override
+        public Flux<SealedValue> sealedValues() {
+            return Flux.just(new SealedValue(TENANT, "module-key", "s_module.thing 1", this.stored.get()));
+        }
+
+        @Override
+        public Mono<Boolean> replace(SealedValue value, String resealed) {
+            return Mono.fromSupplier(() -> {
+                this.writes.incrementAndGet();
+                return this.stored.compareAndSet(value.sealed(), resealed);
+            });
+        }
+    }
+
+    @Test
+    @DisplayName("ADR 0130: the value sealed by an add-on module is taken over too, once; the state alone writes nothing")
+    void theValuesOfAModuleAreRotated() {
+        EncryptedMetadataTenantSecretStore old = new EncryptedMetadataTenantSecretStore(OLD_ROOT);
+        ModuleValue module = new ModuleValue();
+        module.stored.set(old.seal(tenant(), "module-key", "clair-module"));
+        TenantSecretStore rotating = store(NEW_ROOT, OLD_ROOT);
+
+        assertThat(rotation(rotating, module).status().block().valuesByKeyId()).containsKey(old.currentKeyId());
+        assertThat(module.writes).hasValue(0);
+
+        rotation(rotating, module).rotate().block();
+        assertThat(store(NEW_ROOT).open(tenant(), "module-key", module.stored.get())).isEqualTo("clair-module");
+
+        rotation(rotating, module).rotate().block();
+        assertThat(module.writes).as("the second pass has nothing to do").hasValue(1);
+    }
+
+    @Test
+    @DisplayName("ADR 0130: a module that cannot read or write its values keeps the rotation incomplete, and stops nothing")
+    void aModuleThatFailsKeepsTheRotationIncomplete() {
+        ModuleValue fine = new ModuleValue();
+        fine.stored.set(new EncryptedMetadataTenantSecretStore(OLD_ROOT).seal(tenant(), "module-key", "clair-module"));
+        String other = fine.stored.get();
+        SealedValueOwner unreadable = new SealedValueOwner() {
+            @Override
+            public Flux<SealedValue> sealedValues() {
+                throw new IllegalStateException("its table cannot be read");
+            }
+
+            @Override
+            public Mono<Boolean> replace(SealedValue value, String resealed) {
+                return Mono.just(false);
+            }
+        };
+        AtomicInteger tried = new AtomicInteger();
+        SealedValueOwner readOnly = new SealedValueOwner() {
+            @Override
+            public Flux<SealedValue> sealedValues() {
+                return Flux.just(new SealedValue(TENANT, "module-key", "s_module.other 1", other),
+                        new SealedValue(TENANT, "module-key", "s_module.other 2", other));
+            }
+
+            @Override
+            public Mono<Boolean> replace(SealedValue value, String resealed) {
+                tried.incrementAndGet();
+                return Mono.error(new IllegalStateException("its table cannot be written"));
+            }
+        };
+        long without = rotation(store(NEW_ROOT, OLD_ROOT)).rotate().block().failed();
+
+        TenantSecretsRotation.Report report = rotation(store(NEW_ROOT, OLD_ROOT), unreadable, readOnly, fine).rotate().block();
+
+        assertThat(tried).as("a value that fails does not hide the next one").hasValue(2);
+        assertThat(report.failed()).isEqualTo(without + 3);
+        assertThat(report.complete()).isFalse();
+        assertThat(store(NEW_ROOT).open(tenant(), "module-key", fine.stored.get())).isEqualTo("clair-module");
     }
 
     @Test

@@ -939,6 +939,12 @@ graal:
       S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:}
       GRAAL_SEED_USER_PASSWORD: ${GRAAL_SEED_USER_PASSWORD:}
       LOKI_PASSWORD: ${LOKI_PASSWORD:}
+
+  # Add-on modules (ADR 0130): jars placed next to the platform, listed by GET /modules. The database remembers
+  # them: when one that restricts access to data is no longer in the image, graal-api refuses to start. `removed`:
+  # comma-separated identifiers, for the startup that follows a DELIBERATE removal; to be emptied afterwards.
+  modules:
+    removed: ${GRAAL_MODULES_REMOVED:}
   billing:
     # The deployment's billing MODEL (ADR 0089), chart value `billing.mode`:
     #   - `self-hosted` (DEFAULT, open image, installation at the customer's): per-vCPU subscription billed
