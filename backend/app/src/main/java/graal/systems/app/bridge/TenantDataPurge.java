@@ -25,7 +25,7 @@ import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
 
 /**
- * Erases the IAM rows of a deleted tenant. See the javadoc of the port
+ * Erases what a deleted tenant leaves behind: its resources, its IAM rows, then every other row. See the javadoc of the port
  * {@link TenantDataPurgeAdapter}: it is the one that carries the measurement and the reasoning.
  *
  * <p>Each erasure is isolated: if one fails, the others are done anyway and the tenant
@@ -57,6 +57,8 @@ public class TenantDataPurge implements TenantDataPurgeAdapter {
      * a token that is still accepted. Optional, like retention: IAM storage can be switched off by its flag.
      */
     private final ObjectProvider<ScimConfigurationRepositoryAdapter> scimConfigurations;
+    /** Every other row the tenant owns, last: the managers above still need theirs. */
+    private final TenantRowPurge rows;
 
     @Override
     public Mono<Void> purge(Tenant tenant) {
@@ -77,7 +79,8 @@ public class TenantDataPurge implements TenantDataPurgeAdapter {
                     RunRetentionManagerInputPort retention = this.runRetention.getIfAvailable();
                     return retention == null ? Mono.<Void>empty()
                             : erase(tenant, "run logs and reports", retention.forgetTenant(tenant));
-                }));
+                }))
+                .then(erase(tenant, "remaining rows", this.rows.purge(tenant)));
     }
 
     private Mono<Void> erase(Tenant tenant, String what, Mono<Void> action) {
