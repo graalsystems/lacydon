@@ -53,6 +53,8 @@ class ManagedDatabaseManagerTest {
     private DataWarehouseManager manager;
     private final Tenant tenant = new Tenant();
 
+    private DataWarehouseSqlAdapter sql;
+
     @BeforeEach
     @SuppressWarnings("unchecked")
     void before() {
@@ -64,8 +66,9 @@ class ManagedDatabaseManagerTest {
         Mockito.when(this.firewall.findFirewallRules(anyString())).thenReturn(reactor.core.publisher.Flux.empty());
         this.secrets = Mockito.mock(SecretManagerInputPort.class);
         this.adapter = Mockito.mock(ManagedDatabaseSchedulerAdapter.class);
+        this.sql = Mockito.mock(DataWarehouseSqlAdapter.class);
         this.manager = new DataWarehouseManager(this.repo, new DefaultInstantFactory(), this.search, this.quota, null, this.rbac,
-                null, null, this.secrets, null, null, this.firewall, Mockito.mock(DataWarehouseSqlAdapter.class));
+                null, null, this.secrets, null, null, this.firewall, this.sql);
         this.manager.setManagedDatabaseSchedulerAdapter(this.adapter);
         this.tenant.setId("energie-demo");
 
@@ -690,6 +693,27 @@ class ManagedDatabaseManagerTest {
         options.setStandby(standby);
         Mockito.when(this.repo.findDataWarehouseById(any(), eq("dw-a"))).thenReturn(Mono.just(dw));
         return dw;
+    }
+
+    @Test
+    @DisplayName("a query on a managed database that does not run: stopped → 409 DATAWAREHOUSE_STOPPED, starting → 503 DATAWAREHOUSE_STARTING, running → the failure as is")
+    void aQueryOnADatabaseThatDoesNotRunSaysSo() {
+        DataWarehouse dw = warehouse("infra-1");
+        dw.setId("dw-1");
+        Mockito.when(this.sql.query(any(), any(), any(), any(), Mockito.anyInt(), Mockito.anyInt()))
+                .thenReturn(Mono.error(StandardErrorCodes.DATAWAREHOUSE_UNAVAILABLE.wrapAsException("dw-1", "Connection to 10.43.0.7:5432 refused")));
+        DataWarehouseQuery query = new DataWarehouseQuery();
+        query.setSql("SELECT 1");
+
+        for (Map.Entry<String, String> expected : Map.of("stopped", "DATAWAREHOUSE_STOPPED", "starting", "DATAWAREHOUSE_STARTING",
+                "running", "DATAWAREHOUSE_UNAVAILABLE").entrySet()) {
+            Mockito.when(this.adapter.findStatus(any(), any())).thenReturn(Mono.just(expected.getKey()));
+            StepVerifier.create(this.manager.queryDataWarehouse(this.tenant, dw, query))
+                    .verifyErrorSatisfies(e -> assertThat(((InternalException) e).getError().getCode()).isEqualTo(expected.getValue()));
+        }
+        Mockito.when(this.adapter.findStatus(any(), any())).thenReturn(Mono.just("stopped"));
+        StepVerifier.create(this.manager.queryDataWarehouse(this.tenant, dw, query))
+                .verifyErrorSatisfies(e -> assertThat(e).isInstanceOf(ConflictException.class).hasMessageNotContaining("10.43.0.7"));
     }
 
     @Test

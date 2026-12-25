@@ -16480,6 +16480,12 @@ paths:
                   $ref: '#/components/schemas/Table'
         '400':
           description: Bad Request
+        '409':
+          description: "Conflict: the warehouse is stopped, start it first (code DATAWAREHOUSE_STOPPED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
         '405':
           description: Method Not Allowed
         '500':
@@ -16564,6 +16570,12 @@ paths:
                 $ref: common-v100.yaml#/components/schemas/Error
         '404':
           description: DataWarehouse not found
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '409':
+          description: "Conflict: the warehouse is stopped, start it first (code DATAWAREHOUSE_STOPPED)"
           content:
             application/vnd.graal.systems.v1.error+json:
               schema:
@@ -37720,6 +37732,12 @@ paths:
                 $ref: common-v100.yaml#/components/schemas/Error
         '404':
           description: Layer, database or table not found
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '409':
+          description: "Conflict: the warehouse is stopped, start it first (code DATAWAREHOUSE_STOPPED)"
           content:
             application/vnd.graal.systems.v1.error+json:
               schema:

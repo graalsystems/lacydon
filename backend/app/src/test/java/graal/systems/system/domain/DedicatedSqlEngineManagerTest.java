@@ -454,7 +454,7 @@ class DedicatedSqlEngineManagerTest {
     }
 
     @Test
-    @DisplayName("2026-10-31: coordinator not there yet after POST start (connection refused) and warehouse 'starting' → 503 DATAWAREHOUSE_STARTING + Retry-After; started → the failure remains a 400")
+    @DisplayName("2026-10-31: coordinator not there yet after POST start (connection refused) and warehouse 'starting' → 503 DATAWAREHOUSE_STARTING + Retry-After; stopped → 409 DATAWAREHOUSE_STOPPED; started → the failure remains a 400")
     void aQueryRightAfterStartIsA503WhileTheEngineIsStarting() {
         DataWarehouse dw = stored(starburst("infra-1"));
         Secret password = new Secret();
@@ -478,8 +478,18 @@ class DedicatedSqlEngineManagerTest {
         StepVerifier.create(this.manager.findTablesForDataWarehouse(this.tenant, dw))
                 .verifyErrorSatisfies(e -> assertThat(e).isInstanceOf(ServiceUnavailableException.class));
 
-        // Started: a wrong query remains a 400; stopped, unreachable: the failure as is.
-        for (String status : List.of("running", "stopped", "unknown")) {
+        // Stopped: 409, without the address the connection was refused by.
+        Mockito.when(this.adapter.findStatus(any(), any())).thenReturn(Mono.just("stopped"));
+        StepVerifier.create(this.manager.queryDataWarehouse(this.tenant, dw, query))
+                .verifyErrorSatisfies(e -> {
+                    assertThat(e).isInstanceOf(ConflictException.class).hasMessageNotContaining("Failed to connect");
+                    assertThat(((ConflictException) e).getError().getCode()).isEqualTo("DATAWAREHOUSE_STOPPED");
+                });
+        StepVerifier.create(this.manager.findTablesForDataWarehouse(this.tenant, dw))
+                .verifyErrorMatches(e -> code(e, "DATAWAREHOUSE_STOPPED"));
+
+        // Started: a wrong query remains a 400; unreachable: the failure as is.
+        for (String status : List.of("running", "unknown")) {
             Mockito.when(this.adapter.findStatus(any(), any())).thenReturn(Mono.just(status));
             StepVerifier.create(this.manager.queryDataWarehouse(this.tenant, dw, query))
                     .verifyErrorMatches(e -> code(e, "DATAWAREHOUSE_QUERY_FAILED") && !(e instanceof ServiceUnavailableException));

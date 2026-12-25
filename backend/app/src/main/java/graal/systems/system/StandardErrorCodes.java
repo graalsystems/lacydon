@@ -114,6 +114,8 @@ public enum StandardErrorCodes {
     // starting — 503 with Retry-After (ServiceUnavailableException), no longer the 400
     // DATAWAREHOUSE_QUERY_FAILED of the first ~30 seconds.
     DATAWAREHOUSE_STARTING("DATAWAREHOUSE_STARTING", "Data Warehouse %s is starting, retry in %s seconds"),
+    // 409: nothing is wrong with the query, somebody has to start the warehouse.
+    DATAWAREHOUSE_STOPPED("DATAWAREHOUSE_STOPPED", "Data Warehouse %s is stopped: start it before you query it"),
     STREAM_INVALID("STREAM_INVALID", "Stream invalid: %s"),
     STREAM_UNAVAILABLE("STREAM_UNAVAILABLE", "Stream %s is unreachable: %s"),
     JOB_INVALID("JOB_INVALID", "Job invalid: %s"),

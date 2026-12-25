@@ -9,6 +9,7 @@ export {
   classifyError,
   errorCode,
   errorDetail,
+  idleWarehouse,
   isDataReadRefusal,
   errorReference,
   isFeatureDisabled,

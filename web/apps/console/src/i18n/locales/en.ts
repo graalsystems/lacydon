@@ -151,6 +151,17 @@ export const en: DeepStrings<typeof fr> = {
         description: 'The request did not go through. Try again in a moment.',
       },
     },
+    warehouse: {
+      stopped: {
+        title: 'The SQL warehouse is stopped',
+        description:
+          'It has to run to answer. Start it from its page, or ask an administrator of the organisation.',
+      },
+      starting: {
+        title: 'The SQL warehouse is starting',
+        description: 'It usually takes about a minute. Try again in a moment.',
+      },
+    },
     permissions: {
       denied: 'You are not allowed to perform this action.',
       checking: 'Checking your permissions…',

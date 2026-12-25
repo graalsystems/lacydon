@@ -90,7 +90,7 @@ function TabError({
         description={t('catalogTable.engineMissing.description')}
       />
     );
-  return <ResourceState kind={kind} detail={errorDetail(error)} />;
+  return <ResourceState kind={kind} detail={errorDetail(error)} error={error} />;
 }
 
 function NoEngine() {

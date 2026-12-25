@@ -8,7 +8,7 @@ import type { ZodType } from 'zod';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
-import { classifyError, problemDescription } from './errors';
+import { classifyError, problemDescription, problemTitle } from './errors';
 import { FormFields } from './form/form-fields';
 import type { FieldSpec } from './form/field-spec';
 import { useResourceForm, type FieldErrors, type FormApi, type FormValues } from './form/form-state';
@@ -139,7 +139,7 @@ export function Wizard({
                 : 'rounded-lg border border-danger/30 bg-danger-subtle px-3 py-2 text-control text-danger-text'
           }
         >
-          <p className="font-medium">{t(`patterns.states.${failureKind}.title`)}</p>
+          <p className="font-medium">{problemTitle(t, failureKind, mutation.error)}</p>
           <p className="text-2xs opacity-90">
             {/* Permission refusal, busy database: the translated text, never the contract's English `message`. */}
             {problemDescription(t, failureKind, mutation.error)}

@@ -13,10 +13,12 @@ export type ProblemKind = 'forbidden' | 'not-found' | 'unavailable' | 'busy' | '
 
 /**
  * `unavailable` = 501 (switched-off feature) · `busy` = 503/504 (database momentarily busy or slow:
- * retrying makes sense, unlike 501) · `forbidden` = 401/403 · `not-found` = 404.
+ * retrying makes sense, unlike 501), or a warehouse that does not run (`idleWarehouse`) ·
+ * `forbidden` = 401/403 · `not-found` = 404.
  */
 export function classifyError(error: unknown): ProblemKind {
   if (error instanceof ApiError) {
+    if (idleWarehouse(error)) return 'busy';
     if (error.status === 501) return 'unavailable';
     if (error.isBusy) return 'busy';
     if (error.status === 401 || error.status === 403) return 'forbidden';
@@ -50,6 +52,16 @@ export function errorDetail(error: unknown): string | undefined {
 /** Machine code of the contract error (`feature_disabled`, `project_not_found`…). */
 export function errorCode(error: unknown): string | undefined {
   return error instanceof ApiError ? error.code : undefined;
+}
+
+/**
+ * The warehouse that should answer does not run (ADR 0100): 409 when it is stopped, 503 while it starts.
+ * Neither a wrong query nor a busy database: it has a title and a text of its own (`patterns.warehouse.*`).
+ */
+export function idleWarehouse(error: unknown): 'stopped' | 'starting' | undefined {
+  const code = errorCode(error);
+  if (code === 'DATAWAREHOUSE_STOPPED') return 'stopped';
+  return code === 'DATAWAREHOUSE_STARTING' ? 'starting' : undefined;
 }
 
 /**
@@ -170,6 +182,8 @@ export function connectionRefusal(error: unknown): ConnectionRefusalKey | undefi
 }
 
 export function problemDescription(t: TFunction, kind: ProblemKind, error: unknown): string {
+  const idle = idleWarehouse(error);
+  if (idle) return t(`patterns.warehouse.${idle}.description`);
   if (kind === 'busy') {
     const seconds = retryAfterSeconds(error);
     return seconds === undefined
@@ -181,4 +195,10 @@ export function problemDescription(t: TFunction, kind: ProblemKind, error: unkno
   const code = TRANSLATED_CODES.find((known) => known === errorCode(error));
   if (code) return t(`patterns.codes.${code}`);
   return (kind === 'forbidden' ? undefined : errorDetail(error)) ?? t(`patterns.states.${kind}.description`);
+}
+
+/** Translated title of a failure: that of its cause when it has one, otherwise that of its kind. */
+export function problemTitle(t: TFunction, kind: ProblemKind, error: unknown): string {
+  const idle = idleWarehouse(error);
+  return idle ? t(`patterns.warehouse.${idle}.title`) : t(`patterns.states.${kind}.title`);
 }

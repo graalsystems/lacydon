@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   asPage,
+  idleWarehouse,
   isDataReadRefusal,
   PageHeader,
   ResourceListPage,
@@ -94,17 +95,23 @@ export function WarehouseTablePage({
   ];
 
   const data = preview.data;
-  if (isDataReadRefusal(columns.error) || isDataReadRefusal(preview.error))
+  // One state for the page: its two panels ask the same engine.
+  const idle = [columns.error, preview.error].find((error) => idleWarehouse(error));
+  if (idle || isDataReadRefusal(columns.error) || isDataReadRefusal(preview.error))
     return (
       <div className="space-y-6 py-5" data-testid="warehouse-table">
         <div className="px-6">
           <PageHeader title={<span className="font-mono text-xl">{tableName}</span>} />
         </div>
-        <ResourceState
-          kind="forbidden"
-          title={t('catalogAccess.refusal.title')}
-          description={t('catalogAccess.refusal.table')}
-        />
+        {idle ? (
+          <ResourceState kind="busy" error={idle} />
+        ) : (
+          <ResourceState
+            kind="forbidden"
+            title={t('catalogAccess.refusal.title')}
+            description={t('catalogAccess.refusal.table')}
+          />
+        )}
       </div>
     );
   return (

@@ -13,7 +13,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
-import { errorReference } from './errors';
+import { errorReference, idleWarehouse } from './errors';
 import { ProblemReference } from './problem-reference';
 
 /**
@@ -89,7 +89,8 @@ export function ResourceState({
   /**
    * The failure itself (optional): on a server error (5xx except 501) that carries a `traceId`,
    * the state shows "Référence : xxxxxxxx" and a copy button (`ProblemReference`). Without it, or
-   * while the API does not set the reference, nothing changes.
+   * while the API does not set the reference, nothing changes. A warehouse that does not run gives the
+   * state its title and its text (`idleWarehouse`).
    */
   error?: unknown;
   action?: ReactNode;
@@ -105,6 +106,7 @@ export function ResourceState({
   const isError = kind === 'error';
   const shownDetail = kind === 'forbidden' || kind === 'busy' ? undefined : detail;
   const reference = errorReference(error);
+  const idle = idleWarehouse(error);
 
   return (
     <div
@@ -117,9 +119,12 @@ export function ResourceState({
         <Icon className="size-4.5" aria-hidden />
       </span>
       <div className="max-w-md space-y-1">
-        <p className="text-body font-medium text-foreground">{title ?? t(`patterns.states.${kind}.title`)}</p>
+        <p className="text-body font-medium text-foreground">
+          {title ?? t(idle ? `patterns.warehouse.${idle}.title` : `patterns.states.${kind}.title`)}
+        </p>
         <p className="text-control text-muted-foreground">
-          {description ?? t(`patterns.states.${kind}.description`)}
+          {description ??
+            t(idle ? `patterns.warehouse.${idle}.description` : `patterns.states.${kind}.description`)}
         </p>
         {shownDetail && (
           <p className="pt-1 font-mono text-2xs break-words text-subtle-foreground">{shownDetail}</p>
