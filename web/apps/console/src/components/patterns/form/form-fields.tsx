@@ -179,6 +179,16 @@ function Control({
         />
       );
 
+    case 'date':
+      return (
+        <Input
+          {...common}
+          type="date"
+          value={asString(value)}
+          onChange={(event) => form.setValue(field.name, event.target.value)}
+        />
+      );
+
     case 'select':
       return (
         <Select

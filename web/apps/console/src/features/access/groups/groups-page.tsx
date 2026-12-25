@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { PlusIcon, UsersRoundIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { assignmentsQuery } from '@/api/queries';
+import { activeRows } from '@/features/security/expiry';
 import { asPage, ResourceListPage, type ListColumn } from '@/components/patterns';
 import { formatRelative } from '@/lib/format';
 import { accessHref, groupsQuery, type ContractGroup } from '../access-api';
@@ -19,7 +20,7 @@ export function GroupsPage({ tenantId }: { tenantId: string }) {
   const assignments = useQuery(assignmentsQuery(tenantId));
   const now = new Date();
   const roles = new Map<string, number>();
-  for (const row of assignments.data ?? []) {
+  for (const row of activeRows(assignments.data)) {
     const principal = row.assignment?.principal_id;
     if (principal && row.assignment?.principal_type === 'group')
       roles.set(principal, (roles.get(principal) ?? 0) + 1);

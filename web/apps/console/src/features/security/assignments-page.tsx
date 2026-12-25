@@ -25,6 +25,7 @@ import {
   RESOURCE_TYPES,
   ResourceCell,
 } from './principals';
+import { expiredRowClass, useUntilColumn } from './expiry';
 import { RevokeButton } from './revoke-button';
 
 /**
@@ -44,6 +45,7 @@ export function AssignmentsPage({ tenantId }: { tenantId: string }) {
     (projects.data?.items ?? []).map((project) => [project.id ?? '', project.name ?? '']),
   );
   const now = new Date();
+  const until = useUntilColumn();
 
   const columns: ListColumn<ContractAssignmentRow>[] = [
     {
@@ -93,6 +95,7 @@ export function AssignmentsPage({ tenantId }: { tenantId: string }) {
         </span>
       ),
     },
+    until,
   ];
 
   return (
@@ -102,6 +105,7 @@ export function AssignmentsPage({ tenantId }: { tenantId: string }) {
       state={{ isPending: assignments.isPending, error: assignments.error, data: asPage(assignments.data) }}
       columns={columns}
       rowKey={(row) => row.assignment?.id ?? ''}
+      rowClassName={expiredRowClass}
       rowActions={(row) => (
         <span className="inline-flex items-center justify-end gap-1">
           {row.role?.id && <PermissionsPopover tenantId={tenantId} roleId={row.role.id} />}
