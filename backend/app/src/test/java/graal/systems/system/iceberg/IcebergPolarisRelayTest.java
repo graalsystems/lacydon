@@ -219,6 +219,59 @@ class IcebergPolarisRelayTest {
         assertThat(this.seen).hasSize(1);
     }
 
+    private static final String NAMESPACES = "/iceberg/" + TENANT + "/polaris/v1/graal/namespaces";
+
+    private WebTestClient.ResponseSpec list(String pathAndQuery, String token) {
+        // The URI as written: an encoded name must reach the relay as a client would send it.
+        return this.client.get().uri(java.net.URI.create(pathAndQuery)).header("Authorization", "Bearer " + token).exchange();
+    }
+
+    @Test
+    @DisplayName("list of the root namespaces: answered by the relay, the tenant of the token alone; nothing reaches Polaris")
+    void listsTheOwnNamespaceAlone() {
+        this.engines.put(TENANT + "/dwh-1", 0);
+        for (String token : new String[]{engineToken(TENANT, "dwh-1"), runToken(TENANT)}) {
+            for (String query : new String[]{"", "?parent=", "?parent", "?parent=&parent=", "?pageSize=1", "?pageToken=abc&pageSize=1",
+                    "?%70arent="}) {
+                list(NAMESPACES + query, token).expectStatus().isOk()
+                        .expectHeader().valueEquals("Cache-Control", "no-store")
+                        .expectHeader().contentType(MediaType.APPLICATION_JSON)
+                        .expectBody(String.class).isEqualTo("{\"namespaces\":[[\"t_energie_demo\"]]}");
+            }
+        }
+        assertThat(this.seen).isEmpty();
+    }
+
+    @Test
+    @DisplayName("list of the root namespaces: refused to the token of another tenant or of a stale generation of the engine")
+    void theListAsksTheSameToken() {
+        this.engines.put(TENANT + "/dwh-1", 1);
+        this.engines.put("other-tenant/dwh-1", 0);
+        for (String token : new String[]{engineToken(TENANT, "dwh-1", 0), engineToken("other-tenant", "dwh-1"), runToken("other-tenant")}) {
+            list(NAMESPACES, token).expectStatus().isUnauthorized();
+        }
+        assertThat(this.seen).isEmpty();
+    }
+
+    @Test
+    @DisplayName("every other request on the namespaces is relayed: a parent, however spelled or repeated, another catalog, a POST")
+    void otherNamespaceRequestsAreRelayed() {
+        String token = runToken(TENANT);
+        List<String> queries = List.of("?parent=t_x", "?%70arent=t_x", "?parent=%74_x", "?parent=&parent=t_x", "?parent=t_x&parent=",
+                "?parent=t_energie_demo");
+        for (String query : queries) {
+            list(NAMESPACES + query, token).expectStatus().isOk();
+        }
+        list("/iceberg/" + TENANT + "/polaris/v1/other/namespaces", token).expectStatus().isOk();
+        list(NAMESPACES + "/t_energie_demo", token).expectStatus().isOk();
+        this.client.head().uri(NAMESPACES).header("Authorization", "Bearer " + token).exchange().expectStatus().isOk();
+        this.client.post().uri(NAMESPACES).header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{}").exchange().expectStatus().isOk();
+        assertThat(this.seen).extracting(Seen::uri).startsWith(queries.stream()
+                        .map(q -> "/api/catalog/v1/graal/namespaces" + q).toArray(String[]::new))
+                .hasSize(queries.size() + 4);
+    }
+
     @Test
     @DisplayName("token signed by the previous key: accepted until it expires (rotation)")
     void acceptsThePreviousKey() throws Exception {
