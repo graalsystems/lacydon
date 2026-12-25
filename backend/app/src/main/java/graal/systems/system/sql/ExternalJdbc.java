@@ -479,6 +479,11 @@ final class ExternalJdbc {
             }
         }
         REMOVED_PROPERTIES.forEach(p::remove);
+        // Written after the removal, which takes it from a caller. Without a factory, pgjdbc's verify-full looks for
+        // the authorities in ~/.postgresql/root.crt, a file graal-api does not have: the JVM's trust store is asked.
+        if (o instanceof PostgreSQLOptions && "verify".equals(ssl)) {
+            p.setProperty("sslfactory", "org.postgresql.ssl.DefaultJavaSSLFactory");
+        }
         return p;
     }
 
@@ -498,6 +503,8 @@ final class ExternalJdbc {
         if (options instanceof PostgreSQLOptions) {
             p.setProperty("sslmode", "verify-full");
             p.setProperty("sslrootcert", file);
+            // The factory of an external `verify` asks the JVM's trust store and would ignore the pinned certificate.
+            p.remove("sslfactory");
         } else if (options instanceof MySQLOptions || options instanceof MariaDBOptions) {
             p.setProperty("sslMode", "verify-full");
             p.setProperty("serverSslCert", file);
