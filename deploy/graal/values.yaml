@@ -957,7 +957,8 @@ api:
     - { name: GRAAL_S3_ADMIN_ACCESS_ID,             key: S3_ADMIN_ACCESS_KEY_ID }
     - { name: GRAAL_S3_ADMIN_ACCESS_SECRET,         key: S3_ADMIN_SECRET_ACCESS_KEY }
     # Encryption salt of the tenants' secrets (ADR 0015). The only name identical on
-    # both sides along with GRAAL_INTERNAL_CLIENT_SECRET. NOT ROTATABLE.
+    # both sides along with GRAAL_INTERNAL_CLIENT_SECRET. Changed only by the rotation of ADR 0039
+    # (next key): replaced on its own, it makes everything it sealed unreadable.
     - { name: GRAAL_SECRETS_SALT_KEY,               key: GRAAL_SECRETS_SALT_KEY }
     # PREVIOUS roots of the vault, for the duration of a rotation (ADR 0039, 2026-10-10): comma-
     # separated, removed when `GET /secrets-rotation` returns `complete: true`. OPTIONAL: absent from the
@@ -1112,9 +1113,9 @@ api:
     # ⚠️ BACK on 2026-09-26, as the comment of debt 6 required: "it
     # comes back here in the PR that wires it". The backend now reads it (ADR 0015: a
     # tenant's secrets are encrypted in the database with a key derived from this salt), and
-    # the application REFUSES to start without it — on purpose. It is not rotatable:
-    # a `<no value>` accepted at first startup would encrypt everything with a wrong key,
-    # and can no longer be repaired. Hence its place in this guard, which is the only place where a
+    # the application REFUSES to start without it — on purpose:
+    # a `<no value>` accepted at first startup would encrypt everything with a key that anybody
+    # can guess. Hence its place in this guard, which is the only place where a
     # missing Infisical key becomes visible.
     - GRAAL_SECRETS_SALT_KEY
     # SEC-8 (2026-10-06): the key of the ALTCHA challenge of accountless tickets. Absent, the site contact

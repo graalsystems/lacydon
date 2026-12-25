@@ -69,7 +69,7 @@ import java.util.function.Function;
  *       write wins, the value will be taken over on the next pass; replaying has no effect.</li>
  *   <li>An unreadable value (unknown root, corrupted value) does not stop the rotation: it is
  *       counted as {@code failed} and named (table, row) in the log — never its value.</li>
- *   <li>At startup, on the LEADER replica only (same election as run monitoring), and
+ *   <li>Once per process, when this replica takes the LEAD (same election as run monitoring), and
  *       only if {@code graal.secrets.rotation.on-startup} ({@code true} by default).</li>
  * </ul>
  */
@@ -115,20 +115,27 @@ public class TenantSecretsRotation {
         this.onStartup = onStartup;
     }
 
+    /**
+     * Ready is not leading: the outgoing replica of a rolling update still leads when its replacement is ready, and a replica
+     * alone is elected at a round of the election, not before. So the pass waits for the lead.
+     */
     @EventListener(ApplicationReadyEvent.class)
     public void rotateOnStartup() {
-        LeaderElection election = this.leaderElection.getIfAvailable();
-        if (!this.onStartup || (election != null && !election.isLeader())) {
+        if (!this.onStartup) {
             return;
         }
-        rotate().subscribe(
-                report -> {
-                    if (report.resealed() > 0 || report.failed() > 0) {
-                        log.info("Tenant vault: {} value(s) re-sealed under root {}, {} unreadable; remaining per root: {}",
-                                report.resealed(), report.currentKeyId(), report.failed(), report.valuesByKeyId());
-                    }
-                },
-                error -> log.error("Tenant vault rotation interrupted ({})", error.getClass().getSimpleName()));
+        this.leaderElection.getIfAvailable(() -> LeaderElection.ALWAYS).leadership()
+                .filter(Boolean::booleanValue)
+                .next()
+                .flatMap(leader -> rotate())
+                .subscribe(
+                        report -> {
+                            if (report.resealed() > 0 || report.failed() > 0) {
+                                log.info("Tenant vault: {} value(s) re-sealed under root {}, {} unreadable; remaining per root: {}",
+                                        report.resealed(), report.currentKeyId(), report.failed(), report.valuesByKeyId());
+                            }
+                        },
+                        error -> log.error("Tenant vault rotation interrupted ({})", error.getClass().getSimpleName()));
     }
 
     /** The state without writing anything: how many values carry each root. */
