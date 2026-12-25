@@ -804,6 +804,10 @@ public class IcebergRestHandler {
         if (!decodedKey.startsWith(prefix)) {
             throw new ForbiddenException("Refusing to sign a request outside of %s", prefix);
         }
+        if (Set.of("PUT", "POST").contains(m) && decodedKey.contains(".metadata.json")) {
+            // graal-api writes it, once a commit has been checked. Written by a client, it could declare the files of anybody.
+            throw new ForbiddenException("Refusing to sign the write of a metadata file: the catalog writes it");
+        }
         for (String name : params.keySet()) {
             if (!OBJECT_PARAMS.contains(name)) {
                 throw new ForbiddenException("Refusing to sign a request with ?%s", name);

@@ -131,6 +131,25 @@ class IcebergRestHandlerTest {
     }
 
     @Test
+    @DisplayName("sign: only graal-api writes the metadata file of a table; a client reads it, and deletes it with its table")
+    void signsNoWriteOfAMetadataFile() {
+        Tenant a = tenant("energie-demo");
+        String folder = ENDPOINT + "/graal-iceberg/t_energie_demo/t/metadata/";
+        for (String name : List.of("00001-u.metadata.json", "00001-u.gz.metadata.json", "v1.metadata.json.gz", "00001-u%2Emetadata%2Ejson")) {
+            for (String[] write : new String[][]{{"PUT", ""}, {"put", ""}, {"POST", "?uploads"}, {"PUT", "?partNumber=1&uploadId=x"}, {"POST", "?uploadId=x"}}) {
+                assertThatThrownBy(() -> this.handler.guardS3Request(a, write[0], URI.create(folder + name + write[1]), Map.of()))
+                        .as(write[0] + " " + name + write[1]).isInstanceOf(ForbiddenException.class).hasMessageContaining("metadata file");
+            }
+            for (String method : List.of("GET", "HEAD", "DELETE")) {
+                assertThatCode(() -> this.handler.guardS3Request(a, method, URI.create(folder + name), Map.of())).as(method).doesNotThrowAnyException();
+            }
+        }
+        for (String name : List.of("snap-1-1-u.avro", "u-m0.avro", "1-u.stats")) {
+            assertThatCode(() -> this.handler.guardS3Request(a, "PUT", URI.create(folder + name), Map.of())).as(name).doesNotThrowAnyException();
+        }
+    }
+
+    @Test
     @DisplayName("the signer only signs the allowlist of headers, never x-amz-copy-source or x-amz-acl")
     void signerSignsOnlyTheAllowList() {
         S3RequestSigner signer = new S3RequestSigner("AKIDEXAMPLE", "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY");
