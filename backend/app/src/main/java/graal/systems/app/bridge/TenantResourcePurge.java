@@ -203,7 +203,7 @@ public class TenantResourcePurge {
                 .then(with(this.infrastructures, port -> port.deletePrivateInfrastructuresOfTenant(tenant)
                         .doOnNext(n -> log.info("Tenant {}: {} private infrastructure(s) removed", tenant.getId(), n))
                         .onErrorResume(error -> {
-                            log.error("Tenant {}: private infrastructures not removed, they remain in the database", tenant.getId(), error);
+                            log.error("Tenant {}: private infrastructures not removed, what was installed for them remains", tenant.getId(), error);
                             return Mono.empty();
                         })
                         .then()));
