@@ -16,6 +16,39 @@ import graal.systems.system.Job;
 import graal.systems.system.Project;
 import graal.systems.core.Secret;
 import graal.systems.system.Workflow;
+import graal.systems.system.Bucket;
+import graal.systems.system.DataStore;
+import graal.systems.system.Device;
+import graal.systems.system.Endpoint;
+import graal.systems.system.Experiment;
+import graal.systems.system.Model;
+import graal.systems.system.Runtime;
+import graal.systems.system.Stream;
+import graal.systems.system.Trigger;
+import graal.systems.system.Workspace;
+import graal.systems.system.port.BucketManagerInputPort;
+import graal.systems.system.port.DataStoreManagerInputPort;
+import graal.systems.system.port.DeviceManagerInputPort;
+import graal.systems.system.port.EndpointManagerInputPort;
+import graal.systems.system.port.ExperimentManagerInputPort;
+import graal.systems.system.port.ModelManagerInputPort;
+import graal.systems.system.port.RuntimeManagerInputPort;
+import graal.systems.system.port.StreamManagerInputPort;
+import graal.systems.system.port.TriggerManagerInputPort;
+import graal.systems.system.port.WorkspaceManagerInputPort;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.IntStream;
+
+import static org.assertj.core.api.Assertions.assertThat;
 import graal.systems.system.port.DataConnectionManagerInputPort;
 import graal.systems.system.port.DataWarehouseManagerInputPort;
 import graal.systems.system.port.InfrastructureManagerInputPort;
@@ -54,6 +87,16 @@ class TenantResourcePurgeTest {
     private InfrastructureManagerInputPort infrastructures;
     private graal.systems.system.port.ManagedKdcManagerInputPort kdcs;
     private graal.systems.system.port.KerberosIdentityManagerInputPort realms;
+    private TriggerManagerInputPort triggers;
+    private RuntimeManagerInputPort runtimes;
+    private EndpointManagerInputPort endpoints;
+    private StreamManagerInputPort streams;
+    private WorkspaceManagerInputPort workspaces;
+    private DeviceManagerInputPort devices;
+    private DataStoreManagerInputPort dataStores;
+    private ModelManagerInputPort models;
+    private ExperimentManagerInputPort experiments;
+    private BucketManagerInputPort buckets;
 
     @SuppressWarnings("unchecked")
     private static <T> ObjectProvider<T> provider(T port) {
@@ -63,9 +106,11 @@ class TenantResourcePurgeTest {
     }
 
     private TenantResourcePurge purge() {
-        return new TenantResourcePurge(provider(this.workflows), provider(this.jobs), provider(this.warehouses),
-                provider(this.connections), provider(this.projects), provider(this.secrets), provider(this.infrastructures),
-                provider(this.kdcs), provider(this.realms));
+        return new TenantResourcePurge(provider(this.triggers), provider(this.workflows), provider(this.jobs),
+                provider(this.runtimes), provider(this.endpoints), provider(this.streams), provider(this.workspaces),
+                provider(this.devices), provider(this.dataStores), provider(this.warehouses), provider(this.models),
+                provider(this.experiments), provider(this.buckets), provider(this.connections), provider(this.projects),
+                provider(this.secrets), provider(this.infrastructures), provider(this.kdcs), provider(this.realms));
     }
 
     private static <T> T with(T object, String id) {
@@ -116,6 +161,195 @@ class TenantResourcePurgeTest {
         Mockito.when(this.secrets.findSecrets(this.tenant)).thenReturn(Flux.just(with(new Secret(), "s-1")));
         Mockito.when(this.secrets.deleteSecretById(eq(this.tenant), any())).thenReturn(Mono.empty());
         Mockito.when(this.infrastructures.deletePrivateInfrastructuresOfTenant(this.tenant)).thenReturn(Mono.just(1L));
+        setUpTheOthers();
+    }
+
+    private void setUpTheOthers() {
+        this.triggers = Mockito.mock(TriggerManagerInputPort.class);
+        this.runtimes = Mockito.mock(RuntimeManagerInputPort.class);
+        this.endpoints = Mockito.mock(EndpointManagerInputPort.class);
+        this.streams = Mockito.mock(StreamManagerInputPort.class);
+        this.workspaces = Mockito.mock(WorkspaceManagerInputPort.class);
+        this.devices = Mockito.mock(DeviceManagerInputPort.class);
+        this.dataStores = Mockito.mock(DataStoreManagerInputPort.class);
+        this.models = Mockito.mock(ModelManagerInputPort.class);
+        this.experiments = Mockito.mock(ExperimentManagerInputPort.class);
+        this.buckets = Mockito.mock(BucketManagerInputPort.class);
+
+        Trigger trigger = Mockito.mock(Trigger.class);
+        Mockito.when(trigger.getId()).thenReturn("t-1");
+        Mockito.when(this.triggers.findTriggers(this.tenant, "p-1")).thenReturn(Flux.just(trigger));
+        Mockito.when(this.triggers.deleteTrigger(eq(this.tenant), any())).thenReturn(Mono.empty());
+        Runtime own = with(new Runtime(), "rt-1");
+        own.setTenantId("client360");
+        Mockito.when(this.runtimes.findRuntimes(this.tenant)).thenReturn(Flux.just(own, with(new Runtime(), "rt-platform")));
+        Mockito.when(this.runtimes.deleteRuntimeById(eq(this.tenant), any())).thenReturn(Mono.empty());
+        Mockito.when(this.endpoints.findEndpoints(eq(this.tenant), eq(this.project), any())).thenReturn(page(with(new Endpoint(), "e-1")));
+        Mockito.when(this.endpoints.deleteEndpointById(eq(this.tenant), eq(this.project), any())).thenReturn(Mono.empty());
+        Mockito.when(this.streams.findStreams(eq(this.tenant), any())).thenReturn(page(with(new Stream(), "st-1")));
+        Mockito.when(this.streams.deleteStreamById(eq(this.tenant), any())).thenReturn(Mono.empty());
+        Mockito.when(this.workspaces.findWorkspaces(eq(this.tenant), any())).thenReturn(page(with(new Workspace(), "ws-1")));
+        Mockito.when(this.workspaces.deleteWorkspaceById(eq(this.tenant), any())).thenReturn(Mono.empty());
+        Mockito.when(this.devices.findAllDevices(this.tenant)).thenReturn(Flux.just(with(new Device(), "d-1")));
+        Mockito.when(this.devices.deleteDeviceById(eq(this.tenant), any())).thenReturn(Mono.empty());
+        Mockito.when(this.dataStores.findDataStores(eq(this.tenant), any())).thenReturn(page(with(new DataStore(), "ds-1")));
+        Mockito.when(this.dataStores.deleteDataStore(eq(this.tenant), any(), Mockito.anyBoolean())).thenReturn(Mono.empty());
+        Mockito.when(this.models.findModels(eq(this.tenant), any(), any())).thenReturn(page(with(new Model(), "m-1")));
+        Mockito.when(this.models.deleteModelById(eq(this.tenant), any())).thenReturn(Mono.empty());
+        Mockito.when(this.experiments.findExperiments(eq(this.tenant), eq(this.project), any(), any())).thenReturn(page(with(new Experiment(), "x-1")));
+        Mockito.when(this.experiments.deleteExperimentById(eq(this.tenant), eq(this.project), any())).thenReturn(Mono.empty());
+        Mockito.when(this.buckets.findBuckets(this.tenant)).thenReturn(Flux.just(with(new Bucket(), "b-1")));
+        Mockito.when(this.buckets.deleteBucketById(eq(this.tenant), any())).thenReturn(Mono.empty());
+    }
+
+    /** One page of one object, then nothing. */
+    @SafeVarargs
+    private static <T> Mono<Page<T>> page(T... content) {
+        return Mono.just(new PageImpl<>(List.of(content)));
+    }
+
+    @Test
+    @DisplayName("data stores with their volumes, workspaces, endpoints, models and the rest go through their managers; the platform's runtimes stay")
+    void whatRunsOrLivesOutsideGoesThroughItsManager() {
+        StepVerifier.create(purge().purge(this.tenant)).verifyComplete();
+
+        InOrder order = Mockito.inOrder(this.triggers, this.workflows, this.endpoints, this.dataStores, this.projects);
+        order.verify(this.triggers).deleteTrigger(this.tenant, "t-1");
+        order.verify(this.workflows).deleteWorkflowById(this.tenant, "w-1");
+        order.verify(this.endpoints).deleteEndpointById(this.tenant, this.project, "e-1");
+        order.verify(this.dataStores).deleteDataStore(this.tenant, "ds-1", true);
+        order.verify(this.projects).deleteProjectById(this.tenant, "p-1");
+        Mockito.verify(this.runtimes).deleteRuntimeById(this.tenant, "rt-1");
+        Mockito.verify(this.runtimes, Mockito.never()).deleteRuntimeById(this.tenant, "rt-platform");
+        Mockito.verify(this.streams).deleteStreamById(this.tenant, "st-1");
+        Mockito.verify(this.workspaces).deleteWorkspaceById(this.tenant, "ws-1");
+        Mockito.verify(this.devices).deleteDeviceById(this.tenant, "d-1");
+        Mockito.verify(this.models).deleteModelById(this.tenant, "m-1");
+        Mockito.verify(this.experiments).deleteExperimentById(this.tenant, this.project, "x-1");
+        Mockito.verify(this.buckets).deleteBucketById(this.tenant, "b-1");
+    }
+
+    @Test
+    @DisplayName("a list is read to its last page; an object that cannot be removed is tried once")
+    void everyPageIsReadAndTheLoopEnds() {
+        List<Stream> all = new ArrayList<>(IntStream.range(0, 1201).mapToObj(i -> with(new Stream(), "st-" + i)).toList());
+        Mockito.when(this.streams.findStreams(eq(this.tenant), any())).thenAnswer(call -> {
+            Pageable page = call.getArgument(1);
+            return Mono.defer(() -> Mono.just(new PageImpl<>(List.copyOf(all.subList(
+                    Math.min((int) page.getOffset(), all.size()), Math.min((int) page.getOffset() + page.getPageSize(), all.size()))))));
+        });
+        List<String> tried = new ArrayList<>();
+        Mockito.when(this.streams.deleteStreamById(eq(this.tenant), any())).thenAnswer(call -> Mono.defer(() -> {
+            String id = call.getArgument(1);
+            tried.add(id);
+            if (id.equals("st-3")) {
+                return Mono.error(new IllegalStateException("cluster unreachable"));
+            }
+            all.removeIf(s -> s.getId().equals(id));
+            return Mono.empty();
+        }));
+
+        StepVerifier.create(purge().purge(this.tenant)).expectComplete().verify(Duration.ofSeconds(10));
+
+        assertThat(tried).hasSize(1201).doesNotHaveDuplicates();
+        assertThat(all).extracting(Stream::getId).containsExactly("st-3");
+    }
+
+    @Test
+    @DisplayName("a locked project is unlocked, then removed with what it contains")
+    void aLockedProjectDoesNotKeepTheOrganizationBehind() {
+        this.project.setLocked(true);
+        Mockito.when(this.projects.updateProject(eq(this.tenant), any(), any())).thenReturn(Mono.just(this.project));
+
+        StepVerifier.create(purge().purge(this.tenant)).verifyComplete();
+
+        InOrder order = Mockito.inOrder(this.projects);
+        order.verify(this.projects).updateProject(this.tenant, this.project, this.project);
+        order.verify(this.projects).deleteProjectById(this.tenant, "p-1");
+        assertThat(this.project.isLocked()).isFalse();
+    }
+
+    /** Deletion methods the purge does not call, with what makes that right. */
+    private static final Map<String, String> NOT_CALLED = Map.ofEntries(
+            Map.entry("AgentAdminInputPort#deletePolicy", "rows only"),
+            Map.entry("LlmAdminInputPort#deleteProvider", "rows only, sealed key included"),
+            Map.entry("LlmAdminInputPort#deleteModel", "rows only"),
+            Map.entry("LlmAdminInputPort#deleteBudget", "rows only"),
+            Map.entry("RagInputPort#deleteIndex", "rows only: the text is in the database"),
+            Map.entry("RagInputPort#deleteDocument", "rows only"),
+            Map.entry("InvoiceManagerInputPort#deleteInvoiceByInvoiceId", "accounting, kept"),
+            Map.entry("PaymentMethodManagerInputPort#deletePaymentMethodById", "accounting, kept"),
+            Map.entry("PriceManagerInputPort#deletePriceByPriceId", "the platform's price list"),
+            Map.entry("SubscriptionManagerInputPort#deleteSubscriptionById", "accounting, kept"),
+            Map.entry("FirewallRuleManagerInputPort#deleteFirewallRuleById", "rows only"),
+            Map.entry("ApplicationManagerInputPort#deleteApplicationById", "its client goes with the realm"),
+            Map.entry("GroupManagerInputPort#deleteGroupById", "realm and rows, TenantDataPurge"),
+            Map.entry("IdentityManagerInputPort#deleteIdentityById", "realm and rows, TenantDataPurge"),
+            Map.entry("IdentityProviderManagerInputPort#deleteIdentityProviderById", "realm and rows, TenantDataPurge"),
+            Map.entry("RoleManagerInputPort#deleteRoleById", "rows only"),
+            Map.entry("RoleManagerInputPort#deleteRoleAssignment", "rows, TenantDataPurge"),
+            Map.entry("ScimManagerInputPort#deleteConfiguration", "rows, TenantDataPurge"),
+            Map.entry("ScimManagerInputPort#deleteUser", "rows, TenantDataPurge"),
+            Map.entry("ScimManagerInputPort#deleteGroup", "rows, TenantDataPurge"),
+            Map.entry("UserManagerInputPort#deleteUserById", "realm and rows, TenantDataPurge"),
+            Map.entry("GlossaryManagerInputPort#deleteTerm", "rows only"),
+            Map.entry("MetaManagerInputPort#deleteLayerByIdOrName", "rows only"),
+            Map.entry("MetaManagerInputPort#deleteDatabaseByIdOrName", "rows only"),
+            Map.entry("MetaManagerInputPort#deleteTableByIdOrName", "rows only"),
+            Map.entry("MetaManagerInputPort#deleteFieldByIdOrName", "rows only"),
+            Map.entry("TicketManagerInputPort#deleteTicketByTicketId", "rows only"),
+            Map.entry("BridgeManagerInputPort#deleteBridgeById", "rows only"),
+            Map.entry("BucketManagerInputPort#deleteFiles", "goes with the bucket"),
+            Map.entry("DataManagerInputPort#deleteFiles", "files in the organization's own buckets"),
+            Map.entry("DataStorePolicyInputPort#deleteForTenant", "rows only"),
+            Map.entry("EnrollmentManagerInputPort#deleteEnrollmentById", "rows only"),
+            Map.entry("ExperimentManagerInputPort#deleteExperimentRunById", "goes with its experiment"),
+            Map.entry("GraphManagerInputPort#deleteGraphById", "rows only"),
+            Map.entry("InfrastructureManagerInputPort#deleteInfrastructureById", "deletePrivateInfrastructuresOfTenant"),
+            Map.entry("InstanceTypeManagerInputPort#deleteInstanceTypeById", "the platform's catalogue"),
+            Map.entry("JobManagerInputPort#deleteRunByJobIdAndRunId", "goes with its job"),
+            Map.entry("KerberosIdentityManagerInputPort#deleteIdentity", "internalPurgeTenantIdentities"),
+            Map.entry("LibraryManagerInputPort#deleteLibraryById", "files in the organization's own bucket, which goes (or is reported) with it"),
+            Map.entry("ManagedKdcManagerInputPort#deletePrincipal", "goes with the KDC"),
+            Map.entry("ManagedKdcManagerInputPort#deleteTrust", "goes with the KDC"),
+            Map.entry("ModelManagerInputPort#deleteVersionByModelId", "goes with its model"),
+            Map.entry("QuotaManagerInputPort#deleteTenantQuota", "rows only"),
+            Map.entry("RuntimeManagerInputPort#deleteVersionByRuntimeIdAndRuntimeVersionId", "goes with its runtime"),
+            Map.entry("SecretStoreManagerInputPort#delete", "rows only: the values go with the secrets"),
+            Map.entry("SessionManagerInputPort#deleteSession", "its pods go with its workspace, its rows with the others"),
+            Map.entry("SocialManagerInputPort#deleteReaction", "rows only"),
+            Map.entry("SocialManagerInputPort#deleteComment", "rows only"),
+            Map.entry("TenantManagerInputPort#deleteLogo", "rows only"),
+            Map.entry("TenantManagerInputPort#deleteTenantByTenantId", "the deletion itself"),
+            Map.entry("WorkflowManagerInputPort#deleteRunByWorkflowIdAndRunId", "goes with its workflow"));
+
+    @Test
+    @DisplayName("every deletion an input port offers is either called by the purge or listed here with a reason")
+    void noDeletionIsForgotten() throws Exception {
+        StepVerifier.create(purge().purge(this.tenant)).verifyComplete();
+        Set<String> called = new TreeSet<>();
+        for (Object mock : List.of(this.triggers, this.workflows, this.jobs, this.runtimes, this.endpoints, this.streams,
+                this.workspaces, this.devices, this.dataStores, this.warehouses, this.models, this.experiments, this.buckets,
+                this.connections, this.projects, this.secrets, this.infrastructures, this.kdcs, this.realms)) {
+            String port = Mockito.mockingDetails(mock).getMockCreationSettings().getTypeToMock().getSimpleName();
+            Mockito.mockingDetails(mock).getInvocations().forEach(i -> called.add(port + "#" + i.getMethod().getName()));
+        }
+
+        Set<String> offered = new TreeSet<>();
+        for (var resource : new PathMatchingResourcePatternResolver().getResources("classpath*:graal/systems/*/port/*InputPort.class")) {
+            String path = resource.getURL().toString();
+            String name = path.substring(path.lastIndexOf("graal/systems/"), path.length() - ".class".length()).replace('/', '.');
+            Class<?> port = Class.forName(name);
+            Arrays.stream(port.getMethods())
+                    .filter(m -> m.getName().startsWith("delete"))
+                    .forEach(m -> offered.add(port.getSimpleName() + "#" + m.getName()));
+        }
+
+        assertThat(offered).as("the scan finds the ports").contains("DataStoreManagerInputPort#deleteDataStore");
+        assertThat(offered.stream().filter(m -> !called.contains(m) && !NOT_CALLED.containsKey(m)).toList())
+                .as("call it from TenantResourcePurge, or say in NOT_CALLED why nothing is left behind").isEmpty();
+        assertThat(NOT_CALLED.keySet().stream().filter(m -> !offered.contains(m) || called.contains(m)).toList())
+                .as("stale entries").isEmpty();
     }
 
     @Test
@@ -164,6 +398,8 @@ class TenantResourcePurgeTest {
     void withoutPortsItCompletes() {
         ObjectProvider<Object> none = Mockito.mock(ObjectProvider.class);
         TenantResourcePurge purge = new TenantResourcePurge((ObjectProvider) none, (ObjectProvider) none, (ObjectProvider) none,
+                (ObjectProvider) none, (ObjectProvider) none, (ObjectProvider) none, (ObjectProvider) none, (ObjectProvider) none,
+                (ObjectProvider) none, (ObjectProvider) none, (ObjectProvider) none, (ObjectProvider) none, (ObjectProvider) none,
                 (ObjectProvider) none, (ObjectProvider) none, (ObjectProvider) none, (ObjectProvider) none, (ObjectProvider) none,
                 (ObjectProvider) none);
 
