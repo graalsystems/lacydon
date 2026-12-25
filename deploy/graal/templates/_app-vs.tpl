@@ -100,15 +100,16 @@ routes:
       pass: edge-registry
 {{- end }}
   # The API first: the prefixes are evaluated in the declared order, and `/`
-  # would capture everything.
-  - path: {{ .Values.api.ingress.basePath | quote }}
+  # would capture everything. With a slash at the end: NGINX compares strings, and `/api` would take the console of an
+  # organization whose name begins like it (`/apiary/…`).
+  - path: {{ printf "%s/" (.Values.api.ingress.basePath | trimSuffix "/") | quote }}
     action:
       proxy:
         upstream: api
   # graal-api's MLflow proxy (decision D3): `/mlflow/<tenant>/<project>/**`,
   # graal token required, relayed to the INTERNAL MLflow server (`mlflow` component,
   # never routed here). Same process as the API, hence same upstream.
-  - path: "/mlflow"
+  - path: "/mlflow/"
     action:
       proxy:
         upstream: api

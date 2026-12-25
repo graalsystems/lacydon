@@ -55,6 +55,8 @@
 #      or Secret; read-only mount IN ADDITION to the realm, theme and Kerberos, exact KC_TRUSTSTORE_PATHS, no Secret
 #      rendered, thirteen explicit refusals (two sources, invalid name, private key…).
 #  16. `api.runEgressCidrs` reaches graal-api with and without the low-code engine.
+#  19. the paths beside the console on Traefik (`ingress.exactPathAnnotations`): /push and /mqtt reach their server, and
+#      no prefix takes the pages of an organization whose name begins like it.
 #
 # TWO PROFILES, each rendered and checked (audit 2026-09-28 §1.13, R3.3):
 #   - operator: `values-dev.yaml`, `values-prod.yaml` (VirtualServer,
@@ -870,7 +872,7 @@ if list(rc) != list(ra):
 for path in rc:
     if path != "/" and rc[path] != ra[path]:
         sys.exit(f"route {path} : alias {ra[path]} ≠ canonical {rc[path]}")
-for path in ("/api", "/mlflow", "=/push", "=/mqtt", "/v2/", "/iceberg", "/internal", "/api/v1/lake-decisions"):
+for path in ("/api/", "/mlflow/", "=/push", "=/mqtt", "/v2/", "/iceberg", "/internal", "/api/v1/lake-decisions"):
     if path not in ra:
         sys.exit(f"the alias does not serve {path}")
 for path in ("/iceberg", "/internal", "/api/v1/lake-decisions"):
@@ -995,6 +997,45 @@ if [[ " ${CHARTS[*]} " == *" graal "* ]]; then
     [[ "${seen}" == *"sqlEndpoint.enabled needs ${needed}"* ]] || fail "graal: the SQL endpoint with ${needed}=false: ${seen}"
   done
   echo "  refused in clear, and without the personal tokens that are its passwords"
+fi
+# ── 19th layer: the console and the other paths of its host, on a controller that compares strings ──────────
+# Traefik tries its routes from the longest rule to the shortest (or by the priority of the annotation) and its PathPrefix
+# compares strings. Every page of the console begins with the name of an organization.
+if [[ " ${CHARTS[*]} " == *" graal "* ]]; then
+  echo "══ graal: the paths beside the console (ingress.exactPathAnnotations)"
+  mapfile -t sets < <(graal_sets_for deploy/graal/values-vanilla.example.yaml)
+  priority=(--set-string "ingress.className=traefik" --set-string "ingress.exactPathAnnotations.traefik\\.ingress\\.kubernetes\\.io/router\\.priority=1000")
+  beside_console() { # <helm options…>: "<path> <who answers it on Traefik>" of the application host, and the objects that carry it
+    helm template graal deploy/graal --namespace graal -f deploy/graal/values-vanilla.example.yaml "${sets[@]}" "$@" | python3 -c '
+import sys, yaml
+rules, objects = [], []
+for d in yaml.safe_load_all(sys.stdin):
+    if not d or d["kind"] != "Ingress":
+        continue
+    for rule in d["spec"]["rules"]:
+        if not rule["host"].startswith("app."):
+            continue
+        objects.append(d["metadata"]["name"])
+        for p in rule["http"]["paths"]:
+            matcher, path = "Path" if p["pathType"] == "Exact" else "PathPrefix", p["path"]
+            weight = int((d["metadata"].get("annotations") or {}).get("traefik.ingress.kubernetes.io/router.priority", len(f"{matcher}(`{path}`)")))
+            rules.append((weight, matcher, path, p["backend"]["service"]["name"]))
+if len({r[1:3] for r in rules}) != len(rules):
+    sys.exit(f"a path rendered twice, which ingress-nginx refuses: {rules}")
+def answers(url):
+    return max(r for r in rules if (url == r[2] if r[1] == "Path" else url.startswith(r[2])))[3]
+print(*sorted(objects), "|", *(url + "=" + answers(url) for url in ("/push", "/mqtt", "/api/v1/me", "/mlflow/t/p", "/apiary/jobs", "/mlflowers/jobs", "/pushkin/jobs")))'
+  }
+  pages="/apiary/jobs=graal-console-svc /mlflowers/jobs=graal-console-svc /pushkin/jobs=graal-console-svc"
+  seen="$(beside_console "${priority[@]}")"
+  [[ "${seen}" == "graal-app-exact-ingress graal-app-ingress | /push=graal-api-svc /mqtt=graal-edge-svc /api/v1/me=graal-api-svc /mlflow/t/p=graal-api-svc ${pages}" ]] \
+    || fail "graal: with ingress.exactPathAnnotations, Traefik would answer: ${seen}"
+  seen="$(beside_console)"
+  [[ "${seen}" == "graal-app-ingress | "*" /api/v1/me=graal-api-svc /mlflow/t/p=graal-api-svc ${pages}" ]] \
+    || fail "graal: without ingress.exactPathAnnotations, one Ingress for the application host; seen: ${seen}"
+  [[ "$(chart_notes --set-string ingress.className=traefik)" == *"Traefik gives /push"* ]] || fail "graal: on Traefik without a priority, the notes say nothing"
+  [[ "$(chart_notes "${priority[@]}")" == 'notes: ""' ]] || fail "graal: on Traefik with a priority, the notes still warn"
+  echo "  /push and /mqtt before the console when they carry a priority; no page of an organization taken by a prefix; notes"
 fi
 if [[ " ${CHARTS[*]} " == *" keycloak "* ]]; then
   echo "══ keycloak: additional console URLs of the admin realm (urls.consoleAliases)"

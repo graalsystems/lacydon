@@ -7,3 +7,8 @@ front of the process); without it graal-api refuses to start. The chart mounts n
 GRAAL_SECRETS_PREVIOUS_SALT_KEYS. On an existing installation it must be the SAME root: another one opens none of the
 secrets already stored. See docs/adr/0142-the-root-of-the-vault-may-come-from-elsewhere.md.
 {{- end }}
+{{- if and (eq (include "graal.ingressKind" .) "ingress") (eq (.Values.ingress.className | default "") "traefik") (empty .Values.ingress.exactPathAnnotations) }}
+
+Traefik gives /push (live notifications) and /mqtt (edge boxes) to the console. Set ingress.exactPathAnnotations as
+INSTALL.md §1 says.
+{{- end }}

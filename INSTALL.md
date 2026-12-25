@@ -51,6 +51,10 @@ the Ingress (§6). What has **not** been verified is listed in §8.
 > `ingress.annotations` the four settings described at the top of `deploy/graal/templates/ingress.yaml`
 > (3600 s timeout on `/api`, no body size cap, no buffering of the SSE stream, HTTP → HTTPS
 > redirect).
+>
+> On **Traefik** (the controller of k3s), also set
+> `ingress.exactPathAnnotations: { traefik.ingress.kubernetes.io/router.priority: "1000" }`. Without it the
+> console answers in place of `/push` and `/mqtt`: live notifications and edge boxes never connect.
 
 ## 2. The two namespaces
 

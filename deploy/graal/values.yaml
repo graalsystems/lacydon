@@ -73,6 +73,13 @@ ingress:
   # `ingress` only: annotations ADDED to each Ingress, which win
   # over the chart's ones (settings of a controller other than ingress-nginx).
   annotations: {}
+  # `ingress` only: annotations of the two EXACT paths of the application host, `/push` (live notifications) and `/mqtt`
+  # (edge boxes). Not empty = these paths get an Ingress of their own, which carries them. Needed on TRAEFIK, which tries
+  # its routes from the longest rule to the shortest: Path(`/push`) comes after the PathPrefix(`/`) of the console, which
+  # answers in its place. A priority puts them first:
+  #   traefik.ingress.kubernetes.io/router.priority: "1000"
+  # Leave empty elsewhere: some controllers create one load balancer per Ingress.
+  exactPathAnnotations: {}
   tls:
     # `false` = HTTP only. Not recommended outside a test workstation: Keycloak freezes the
     # scheme of its `KC_HOSTNAME` into the token issuer, and the public URLs

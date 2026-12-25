@@ -14,6 +14,7 @@
 │   - the absence of a body cap (uploads: the API decides);                     │
 │   - the MCP SSE stream, which must not be buffered;                           │
 │   - the `www.` redirection of the site.                                       │
+│ And one thing Traefik does differently: see `ingress.exactPathAnnotations`.   │
 │ Not replaying a POST (`next-upstream` of the VirtualServers) is the default   │
 │ of ingress-nginx: `proxy_next_upstream` never replays a non-idempotent method │
 │ idempotente.                                                                   │
@@ -24,6 +25,7 @@
 {{- end }}
 {{- $timeout := .Values.api.ingress.longPollTimeout | toString | trimSuffix "s" }}
 {{- $appHost := include "graal.host" (dict "ctx" . "prefix" "app" "override" .Values.api.ingress.host) }}
+{{- $exactApart := not (empty .Values.ingress.exactPathAnnotations) }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -57,30 +59,18 @@ spec:
           # The API prefixes BEFORE `/` — an Ingress orders by prefix
           # length, not by writing order, but the reading order remains that
           # of the VirtualServer.
-          - path: {{ $.Values.api.ingress.basePath | quote }}
+          # They end with a slash: a controller that compares strings (Traefik, NGINX) would otherwise take the
+          # console of an organization whose name begins like them (`/apiary/…`).
+          - path: {{ printf "%s/" ($.Values.api.ingress.basePath | trimSuffix "/") | quote }}
             pathType: Prefix
             backend:
               service: { name: {{ include "graal.fullname" $ }}-api-svc, port: { number: 80 } }
-          - path: "/mlflow"
+          - path: "/mlflow/"
             pathType: Prefix
             backend:
               service: { name: {{ include "graal.fullname" $ }}-api-svc, port: { number: 80 } }
-          # Notification websocket (debt 16), same rule as the VirtualServer.
-          - path: "/push"
-            pathType: Exact
-            backend:
-              service: { name: {{ include "graal.fullname" $ }}-api-svc, port: { number: 80 } }
-          {{- if $.Values.edge.enabled }}
-          # Edge broker (ADR 0085): MQTT over WebSocket, exact path. The silence timeout is
-          # that of this Ingress (`api.ingress.longPollTimeout`, ≥ 3600 s expected: MQTT
-          # keep-alive 60 s), buffering turned off by the same annotations.
-          # ⚠️ `/internal` (broker hook) has NO refusal here: a standard Ingress cannot
-          # return a 404 without a backend. It falls on `/`; with the console off, it is graal-api that
-          # refuses it (404 as soon as a relay header X-Real-IP / X-Forwarded-For is present).
-          - path: "/mqtt"
-            pathType: Exact
-            backend:
-              service: { name: {{ include "graal.fullname" $ }}-edge-svc, port: { number: {{ $.Values.edge.webMqttPort }} } }
+          {{- if not $exactApart }}
+          {{- include "graal.exactPaths" $ | nindent 10 }}
           {{- end }}
           - path: "/"
             pathType: Prefix
@@ -91,6 +81,30 @@ spec:
               service: { name: {{ include "graal.fullname" $ }}-api-svc, port: { number: 80 } }
               {{- end }}
   {{- end }}
+{{- if $exactApart }}
+{{- /* `ingress.exactPathAnnotations`: the exact paths of the same hosts, in an object that carries annotations of its
+own. No `tls` block: the certificate of a host is that of the Ingress above. */}}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "graal.fullname" . }}-app-exact-ingress
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "app") | nindent 4 }}
+  {{- include "graal.ingressAnnotations" (dict "ctx" . "nginx" (dict "proxy-buffering" "off" "proxy-read-timeout" $timeout "proxy-send-timeout" $timeout) "own" .Values.ingress.exactPathAnnotations "withoutTls" true) | trim | nindent 2 }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  rules:
+  {{- range $host := $hosts }}
+    - host: {{ $host | quote }}
+      http:
+        paths:
+          {{- include "graal.exactPaths" $ | nindent 10 }}
+  {{- end }}
+{{- end }}
 {{- if .Values.site.enabled }}
 {{- $siteHost := include "graal.siteHost" . }}
 {{- $nginx := dict }}

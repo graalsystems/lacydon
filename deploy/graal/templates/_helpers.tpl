@@ -578,10 +578,12 @@ ingress-nginx settings, then the installer's ones (which win). The
 they break nothing there, but they set nothing either (INSTALL.md says
 which ones to reproduce).
   {{ include "graal.ingressAnnotations" (dict "ctx" . "nginx" (dict "proxy-body-size" "0")) }}
+`own` (optional): annotations of this object alone, which win over all the others.
+`withoutTls` (optional): the object has no `tls` block, hence nothing for cert-manager.
 */}}
 {{- define "graal.ingressAnnotations" -}}
 {{- $a := dict -}}
-{{- if and .ctx.Values.ingress.tls.enabled .ctx.Values.ingress.tls.certManager.enabled -}}
+{{- if and .ctx.Values.ingress.tls.enabled .ctx.Values.ingress.tls.certManager.enabled (not .withoutTls) -}}
 {{- if eq (.ctx.Values.ingress.tls.certManager.issuerKind | default "Issuer") "ClusterIssuer" -}}
 {{- $_ := set $a "cert-manager.io/cluster-issuer" .ctx.Values.tlsIssuer -}}
 {{- else -}}
@@ -594,12 +596,39 @@ which ones to reproduce).
 {{- range $k, $v := .ctx.Values.ingress.annotations -}}
 {{- $_ := set $a $k (toString $v) -}}
 {{- end -}}
+{{- range $k, $v := .own -}}
+{{- $_ := set $a $k (toString $v) -}}
+{{- end -}}
 {{- if $a }}
 annotations:
   {{- range $k, $v := $a }}
   {{ $k }}: {{ $v | quote }}
   {{- end }}
 {{- end -}}
+{{- end -}}
+
+{{/*
+The EXACT paths of the application host, for the Ingress profile: in the Ingress of the host, or in one of their own
+(`ingress.exactPathAnnotations`).
+*/}}
+{{- define "graal.exactPaths" -}}
+# Notification websocket (debt 16), same rule as the VirtualServer.
+- path: "/push"
+  pathType: Exact
+  backend:
+    service: { name: {{ include "graal.fullname" . }}-api-svc, port: { number: 80 } }
+{{- if .Values.edge.enabled }}
+# Edge broker (ADR 0085): MQTT over WebSocket, exact path. The silence timeout is
+# that of this Ingress (`api.ingress.longPollTimeout`, ≥ 3600 s expected: MQTT
+# keep-alive 60 s), buffering turned off by the same annotations.
+# ⚠️ `/internal` (broker hook) has NO refusal here: a standard Ingress cannot
+# return a 404 without a backend. It falls on `/`; with the console off, it is graal-api that
+# refuses it (404 as soon as a relay header X-Real-IP / X-Forwarded-For is present).
+- path: "/mqtt"
+  pathType: Exact
+  backend:
+    service: { name: {{ include "graal.fullname" . }}-edge-svc, port: { number: {{ .Values.edge.webMqttPort }} } }
+{{- end }}
 {{- end -}}
 
 {{/*
