@@ -20,6 +20,8 @@ import graal.systems.system.Infrastructure;
 import graal.systems.system.adapter.DedicatedEngineCatalogAdapter;
 import graal.systems.system.port.InfrastructureManagerInputPort;
 import graal.systems.system.port.InstanceTypeManagerInputPort;
+import graal.systems.system.adapter.DataWarehouseRepositoryAdapter;
+import io.fabric8.kubernetes.api.model.KeyToPath;
 import io.fabric8.kubernetes.api.model.Secret;
 import io.fabric8.kubernetes.api.model.apps.Deployment;
 import io.fabric8.kubernetes.client.KubernetesClient;
@@ -33,6 +35,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.crypto.bcrypt.BCrypt;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -42,11 +45,13 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -77,9 +82,15 @@ class DedicatedEngineRotationTest {
     static final class FakeLake implements DedicatedEngineCatalogAdapter {
         final AtomicInteger generation = new AtomicInteger();
         boolean served = true;
+        /** ADR 0133: whether the engine is to ask graal-api before reading. */
+        boolean decisions;
 
         static String credential(int g) {
             return "t~engine-x:" + String.join("-", "secret", "engine", "g" + g);
+        }
+
+        static String decisionKey(int g) {
+            return String.join("-", "decision", "dummy", "g" + g);
         }
 
         static String writer(int g) {
@@ -109,7 +120,8 @@ class DedicatedEngineRotationTest {
             iceberg.put("writer", WRITER_USER);
             iceberg.put("reader", READER_USER);
             iceberg.put("apiPort", 8080);
-            return Mono.just(Optional.of(new Resolved(iceberg, credential(g), writer(g), reader(g), Set.of("192.0.2.20:443"))));
+            return Mono.just(Optional.of(new Resolved(iceberg, credential(g), writer(g), reader(g), Set.of("192.0.2.20:443"),
+                    this.decisions ? new Decisions(DECISIONS_URL, decisionKey(g)) : null)));
         }
 
         /** Generation that the rotation reads: behind by {@code staleBy} (another rotation passed in the meantime). */
@@ -356,5 +368,113 @@ class DedicatedEngineRotationTest {
         String patch = KubernetesManagedSqlEngineSchedulerAdapter.rotatedSecretPatch(RO_PASSWORD, resolved);
         assertThat(patch).startsWith("{\"data\":{\"iceberg-credential\":\"").contains("\",\"password.db\":\"")
                 .doesNotContain(RO_PASSWORD).doesNotContain(FakeLake.writer(0)).doesNotContain(FakeLake.reader(0)).doesNotContain("graal_writer");
+    }
+
+    private static final String DECISIONS_URL = "http://platform/api/v1/lake-decisions/t/dwh";
+
+    private Map<String, String> configuration(DataWarehouse dw) {
+        return this.client.configMaps().inNamespace(NS)
+                .withName(KubernetesManagedSqlEngineSchedulerAdapter.configName(dw.getId())).get().getData();
+    }
+
+    private List<String> projectedKeys(DataWarehouse dw) {
+        // The last volume of each name: the simulated apiserver appends the list of a merge patch, where the real one
+        // replaces it.
+        var volumes = new java.util.LinkedHashMap<String, io.fabric8.kubernetes.api.model.Volume>();
+        deployment(dw, "coordinator").getSpec().getTemplate().getSpec().getVolumes().forEach(v -> volumes.put(v.getName(), v));
+        return volumes.values().stream()
+                .flatMap(v -> Stream.concat(
+                        v.getSecret() == null ? Stream.<KeyToPath>empty() : v.getSecret().getItems().stream(),
+                        v.getProjected() == null ? Stream.<KeyToPath>empty() : v.getProjected().getSources().stream()
+                                .flatMap(p -> p.getConfigMap() == null ? Stream.<KeyToPath>empty() : p.getConfigMap().getItems().stream())))
+                .map(KeyToPath::getKey)
+                .toList();
+    }
+
+    @SuppressWarnings("unchecked")
+    private DataWarehouseRepositoryAdapter registry(KubernetesManagedSqlEngineSchedulerAdapter adapter) {
+        DataWarehouseRepositoryAdapter repository = Mockito.mock(DataWarehouseRepositoryAdapter.class);
+        Mockito.when(repository.setEngineDecisions(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.anyBoolean()))
+                .thenReturn(Mono.empty());
+        ObjectProvider<DataWarehouseRepositoryAdapter> provider = Mockito.mock(ObjectProvider.class);
+        Mockito.when(provider.getIfAvailable()).thenReturn(repository);
+        adapter.setWarehouses(provider);
+        return repository;
+    }
+
+    @Test
+    @DisplayName("ADR 0133: an engine created with decisions records it, and gets its key from the Secret alone")
+    void anEngineCreatedWithDecisions() {
+        this.lake.decisions = true;
+        KubernetesManagedSqlEngineSchedulerAdapter adapter = adapter(true);
+        DataWarehouse dw = created(adapter);
+
+        assertThat(dw.isEngineDecisions()).isTrue();
+        assertThat(decode(secret(dw).getData().get(DedicatedEngineCatalogAdapter.DECISIONS_KEY)))
+                .isEqualTo("graal.key=" + FakeLake.decisionKey(0) + "\n");
+        assertThat(configuration(dw).get("access-control-opa.properties")).contains("opa.policy.uri=" + DECISIONS_URL + "/allow");
+        assertThat(configuration(dw).values()).noneMatch(v -> v.contains(FakeLake.decisionKey(0)));
+        assertThat(projectedKeys(dw)).contains("access-control-opa.properties", "opa-context.properties");
+    }
+
+    @Test
+    @DisplayName("ADR 0133: a restart moves an engine to decisions (configuration, volumes, record), and back")
+    void aRestartChangesWhetherTheEngineAsks() {
+        KubernetesManagedSqlEngineSchedulerAdapter adapter = adapter(true);
+        DataWarehouseRepositoryAdapter repository = registry(adapter);
+        DataWarehouse dw = created(adapter);
+        assertThat(dw.isEngineDecisions()).isFalse();
+        assertThat(configuration(dw)).doesNotContainKey("access-control-opa.properties");
+
+        this.lake.decisions = true;
+        StepVerifier.create(adapter.rotate(TemplateModels.tenant(), dw, Mono.just(RO_PASSWORD))).verifyComplete();
+        assertThat(dw.isEngineDecisions()).isTrue();
+        Mockito.verify(repository).setEngineDecisions(ArgumentMatchers.any(), ArgumentMatchers.eq(dw.getId()), ArgumentMatchers.eq(true));
+        assertThat(decode(secret(dw).getData().get(DedicatedEngineCatalogAdapter.DECISIONS_KEY)))
+                .isEqualTo("graal.key=" + FakeLake.decisionKey(1) + "\n");
+        assertThat(configuration(dw).get("config-coordinator.properties")).contains("access-control-opa.properties");
+        assertThat(projectedKeys(dw)).contains("access-control-opa.properties", "opa-context.properties", "password.db");
+
+        this.lake.decisions = false;
+        StepVerifier.create(adapter.stop(TemplateModels.tenant(), dw)).verifyComplete();
+        StepVerifier.create(adapter.start(TemplateModels.tenant(), dw, Mono.just(RO_PASSWORD))).verifyComplete();
+        assertThat(dw.isEngineDecisions()).isFalse();
+        Mockito.verify(repository).setEngineDecisions(ArgumentMatchers.any(), ArgumentMatchers.eq(dw.getId()), ArgumentMatchers.eq(false));
+        assertThat(configuration(dw)).doesNotContainKey("access-control-opa.properties");
+        assertThat(projectedKeys(dw)).doesNotContain("access-control-opa.properties", "opa-context.properties");
+    }
+
+    @Test
+    @DisplayName("ADR 0133: the configuration fails after the Secret is written — error, the generation stays, the next rotation completes")
+    void aFailedConfigurationKeepsTheGeneration() {
+        KubernetesManagedSqlEngineSchedulerAdapter adapter = adapter(true);
+        DataWarehouseRepositoryAdapter repository = registry(adapter);
+        DataWarehouse dw = created(adapter);
+        this.lake.decisions = true;
+        KubernetesClient real = this.client;
+        KubernetesClient failing = Mockito.mock(KubernetesClient.class, org.mockito.AdditionalAnswers.delegatesTo(real));
+        AtomicInteger calls = new AtomicInteger();
+        // The first call deletes the ConfigMap, the second one, which creates it, fails.
+        Mockito.doAnswer(i -> {
+            if (calls.incrementAndGet() == 2) {
+                throw new IllegalStateException("the apiserver refuses the ConfigMap");
+            }
+            return real.configMaps();
+        }).when(failing).configMaps();
+        this.client = failing;
+        StepVerifier.create(adapter.rotate(TemplateModels.tenant(), dw, Mono.just(RO_PASSWORD)))
+                .verifyErrorMessage("the apiserver refuses the ConfigMap");
+        this.client = real;
+
+        assertThat(this.lake.generation).hasValue(1);
+        onlyGeneration(secret(dw), 1);
+        assertThat(dw.isEngineDecisions()).isFalse();
+        Mockito.verify(repository, Mockito.never()).setEngineDecisions(ArgumentMatchers.any(), ArgumentMatchers.any(),
+                ArgumentMatchers.anyBoolean());
+
+        StepVerifier.create(adapter.rotate(TemplateModels.tenant(), dw, Mono.just(RO_PASSWORD))).verifyComplete();
+        onlyGeneration(secret(dw), 2);
+        assertThat(dw.isEngineDecisions()).isTrue();
+        assertThat(configuration(dw)).containsKey("access-control-opa.properties");
     }
 }

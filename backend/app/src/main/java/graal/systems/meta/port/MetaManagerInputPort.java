@@ -12,6 +12,7 @@ package graal.systems.meta.port;
  */
 
 import graal.systems.core.Tenant;
+import graal.systems.meta.TablePlace;
 import graal.systems.core.Database;
 import graal.systems.core.Field;
 import graal.systems.core.Layer;
@@ -46,6 +47,12 @@ public interface MetaManagerInputPort {
     Flux<Table> findTables(Tenant tenant, Layer layer, Database database);
 
     Mono<Table> findTableByIdOrName(Tenant tenant, Layer layer, Database database, String idOrName);
+
+    /**
+     * A table by its identifier alone, with what holds it, without walking the layers. Empty when no table has this
+     * identifier and when the caller may not read it: the two are not told apart.
+     */
+    Mono<TablePlace> findTableById(Tenant tenant, String tableId);
 
     Mono<Table> createTable(Tenant tenant, Layer layer, Database database, Table table);
 

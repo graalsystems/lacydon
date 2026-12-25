@@ -194,7 +194,7 @@ public class SqlJobRunner {
         int timeout = (int) Math.min(this.maxSeconds, Math.max(1, asked));
         if (SqlOptions.OUTPUT_TABLE.equals(options.getOutput())) {
             return this.dataWarehouseSqlAdapter.createTableAs(tenant, dataWarehouse, statement, options.getTable(),
-                            SqlOptions.MODE_REPLACE.equals(options.getMode()), timeout)
+                            SqlOptions.MODE_REPLACE.equals(options.getMode()), timeout, job.getId())
                     .map(rows -> {
                         Map<String, Object> results = new LinkedHashMap<>();
                         results.put("output", SqlOptions.OUTPUT_TABLE);
@@ -222,7 +222,7 @@ public class SqlJobRunner {
         }
         return engineSecret(tenant, dataWarehouse)
                 .map(java.util.Optional::of).defaultIfEmpty(java.util.Optional.empty())
-                .flatMap(secret -> this.dataWarehouseSqlAdapter.queryForJob(tenant, dataWarehouse, secret.orElse(null), statement, cap, timeout))
+                .flatMap(secret -> this.dataWarehouseSqlAdapter.queryForJob(tenant, dataWarehouse, secret.orElse(null), statement, cap, timeout, job.getId()))
                 .flatMap(result -> {
                     String folder = folder(options, job, run);
                     boolean csv = !SqlOptions.FORMAT_JSON.equals(options.getFormat());

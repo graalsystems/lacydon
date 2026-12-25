@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-meta-updates-2026-12-25-engine-name.xml">
+
+    <!-- 2026-12-25 (ADR 0131, ADR 0133): the engine names a table by its schema and its name, before every read once the
+         engine asks graal-api. Without this index each question reads every table of the tenant. Not unique: a table
+         dropped and created again leaves two rows of the same name. Rollback: drop it. -->
+    <changeSet author="graal" id="2026-12-25-table-engine-name-1-index">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <indexExists indexName="ix_table_engine_name"/>
+            </not>
+        </preConditions>
+        <createIndex tableName="table" indexName="ix_table_engine_name">
+            <column name="tenant_id"/>
+            <column name="engine_namespace"/>
+            <column name="engine_name"/>
+        </createIndex>
+        <rollback>
+            <dropIndex tableName="table" indexName="ix_table_engine_name"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

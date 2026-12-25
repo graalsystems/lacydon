@@ -225,6 +225,7 @@ data:
   # Step 4.1 (handoff catalogue-polaris §4): the JDBC façade refuses writes (explicit 503); with
   # shadowRegister, the next pass OVERWRITES Polaris with the JDBC, which no longer moves.
   GRAAL_ICEBERG_FACADE_FROZEN: {{ $pol.facadeFrozen | default false | quote }}
+  GRAAL_LAKE_ENGINE_DECISIONS: {{ $pol.engineDecisions | default "auto" | quote }}
   GRAAL_ICEBERG_OIDC_ISSUER: {{ include "graal.icebergOidcIssuer" . | quote }}
   # Storage profile of the catalog: the bucket and prefix of the default JDBC catalog (tables taken
   # over through `register`, without copying), RGW STS bounded to the table.

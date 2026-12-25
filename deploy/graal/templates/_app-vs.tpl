@@ -77,6 +77,14 @@ routes:
         code: 404
         type: text/plain
         body: "Not Found"
+  # The questions of the tenants' SQL engines (ADR 0133) come from inside the cluster, never through a public host.
+  # graal-api refuses them too (relay headers).
+  - path: "/api/v1/lake-decisions"
+    action:
+      return:
+        code: 404
+        type: text/plain
+        body: "Not Found"
 {{- if .Values.edge.enabled }}
   # EXACT match: the `ws_path` path of web_mqtt, and nothing else to the broker.
   - path: "=/mqtt"

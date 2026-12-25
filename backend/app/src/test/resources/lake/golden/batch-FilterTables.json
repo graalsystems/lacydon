@@ -1,0 +1,29 @@
+{
+ "input": {
+  "context": {
+   "identity": {
+    "user": "lake~user~u2",
+    "groups": []
+   },
+   "softwareStack": {
+    "trinoVersion": "483"
+   },
+   "properties": {
+    "graal.key": "spike-engine-key"
+   },
+   "queryId": "20261224_170115_00029_mtb77"
+  },
+  "action": {
+   "operation": "FilterTables",
+   "filterResources": [
+    {
+     "table": {
+      "catalogName": "iceberg",
+      "schemaName": "t_1",
+      "tableName": "people"
+     }
+    }
+   ]
+  }
+ }
+}

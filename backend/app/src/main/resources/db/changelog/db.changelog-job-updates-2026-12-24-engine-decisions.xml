@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-2026-12-24-engine-decisions.xml">
+
+    <!-- 2026-12-24 (ADR 0133): was the dedicated SQL engine of the warehouse last configured to ask graal-api before each
+         read? graal-api follows it when it opens a session. Kept next to engine_secret_generation, out of the
+         user-editable metadata. ADDITIVE column, false for the engines already there; rollback: drop it. -->
+    <changeSet author="graal" id="2026-12-24-engine-decisions-1-column">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="datawarehouse" columnName="engine_decisions"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="datawarehouse">
+            <column name="engine_decisions" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="datawarehouse" columnName="engine_decisions"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

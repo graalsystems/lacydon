@@ -204,6 +204,10 @@ spec:
                       path: access-control.properties
                     - key: rules.json
                       path: rules.json
+<#if decisions??>
+                    - key: access-control-opa.properties
+                      path: access-control-opa.properties
+</#if>
 </#if>
 <#if engine == 'starburst'>
               - secret:
@@ -223,6 +227,10 @@ spec:
                 path: password.db
               - key: keystore.pem
                 path: keystore.pem
+<#if decisions??>
+              - key: opa-context.properties
+                path: opa-context.properties
+</#if>
 </#if>
 <#if (hive.kerberos)??>
         <#-- 288 = 0440: the group (fsGroup ${podFsGroup?c}) reads, nobody writes. -->

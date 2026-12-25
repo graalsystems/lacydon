@@ -6,6 +6,12 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
+<#-- ADR 0133: with `decisions`, the engine asks graal-api before each read. graal-api still authenticates with its two
+     accounts, which may only take a session that says who reads; their rights move to those session users. -->
+<#if iceberg??>
+<#assign lakeReader = (decisions??)?then("(lake|plan)~.*", iceberg.reader)>
+<#assign lakeWriter = (decisions??)?then("lakew~.*", iceberg.writer)>
+</#if>
 <#-- Configuration of a DEDICATED SQL engine (ADR 0100, lot 2 — KubernetesManagedSqlEngineSchedulerAdapter): a Trino
      (or a Starburst, same files under /etc/starburst) in the namespace of a trusted infrastructure of the tenant.
      Rewritten from the legacy dwh.configmap.yaml.ftl, on the hardened configuration of the platform's Trino
@@ -45,6 +51,9 @@ data:
     http-server.authentication.type=PASSWORD
     http-server.authentication.allow-insecure-over-http=false
     web-ui.enabled=false
+<#if decisions??>
+    access-control.config-files=${confDir}/access-control.properties,${confDir}/access-control-opa.properties
+</#if>
   config-worker.properties: |
     coordinator=false
     http-server.http.port=${httpPort?c}
@@ -59,6 +68,21 @@ data:
   access-control.properties: |
     access-control.name=file
     security.config-file=${confDir}/rules.json
+<#if decisions??>
+  <#-- Both access controls must allow. No secret here: the key that proves the engine is in the context file, from the
+       Secret. -->
+  access-control-opa.properties: |
+    access-control.name=opa
+    opa.policy.uri=${decisions.url}/allow
+    opa.policy.batched-uri=${decisions.url}/batch
+    opa.policy.row-filters-uri=${decisions.url}/rows
+    opa.policy.batch-column-masking-uri=${decisions.url}/masks
+    opa.context-file=/etc/graal-auth/opa-context.properties
+    opa.allow-permission-management-operations=false
+    opa.log-requests=false
+    opa.log-responses=false
+    opa.http-client.request-timeout=10s
+</#if>
   <#-- catalog_session_properties (ADR 0135): Trino refuses to expire snapshots or to remove orphan files younger than
        7 days, but a session property lowers that floor. Nobody may set it on the lake.
        ${username}: READ-ONLY on ${catalog}; in `system`, only the schemas `jdbc` and `metadata` (what a JDBC driver
@@ -72,8 +96,8 @@ data:
       "catalogs": [
         {"user": "${username}", "catalog": "(${catalog}<#if hive??>|${hive.catalog}</#if>|system)", "allow": "read-only"},
 <#if iceberg??>
-        {"user": "${iceberg.writer}", "catalog": "${iceberg.catalog}", "allow": "all"},
-        {"user": "${iceberg.reader}", "catalog": "${iceberg.catalog}", "allow": "read-only"},
+        {"user": "${lakeWriter}", "catalog": "${iceberg.catalog}", "allow": "all"},
+        {"user": "${lakeReader}", "catalog": "${iceberg.catalog}", "allow": "read-only"},
 </#if>
         {"catalog": ".*", "allow": "none"}
       ],
@@ -88,10 +112,10 @@ data:
         {"user": "${username}", "catalog": "${hive.catalog}", "privileges": ["SELECT"]},
 </#if>
 <#if iceberg??>
-        {"user": "${iceberg.writer}", "catalog": "${iceberg.catalog}", "schema": "${iceberg.schema}", "privileges": ["SELECT", "INSERT", "OWNERSHIP"]},
-        {"user": "${iceberg.writer}", "catalog": "${iceberg.catalog}", "privileges": []},
-        {"user": "${iceberg.reader}", "catalog": "${iceberg.catalog}", "schema": "${iceberg.schema}", "privileges": ["SELECT"]},
-        {"user": "${iceberg.reader}", "catalog": "${iceberg.catalog}", "privileges": []},
+        {"user": "${lakeWriter}", "catalog": "${iceberg.catalog}", "schema": "${iceberg.schema}", "privileges": ["SELECT", "INSERT", "OWNERSHIP"]},
+        {"user": "${lakeWriter}", "catalog": "${iceberg.catalog}", "privileges": []},
+        {"user": "${lakeReader}", "catalog": "${iceberg.catalog}", "schema": "${iceberg.schema}", "privileges": ["SELECT"]},
+        {"user": "${lakeReader}", "catalog": "${iceberg.catalog}", "privileges": []},
 </#if>
         {"privileges": []}
       ],
@@ -112,9 +136,17 @@ data:
         {"user": "${iceberg.writer}", "allow": ["execute"]},
         {"user": "${iceberg.reader}", "allow": ["execute"]},
 </#if>
+<#if decisions??>
+        {"user": "${lakeWriter}", "allow": ["execute"]},
+        {"user": "${lakeReader}", "allow": ["execute"]},
+</#if>
         {"user": "${username}", "allow": ["execute"]}
       ],
       "impersonation": [
+<#if decisions??>
+        {"original_user": "${iceberg.reader}", "new_user": "${lakeReader}", "allow": true},
+        {"original_user": "${iceberg.writer}", "new_user": "${lakeWriter}", "allow": true},
+</#if>
         {"original_user": ".*", "new_user": ".*", "allow": false}
       ]
     }

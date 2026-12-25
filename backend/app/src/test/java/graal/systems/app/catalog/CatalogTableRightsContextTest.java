@@ -11,20 +11,31 @@ package graal.systems.app.catalog;
 
 import graal.systems.app.context.FullContext;
 import graal.systems.app.context.FullContextTest;
+import graal.systems.core.AuthenticationType;
+import graal.systems.core.InternalAuthentication;
 import graal.systems.core.Tenant;
+import graal.systems.core.User;
 import graal.systems.core.catalog.TableEngine;
+import graal.systems.core.extension.LakeColumn;
+import graal.systems.core.extension.LakeTable;
+import graal.systems.meta.TablePlace;
+import graal.systems.meta.port.MetaManagerInputPort;
 import graal.systems.meta.port.TableAccessInputPort;
+import graal.systems.system.adapter.LakeCatalogAdapter;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.test.web.reactive.server.EntityExchangeResult;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 /**
  * Rights by database and by table (ADR 0131) in the REAL context, on PostgreSQL: what the SQL of the
@@ -240,6 +251,74 @@ class CatalogTableRightsContextTest extends FullContextTest {
 
         assertThat(access.mayRead(tenant, "user", this.member, engine(this.table)).block()).isFalse();
         assertThat(access.readableEngineTables(tenant, "user", this.member).collectList().block()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a table by its identifier alone comes with its layer and its database, to whoever may read it")
+    void aTableByItsIdentifier() {
+        assertStatus(share(this.owner, this.member, "user", this.table), 201);
+
+        TablePlace place = byId(this.member, this.table);
+        assertThat(place.layer().getId()).isEqualTo(this.layer);
+        assertThat(place.database().getId()).isEqualTo(this.database);
+        assertThat(place.table().getId()).isEqualTo(this.table);
+        assertThat(byId(this.owner, this.cousin).database().getId()).isEqualTo(this.otherDatabase);
+
+        // A neighbour, a table of another layer, an unknown one: all the same, nothing.
+        assertThat(byId(this.member, this.sibling)).isNull();
+        assertThat(byId(this.owner, this.far)).isNull();
+        assertThat(byId(this.owner, "tr-nobody-" + this.run)).isNull();
+        // Neither a database, nor a layer, nor the name of a table is the identifier of a table.
+        assertThat(byId(this.owner, this.database)).isNull();
+        assertThat(byId(this.owner, this.layer)).isNull();
+        assertThat(byId(this.owner, this.table.replace('-', '_'))).isNull();
+    }
+
+    /** The answer of the port to this person, or null. */
+    private TablePlace byId(String user, String table) {
+        Tenant tenant = new Tenant();
+        tenant.setId(TENANT);
+        return this.context.getBean(MetaManagerInputPort.class).findTableById(tenant, table)
+                .contextWrite(ReactiveSecurityContextHolder.withAuthentication(new InternalAuthentication(TENANT, AuthenticationType.USER,
+                        User.builder().id(user).build(), user, List.of(), false, null)))
+                .block();
+    }
+
+    @Test
+    @DisplayName("what the decisions at each read are told: dropped tables and columns included, rights of the person and its groups")
+    void whatTheDecisionsAreTold() {
+        assertStatus(share(this.owner, this.group, "group", this.table), 201);
+        FullContext.sql(fieldRow(this.table, "iban", "pii", "active"), fieldRow(this.table, "former_iban", "sensitive", "dropped"),
+                "update s_meta.\"table\" set status = 'dropped' where id = '" + this.sibling + "'",
+                fieldRow(this.sibling, "salary", "confidential", "active"));
+        LakeCatalogAdapter lake = this.context.getBean(LakeCatalogAdapter.class);
+        Tenant tenant = new Tenant();
+        tenant.setId(TENANT);
+
+        LakeTable told = lake.describe(tenant, engine(this.table)).block();
+        assertThat(told.tableId()).isEqualTo(this.table);
+        assertThat(told.columns()).extracting(LakeColumn::name, LakeColumn::classification, LakeColumn::type)
+                .containsExactlyInAnyOrder(tuple("iban", "pii", "varchar"), tuple("former_iban", "sensitive", "varchar"));
+        assertThat(lake.describe(tenant, engine(this.sibling)).block().columns()).extracting(LakeColumn::classification)
+                .containsExactly("confidential");
+        assertThat(lake.describe(tenant, engine("tr-nobody-" + this.run)).blockOptional()).isEmpty();
+        Tenant other = new Tenant();
+        other.setId(FullContext.TENANT_B);
+        assertThat(lake.describe(other, engine(this.table)).blockOptional()).isEmpty();
+
+        assertThat(lake.groupsOf(tenant, this.grouped).collectList().block()).containsExactly(this.group);
+        assertThat(lake.mayRead(tenant, "user", this.grouped, engine(this.table)).block()).isTrue();
+        assertThat(lake.mayRead(tenant, "user", this.member, engine(this.table)).block()).isFalse();
+        assertThat(lake.readableAmong(tenant, "user", this.grouped, Set.of(engine(this.table), engine(this.far))).collectList().block())
+                .containsExactly(engine(this.table));
+        // Without a right on the whole organization, a table the catalog does not know is nobody's.
+        assertThat(lake.mayRead(tenant, "user", this.grouped, engine("tr-nobody-" + this.run)).block()).isFalse();
+    }
+
+    private String fieldRow(String table, String name, String classification, String status) {
+        return "insert into s_meta.field(id, tenant_id, table_id, name, technical_name, type, nullable, created, updated, classification, status) values ('"
+                + table + "-" + name + "', '" + TENANT + "', '" + table + "', '" + name + "', '" + name + "', 'varchar', true, now(), now(), '"
+                + classification + "', '" + status + "')";
     }
 
     private static TableEngine engine(String table) {

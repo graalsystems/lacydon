@@ -842,6 +842,11 @@ graal:
       token-lifetime: ${GRAAL_ICEBERG_OIDC_TOKEN_LIFETIME:PT10M}
       # The technical client (client_credentials): Trino's catalog (POLARIS_TRINO_CLIENT_SECRET from Infisical).
       trino-client-secret: ${GRAAL_ICEBERG_TRINO_CLIENT_SECRET:}
+  # ADR 0133: whether the dedicated SQL engine of a tenant asks graal-api before each read of its lake. `auto`: engines
+  # started while an add-on module governs the lake; `always`: every engine that reads the lake. Read when the engine is
+  # configured: a running engine keeps its own until it is restarted.
+  lake:
+    engine-decisions: ${GRAAL_LAKE_ENGINE_DECISIONS:auto}
   # YARN bridge (L12, ADR 0054): HMAC key of bridge tokens (YARN_BRIDGE_TOKEN_KEY from Infisical, ≥ 32 bytes,
   # the SAME as that of the yarn-bridge component). Empty = no token issued, /yarn/v1 in 501.
   yarn:

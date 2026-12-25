@@ -9,6 +9,7 @@ package graal.systems.system.scheduler.k8s;
  * #L%
  */
 
+import graal.systems.system.adapter.DataWarehouseRepositoryAdapter;
 import graal.systems.system.adapter.DedicatedEngineCatalogAdapter;
 import graal.systems.common.FreemarkerRenderer;
 import graal.systems.core.FeatureDisabledException;
@@ -574,6 +575,14 @@ public class KubernetesManagedSqlEngineSchedulerAdapter implements ManagedSqlEng
     /** The {@code iceberg} catalog of the tenant's lake (ADR 0104, lot 2); absent from tests that build the adapter. */
     private DedicatedEngineCatalogAdapter icebergCatalogs;
 
+    /** Records what a restarted engine was configured with (ADR 0133); absent from tests that build the adapter. */
+    private org.springframework.beans.factory.ObjectProvider<DataWarehouseRepositoryAdapter> warehouses;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setWarehouses(org.springframework.beans.factory.ObjectProvider<DataWarehouseRepositoryAdapter> warehouses) {
+        this.warehouses = warehouses;
+    }
+
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setIcebergCatalogs(DedicatedEngineCatalogAdapter icebergCatalogs) {
         this.icebergCatalogs = icebergCatalogs;
@@ -685,7 +694,8 @@ public class KubernetesManagedSqlEngineSchedulerAdapter implements ManagedSqlEng
                     Map<String, String> secret = secretData(engine, readOnlyPassword, certificate);
                     t2.getT3().ifPresent(hive -> withHiveCatalog(root, secret, hive, graal.systems.core.net.DestinationPolicy.of(this.connectionsAllowedCidrs),
                             graal.systems.system.KerberosKdcs.clusterAddresses(this.kerberosClusterCidrs)));
-                    t2.getT4().ifPresent(iceberg -> withIcebergCatalog(root, secret, iceberg));
+                    t2.getT4().ifPresent(iceberg -> withIcebergCatalog(root, secret, forEngine(engine, iceberg)));
+                    dataWarehouse.setEngineDecisions(root.containsKey("decisions"));
                     deploy(client, namespace, root, tenant, dataWarehouse, secret);
                     // Public: graal-api pins it (chain and host name), a client of the tenant can too.
                     options.setTlsCertificate(certificate.certificatePem());
@@ -713,6 +723,20 @@ public class KubernetesManagedSqlEngineSchedulerAdapter implements ManagedSqlEng
         String passwords = new String(Base64.getDecoder().decode(secret.get("password.db")), StandardCharsets.UTF_8);
         secret.put("password.db", b64(passwords + DedicatedEngineCatalogAdapter.WRITER_USER + ":" + bcrypt.encode(iceberg.writerPassword()) + "\n"
                 + DedicatedEngineCatalogAdapter.READER_USER + ":" + bcrypt.encode(iceberg.readerPassword()) + "\n"));
+        if (iceberg.decisions() != null) {
+            root.put("decisions", Map.of("url", iceberg.decisions().url()));
+            secret.put(DedicatedEngineCatalogAdapter.DECISIONS_KEY, b64(opaContext(iceberg.decisions())));
+        }
+    }
+
+    /** The content of {@code opa.context-file}: the engine copies it into the body of each question. */
+    private static String opaContext(DedicatedEngineCatalogAdapter.Decisions decisions) {
+        return "graal.key=" + decisions.key() + "\n";
+    }
+
+    /** Only a Trino asks graal-api before reading: graal-api reads the lake through no other engine (ADR 0133). */
+    private static DedicatedEngineCatalogAdapter.Resolved forEngine(String engine, DedicatedEngineCatalogAdapter.Resolved iceberg) {
+        return TRINO.equals(engine) ? iceberg : iceberg.withoutDecisions();
     }
 
     /**
@@ -974,13 +998,82 @@ public class KubernetesManagedSqlEngineSchedulerAdapter implements ManagedSqlEng
                                 : this.kubernetesClientFactory.usingKubeClient(target, client -> {
                                     client.secrets().inNamespace(NamespaceUtils.targetNamespace(target)).withName(secretName(id))
                                             .patch(io.fabric8.kubernetes.client.dsl.base.PatchContext.of(io.fabric8.kubernetes.client.dsl.base.PatchType.JSON_MERGE),
-                                                    rotatedSecretPatch(ro, resolved.get()));
+                                                    rotatedSecretPatch(ro, forEngine(engineOf(dataWarehouse), resolved.get())));
                                     return Boolean.TRUE;
                                 }).subscribeOn(Schedulers.boundedElastic())
+                                // The generation goes back only while the Secret still holds the previous one.
                                 .onErrorResume(e -> expected == null ? Mono.error(e)
                                         : this.icebergCatalogs.restoreGeneration(tenant, id, expected + 1, expected)
                                         .doOnSuccess(v -> log.warn("Data warehouse {}: Secret not rewritten, generation put back to {}", id, expected))
-                                        .then(Mono.error(e)))));
+                                        .then(Mono.error(e)))
+                                // The Secret first: what it gains is not referenced until the configuration is. Once it is
+                                // written the generation stays: the engine picks its new passwords up by itself.
+                                .flatMap(patched -> reconfigure(tenant, dataWarehouse, target, forEngine(engineOf(dataWarehouse), resolved.get())))));
+    }
+
+    /**
+     * ADR 0133: an engine that must start (or stop) asking graal-api before each read gets its configuration again, then
+     * the warehouse records it. Nothing when it already is as wanted. Until both are done, graal-api and the engine
+     * disagree, and every read is refused: the engine denies the impersonation, or denies the account that does not take
+     * one.
+     */
+    private Mono<Boolean> reconfigure(Tenant tenant, DataWarehouse dataWarehouse, KubernetesTarget target,
+                                      DedicatedEngineCatalogAdapter.Resolved iceberg) {
+        boolean wanted = iceberg.decisions() != null;
+        if (wanted == dataWarehouse.isEngineDecisions()) {
+            return Mono.just(true);
+        }
+        DataWarehouseRepositoryAdapter repository = this.warehouses == null ? null : this.warehouses.getIfAvailable();
+        if (repository == null) {
+            return Mono.error(new IllegalStateException("no warehouse registry to record the configuration of the engine"));
+        }
+        ManagedDataWarehouseOptions options = (ManagedDataWarehouseOptions) dataWarehouse.getOptions();
+        String engine = engineOf(dataWarehouse);
+        String id = dataWarehouse.getId();
+        return Mono.zip(instanceTypes(tenant, options), hiveCatalog(tenant, options, false))
+                .flatMap(t -> this.kubernetesClientFactory.usingKubeClient(target, client -> {
+                    String namespace = NamespaceUtils.targetNamespace(target);
+                    Map<String, Object> root = model(tenant, dataWarehouse, engine, t.getT1().get(coordinatorTypeOf(options)),
+                            t.getT1().get(workerTypeOf(options)), workersOf(options), namespace, image(engine));
+                    root.put("role", COORDINATOR);
+                    root.put("iceberg", iceberg.model());
+                    t.getT2().ifPresent(hive -> root.put("hive", hive.model()));
+                    if (wanted) {
+                        root.put("decisions", Map.of("url", iceberg.decisions().url()));
+                    }
+                    replaceConfiguration(client, namespace, root, id);
+                    return Boolean.TRUE;
+                }).subscribeOn(Schedulers.boundedElastic()))
+                .then(Mono.defer(() -> repository.setEngineDecisions(tenant, id, wanted)))
+                .then(Mono.fromSupplier(() -> {
+                    dataWarehouse.setEngineDecisions(wanted);
+                    return true;
+                }));
+    }
+
+    /**
+     * The ConfigMap deleted and created again (the Role grants no patch on it), then the volumes of the coordinator, which
+     * name each file they project.
+     */
+    private void replaceConfiguration(KubernetesClient client, String namespace, Map<String, Object> root, String dataWarehouseId) {
+        String name = deploymentName(dataWarehouseId, COORDINATOR);
+        Deployment running = client.apps().deployments().inNamespace(namespace).withName(name).get();
+        if (running == null) {
+            throw StandardErrorCodes.DATAWAREHOUSE_NOT_FOUND.wrapAsException(dataWarehouseId);
+        }
+        ConfigMap config = Serialization.unmarshal(
+                this.freemarkerRenderer.renderFromTemplateAsString("dwh.configmap.yaml.ftl", root), ConfigMap.class);
+        config.getMetadata().setOwnerReferences(List.of(new OwnerReferenceBuilder()
+                .withApiVersion("apps/v1").withKind("Deployment")
+                .withName(name).withUid(running.getMetadata().getUid()).build()));
+        Deployment rendered = client.apps().deployments().inNamespace(namespace)
+                .load(this.freemarkerRenderer.renderFromTemplate("dwh.deployment.yaml.ftl", root)).item();
+        client.configMaps().inNamespace(namespace).withName(configName(dataWarehouseId)).delete();
+        client.configMaps().inNamespace(namespace).resource(config).create();
+        client.apps().deployments().inNamespace(namespace).withName(name)
+                .patch(io.fabric8.kubernetes.client.dsl.base.PatchContext.of(io.fabric8.kubernetes.client.dsl.base.PatchType.JSON_MERGE),
+                        "{\"spec\":{\"template\":{\"spec\":{\"volumes\":"
+                                + Serialization.asJson(rendered.getSpec().getTemplate().getSpec().getVolumes()) + "}}}}");
     }
 
     /**
@@ -1024,8 +1117,10 @@ public class KubernetesManagedSqlEngineSchedulerAdapter implements ManagedSqlEng
         String passwords = READ_ONLY_USER + ":" + bcrypt.encode(readOnlyPassword) + "\n"
                 + DedicatedEngineCatalogAdapter.WRITER_USER + ":" + bcrypt.encode(iceberg.writerPassword()) + "\n"
                 + DedicatedEngineCatalogAdapter.READER_USER + ":" + bcrypt.encode(iceberg.readerPassword()) + "\n";
+        String context = iceberg.decisions() == null ? ""
+                : ",\"" + DedicatedEngineCatalogAdapter.DECISIONS_KEY + "\":\"" + b64(opaContext(iceberg.decisions())) + "\"";
         return "{\"data\":{\"" + DedicatedEngineCatalogAdapter.CREDENTIAL_KEY + "\":\"" + b64(iceberg.credential())
-                + "\",\"password.db\":\"" + b64(passwords) + "\"}}";
+                + "\",\"password.db\":\"" + b64(passwords) + "\"" + context + "}}";
     }
 
     /** The annotation of the pod template whose change restarts the engine (the one {@code kubectl rollout restart} sets). */

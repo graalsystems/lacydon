@@ -1,0 +1,27 @@
+{
+ "input": {
+  "context": {
+   "identity": {
+    "user": "graal_reader",
+    "groups": []
+   },
+   "softwareStack": {
+    "trinoVersion": "483"
+   },
+   "properties": {
+    "graal.key": "spike-engine-key"
+   },
+   "queryId": "20261224_165820_00004_mtb77"
+  },
+  "action": {
+   "operation": "GetRowFilters",
+   "resource": {
+    "table": {
+     "catalogName": "iceberg",
+     "schemaName": "t_1",
+     "tableName": "people"
+    }
+   }
+  }
+ }
+}

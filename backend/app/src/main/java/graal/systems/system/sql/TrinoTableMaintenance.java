@@ -13,6 +13,7 @@ import graal.systems.core.catalog.TableMaintenance;
 import graal.systems.core.reactive.Blocking;
 import graal.systems.system.DataWarehouse;
 import graal.systems.system.DataWarehouseEngines;
+import graal.systems.system.LakeSession;
 import graal.systems.system.TenantSchemas;
 import graal.systems.system.adapter.EngineWriterCredentialsAdapter;
 import graal.systems.system.adapter.IcebergCatalogAccessAdapter;
@@ -136,10 +137,12 @@ public class TrinoTableMaintenance implements IcebergMaintenanceEngineAdapter {
                         .switchIfEmpty(Mono.error(() -> new EngineUnavailable("the SQL engine has no write account on the lake")))
                         .flatMap(passwords -> Blocking.call(() -> {
                             int seconds = (int) Math.max(1, timeout.toSeconds());
+                            // An engine that asks before each read (ADR 0133) answers to a name, never to the account itself.
+                            String session = warehouse.isEngineDecisions() ? LakeSession.MAINTENANCE.user() : null;
                             try {
                                 return JdbcDataWarehouseSqlAdapter.withCandidates(passwords, password -> {
-                                    try (Connection c = this.jdbc.getObject().dedicatedConnection(warehouse, writer.writerUser(),
-                                            JdbcDataWarehouseSqlAdapter.secretOf(password), seconds);
+                                    try (Connection c = JdbcDataWarehouseSqlAdapter.as(this.jdbc.getObject().dedicatedConnection(warehouse,
+                                            writer.writerUser(), JdbcDataWarehouseSqlAdapter.secretOf(password), seconds), session);
                                          Statement statement = c.createStatement()) {
                                         statement.setQueryTimeout(seconds);
                                         return work.run(statement, writer);

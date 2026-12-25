@@ -85,7 +85,9 @@ class GraalMigrationsChecksumsFromLiquibase5Test {
         // 2026-12-24, ADR 0134: iam-updates-1.15-assignment-expiry (3 changesets).
         // 2026-12-24, ADR 0135: iceberg-table-maintenance (1 changeset).
         // 2026-12-24: meta-0.1-engine-identity and meta-0.1-engine-column-policy-identity (2 changesets).
-        assertThat(expected).hasSize(406);
+        // 2026-12-24, ADR 0133: datawarehouse.engine_decisions, how a dedicated engine was last configured (1 changeset).
+        // 2026-12-25: ix_table_engine_name, the index of the questions of the engine about a table (1 changeset).
+        assertThat(expected).hasSize(408);
 
         ReplicaTestDatabase db = ReplicaTestDatabase.create("migrations_checksums_from_5");
         migrate(db);

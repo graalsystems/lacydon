@@ -78,17 +78,18 @@ public interface DataWarehouseSqlAdapter {
 
     /**
      * SQL job (F3.3, lot L05): an already classified READ, its whole result bounded to {@code maxRows}
-     * rows (and to a character cap), under the job timeout. Same guards as {@link #query}.
+     * rows (and to a character cap), under the job timeout. Same guards as {@link #query}. {@code jobId}: the job the
+     * engine is told is reading (ADR 0133).
      */
     Mono<DataWarehouseQueryResult> queryForJob(Tenant tenant, DataWarehouse dataWarehouse, Secret password,
-                                               SqlStatement statement, int maxRows, int timeoutSeconds);
+                                               SqlStatement statement, int maxRows, int timeoutSeconds, String jobId);
 
     /**
      * SQL job (F3.3, lot L05): writes the result of an already classified READ into the table {@code table}
      * of the warehouse schema ({@code CREATE TABLE … AS}) and returns the number of rows written. The platform
      * Trino only; the read is first checked by the plan guard (no table outside the schema), under the read-only
-     * session user.
+     * session user. {@code jobId}: as in {@link #queryForJob}.
      */
     Mono<Long> createTableAs(Tenant tenant, DataWarehouse dataWarehouse, SqlStatement statement,
-                             String table, boolean replace, int timeoutSeconds);
+                             String table, boolean replace, int timeoutSeconds, String jobId);
 }

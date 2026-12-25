@@ -96,6 +96,8 @@ public class WorkloadsModule {
             graal.systems.system.sql.SqlEngineConfig.class,
             // The Iceberg REST facade (ADR 0029, 2026-10-02), same flag: switched off with the domain.
             graal.systems.system.iceberg.IcebergRestConfig.class,
+            // The questions of the dedicated engines before they read (ADR 0133), same flag: /api/v1/lake-decisions.
+            graal.systems.system.lake.LakeDecisionConfig.class,
             // The login theme of a tenant's realm (F9.11, 2026-10-10), same flag.
             graal.systems.system.keycloak.KeycloakThemeConfig.class,
             graal.systems.system.connection.ConnectionProbeConfig.class,

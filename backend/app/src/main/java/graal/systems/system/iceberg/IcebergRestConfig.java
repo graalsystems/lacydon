@@ -242,8 +242,10 @@ public class IcebergRestConfig {
             org.springframework.beans.factory.ObjectProvider<IcebergCatalogs> catalogs,
             @Value("${graal.iceberg.s3-path-style:true}") boolean pathStyle,
             org.springframework.beans.factory.ObjectProvider<graal.systems.system.adapter.DataWarehouseRepositoryAdapter> warehouses,
-            @Value("${graal.datawarehouse.iceberg.api-port:8080}") int apiPort) {
-        return new DedicatedIcebergCatalogs(polaris, catalogs, pathStyle, warehouses, apiPort);
+            @Value("${graal.datawarehouse.iceberg.api-port:8080}") int apiPort,
+            org.springframework.beans.factory.ObjectProvider<graal.systems.system.port.LakeAccessInputPort> lake,
+            @Value("${graal.lake.engine-decisions:auto}") String engineDecisions) {
+        return new DedicatedIcebergCatalogs(polaris, catalogs, pathStyle, warehouses, apiPort, lake, engineDecisions);
     }
 
     @Bean

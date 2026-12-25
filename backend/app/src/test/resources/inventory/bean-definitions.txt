@@ -493,6 +493,9 @@ KubernetesPlatformAdapter
 KubernetesStreamSchedulerAdapter
 KubernetesUtils
 KubernetesWorkspaceSchedulerAdapter
+LakeAccessManager
+LakeCatalogAdapter <- CatalogAccessBridges#systemLakeCatalogBridge
+LakeDecisionConfig
 LazyInitializationExcludeFilter <- NettyAutoConfiguration#nettyAutoConfigurationLazyInitializationExcludeFilter
 LazyInitializationExcludeFilter <- ReactorAutoConfiguration#reactorAutoConfigurationLazyInitializationExcludeFilter
 LazyInitializationExcludeFilter <- TaskExecutorMetricsAutoConfiguration#eagerTaskExecutorMetrics
@@ -895,6 +898,7 @@ RouterFunction <- DisabledRoutes#disabledPushRoute
 RouterFunction <- DisabledRoutes#disabledWorkspaceRoute
 RouterFunction <- EdgeConfig#edgeRouterFunction
 RouterFunction <- IcebergRestConfig#icebergRestRouterFunction
+RouterFunction <- LakeDecisionConfig#lakeDecisionRouterFunction
 RouterFunction <- LineageRestApiConfig#lineageApiRouterFunction
 RouterFunction <- MlflowProxyConfig#mlflowProxyRouterFunction
 RouterFunction <- ModuleRoutes#platformModuleRoutes

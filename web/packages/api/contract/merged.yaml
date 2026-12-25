@@ -16977,6 +16977,79 @@ paths:
             application/vnd.graal.systems.v1.error+json:
               schema:
                 $ref: common-v100.yaml#/components/schemas/Error
+  '/lake-decisions/{tenantId}/{datawarehouseId}/{question}':
+    post:
+      tags:
+        - datawarehouse
+      summary: Answer the SQL engine of a warehouse that asks before it reads
+      description: "The access control protocol of the engine (the one Trino speaks to an Open Policy Agent server), for the dedicated engine of a warehouse and for nothing else (ADR 0133). No access token and no X-Tenant: the engine proves itself with the key graal-api wrote in its configuration, sent in the body, which is only good for this tenant and this warehouse and is checked before anything else is read in the body. Does not exist through the public address: a request relayed by a proxy (X-Real-IP, X-Forwarded-For or Forwarded header) gets 404. The engine takes anything but a 200 with a result as a refusal. Errors have no body. Body at most 4 MiB."
+      operationId: decideLakeAccess
+      security: []
+      parameters:
+        - name: tenantId
+          in: path
+          description: Id of the tenant the engine belongs to
+          required: true
+          style: simple
+          explode: false
+          schema:
+            type: string
+        - name: datawarehouseId
+          in: path
+          description: Id of the datawarehouse whose engine asks
+          required: true
+          style: simple
+          explode: false
+          schema:
+            type: string
+        - name: question
+          in: path
+          description: "allow: may the user do this? batch: which of the listed objects may the user see? rows: which rows of a table? masks: which columns of a table are shown through an expression?"
+          required: true
+          style: simple
+          explode: false
+          schema:
+            type: string
+            enum:
+              - allow
+              - batch
+              - rows
+              - masks
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LakeQuestion'
+      responses:
+        '503':
+          description: "Service Unavailable: no decision could be taken (the database is busy, or something the decision needs did not answer in time). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '504':
+          description: "Gateway Timeout: not sent by graal-api here, which answers 503 to every question it could not decide. Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '200':
+          description: The decision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LakeDecision'
+        '400':
+          description: "Bad Request: the body is not JSON or, with a good key, not a question of the engine"
+        '403':
+          description: "Forbidden: no key, or not the key of this warehouse"
+        '404':
+          description: "Not Found: the request came through a proxy, or the question is none of the four"
+        '413':
+          description: "Payload Too Large: body longer than 4 MiB"
   '/datawarehouses/{datawarehouseId}/logs':
     get:
       tags:
@@ -44672,6 +44745,31 @@ components:
             type: array
             items:
               type: string
+    LakeQuestion:
+      type: object
+      description: "A question of the SQL engine, as its access control writes it (ADR 0133). What is not named here is ignored."
+      required:
+        - input
+      properties:
+        input:
+          type: object
+          properties:
+            context:
+              type: object
+              description: "Who asks: identity.user (the user of the session), queryId, and properties, the content of the file the engine was given, where graal.key is its key"
+              additionalProperties: true
+            action:
+              type: object
+              description: "What for: operation, then resource (on what) or, for batch, filterResources (the objects to choose from)"
+              additionalProperties: true
+    LakeDecision:
+      type: object
+      description: "The answer to a question of the SQL engine. result is always written: without it, the engine would show every row."
+      required:
+        - result
+      properties:
+        result:
+          description: "allow: a boolean. batch: the positions, from 0, of the objects to show (an empty list shows none). rows: the filters of the table, objects with an expression (an empty list filters nothing). masks: objects with the index of the column and a viewExpression, whose expression replaces the value (an empty list masks nothing)."
     DataWarehouseOptions:
       type: object
       discriminator:

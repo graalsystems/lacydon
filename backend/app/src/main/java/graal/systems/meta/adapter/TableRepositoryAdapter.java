@@ -35,7 +35,13 @@ public interface TableRepositoryAdapter {
     Mono<Boolean> existsEngineTable(Tenant tenant, graal.systems.core.catalog.TableEngine table,
                                    graal.systems.security.rbac.GrantedResources granted);
 
+    /** The rows that carry this engine reference, dropped ones included, with all their columns, in one query. */
+    Mono<graal.systems.core.extension.LakeTable> findKnownTable(Tenant tenant, graal.systems.core.catalog.TableEngine table);
+
     Mono<Table> findTableByIdOrName(Tenant tenant, Layer layer, Database database, String idOrName);
+
+    /** The table that has this identifier; never the one that has it as a name. */
+    Mono<Table> findTableById(Tenant tenant, Database database, String id);
 
     Mono<Table> createTable(Tenant tenant, Layer layer, Database database, Table table);
 

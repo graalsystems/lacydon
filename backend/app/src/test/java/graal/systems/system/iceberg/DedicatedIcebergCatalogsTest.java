@@ -7,6 +7,7 @@ package graal.systems.system.iceberg;
  * #L%
  */
 
+import graal.systems.system.port.LakeAccessInputPort;
 import graal.systems.core.Tenant;
 import graal.systems.system.adapter.DataWarehouseRepositoryAdapter;
 import graal.systems.system.adapter.DedicatedEngineCatalogAdapter;
@@ -32,6 +33,8 @@ class DedicatedIcebergCatalogsTest {
     private DataWarehouseRepositoryAdapter repository;
     private DedicatedIcebergCatalogs catalogs;
     private Tenant tenant;
+    private LakeAccessInputPort lake;
+    private java.util.function.Function<String, DedicatedIcebergCatalogs> withSetting;
 
     @SuppressWarnings("unchecked")
     private static <T> ObjectProvider<T> provider(T value) {
@@ -56,7 +59,10 @@ class DedicatedIcebergCatalogsTest {
         IcebergCatalogs icebergs = mock(IcebergCatalogs.class);
         when(icebergs.apiUrl()).thenReturn("http://graal-api-svc.graal.svc:8080");
         this.repository = mock(DataWarehouseRepositoryAdapter.class);
-        this.catalogs = new DedicatedIcebergCatalogs(provider(polaris), provider(icebergs), true, provider(this.repository), 8080);
+        this.lake = mock(LakeAccessInputPort.class);
+        this.withSetting = setting -> new DedicatedIcebergCatalogs(provider(polaris), provider(icebergs), true,
+                provider(this.repository), 8080, provider(this.lake), setting);
+        this.catalogs = this.withSetting.apply("auto");
         this.tenant = new Tenant();
         this.tenant.setId("acme");
     }
@@ -155,5 +161,44 @@ class DedicatedIcebergCatalogsTest {
         when(this.repository.engineSecretGeneration(any(), eq("dwh-1"))).thenReturn(Mono.empty());
         assertThat(this.catalogs.writerPasswords(this.tenant, "dwh-1").block())
                 .containsExactly(this.issuer.engineWriterPassword("acme", "dwh-1", 0));
+    }
+
+    private DedicatedEngineCatalogAdapter.Decisions decisions(DedicatedIcebergCatalogs from) {
+        return from.resolve(this.tenant, "dwh-1").block().orElseThrow().decisions();
+    }
+
+    @Test
+    @DisplayName("ADR 0133: an engine asks before it reads once a module governs the lake, or always when the operator says so")
+    void engineDecisionsFollowTheModuleOrTheSetting() {
+        when(this.repository.engineSecretGeneration(any(), eq("dwh-1"))).thenReturn(Mono.just(3));
+        assertThat(decisions(this.catalogs)).isNull();
+
+        String url = "http://graal-api-svc.graal.svc:8080/api/v1/lake-decisions/acme/dwh-1";
+        String key = this.issuer.engineDecisionKey("acme", "dwh-1", 3);
+        assertThat(decisions(this.withSetting.apply("always"))).satisfies(d -> {
+            assertThat(d.url()).isEqualTo(url);
+            assertThat(d.key()).isEqualTo(key);
+            assertThat(d.toString()).doesNotContain(key);
+        });
+        when(this.lake.isGoverned()).thenReturn(true);
+        assertThat(decisions(this.catalogs).url()).isEqualTo(url);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> this.withSetting.apply("never"))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    @DisplayName("ADR 0133: the key of the decisions is that of the current or previous generation, and of no warehouse that is not")
+    void decisionKeys() {
+        when(this.repository.engineSecretGeneration(any(), eq("dwh-1"))).thenReturn(Mono.just(3));
+        assertThat(this.catalogs.decisionKeys(this.tenant, "dwh-1").block()).containsExactly(
+                this.issuer.engineDecisionKey("acme", "dwh-1", 3), this.issuer.engineDecisionKey("acme", "dwh-1", 2));
+        // Not generation 0, unlike the accounts: no engine was ever started with this key before it existed.
+        assertThat(this.issuer.engineDecisionKey("acme", "dwh-1", 3))
+                .isNotEqualTo(this.issuer.engineDecisionKey("other", "dwh-1", 3))
+                .isNotEqualTo(this.issuer.engineDecisionKey("acme", "dwh-2", 3))
+                .isNotEqualTo(this.issuer.engineReaderPassword("acme", "dwh-1", 3))
+                .isNotEqualTo(this.issuer.engineSecret("acme", "dwh-1", 3));
+        when(this.repository.engineSecretGeneration(any(), eq("dwh-1"))).thenReturn(Mono.empty());
+        assertThat(this.catalogs.decisionKeys(this.tenant, "dwh-1").block()).isEmpty();
     }
 }

@@ -52,6 +52,7 @@ public interface RoleRepositoryAdapter {
 
     /** Deletes, in every tenant, the assignments that ended before {@code limit}; returns the number removed. */
     Mono<Long> deleteRoleAssignmentsExpiredBefore(java.time.Instant limit);
+
     /** Dates a change of the tenant's own role; 404 if it is not the tenant's. */
     Mono<Void> touchRole(Tenant tenant, Role role, Instant updated);
 

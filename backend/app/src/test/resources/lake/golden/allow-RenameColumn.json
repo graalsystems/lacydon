@@ -1,0 +1,27 @@
+{
+ "input": {
+  "context": {
+   "identity": {
+    "user": "lakew~user~u2",
+    "groups": []
+   },
+   "softwareStack": {
+    "trinoVersion": "483"
+   },
+   "properties": {
+    "graal.key": "spike-engine-key"
+   },
+   "queryId": "20261224_170350_00061_mtb77"
+  },
+  "action": {
+   "operation": "RenameColumn",
+   "resource": {
+    "table": {
+     "catalogName": "iceberg",
+     "schemaName": "t_1",
+     "tableName": "people"
+    }
+   }
+  }
+ }
+}

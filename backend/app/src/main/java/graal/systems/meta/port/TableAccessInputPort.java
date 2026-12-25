@@ -11,6 +11,7 @@ package graal.systems.meta.port;
 
 import graal.systems.core.Tenant;
 import graal.systems.core.catalog.TableEngine;
+import graal.systems.core.extension.LakeTable;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -28,4 +29,11 @@ public interface TableAccessInputPort {
 
     /** The engine tables the caller may read. */
     Flux<TableEngine> readableEngineTables(Tenant tenant);
+
+    /**
+     * What the catalog knows of this engine table, whoever asks: its row and every column it has ever had, dropped ones
+     * and dropped tables included, with their classifications. No right is checked: this is for what enforces the rights,
+     * never for an answer to a user. Empty: nobody has ever known this name.
+     */
+    Mono<LakeTable> knownTable(Tenant tenant, TableEngine table);
 }

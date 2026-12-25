@@ -55,6 +55,7 @@ public class R2dbcDataWarehouseRepositoryAdapterImpl implements DataWarehouseRep
         dataWarehouse.setDescription(row.get("description", String.class));
         dataWarehouse.setInfrastructureId(row.get("infrastructure_id", String.class));
         dataWarehouse.setIdentityId(row.get("identity_id", String.class));
+        dataWarehouse.setEngineDecisions(Boolean.TRUE.equals(row.get("engine_decisions", Boolean.class)));
 //        dataWarehouse.setInstanceType(row.get("instance_type", String.class));
         dataWarehouse.setOwner(row.get("owner", String.class));
         dataWarehouse.setType(row.get("type", String.class));
@@ -131,7 +132,8 @@ public class R2dbcDataWarehouseRepositoryAdapterImpl implements DataWarehouseRep
                             infrastructure_id,
                             identity_id,
                             labels,
-                            metadata
+                            metadata,
+                            engine_decisions
                         ) values (
                             :id, 
                             :tenant_id, 
@@ -148,7 +150,8 @@ public class R2dbcDataWarehouseRepositoryAdapterImpl implements DataWarehouseRep
                             :infrastructure_id,
                             :identity_id,
                             :labels,
-                            :metadata
+                            :metadata,
+                            :engine_decisions
                         )
                         """)
                 .bind("id", dataWarehouse.getId())
@@ -171,6 +174,7 @@ public class R2dbcDataWarehouseRepositoryAdapterImpl implements DataWarehouseRep
                 }), String.class))
                 .bind("metadata", fromOrEmpty(JsonUtils.toJson(this.objectMapper, dataWarehouse.getMetadata(), new TypeReference<>() {
                 }), String.class))
+                .bind("engine_decisions", dataWarehouse.isEngineDecisions())
                 .then()
                 .thenReturn(dataWarehouse);
     }
@@ -284,6 +288,17 @@ public class R2dbcDataWarehouseRepositoryAdapterImpl implements DataWarehouseRep
                 .bind("id", id)
                 .fetch().rowsUpdated()
                 .map(n -> n > 0);
+    }
+
+    @Override
+    public Mono<Void> setEngineDecisions(Tenant tenant, String id, boolean decisions) {
+        return this.databaseClient
+                .sql("update s_system.datawarehouse set engine_decisions = :decisions where tenant_id = :tenant_id and id = :id")
+                .bind("decisions", decisions)
+                .bind("tenant_id", tenant.getId())
+                .bind("id", id)
+                .fetch().rowsUpdated()
+                .then();
     }
 
     @Override

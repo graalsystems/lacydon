@@ -22,6 +22,8 @@ import graal.systems.core.catalog.CatalogPrincipal;
 import graal.systems.core.catalog.GlossaryTermRef;
 import graal.systems.core.catalog.TableCertification;
 import graal.systems.core.catalog.TableEngine;
+import graal.systems.core.extension.LakeColumn;
+import graal.systems.core.extension.LakeTable;
 import graal.systems.core.json.JsonUtils;
 import graal.systems.meta.StandardErrorCodes;
 import graal.systems.meta.TableSearchFacets;
@@ -409,6 +411,42 @@ public class R2DbcTableRepositoryAdapterImpl implements TableRepositoryAdapter {
                 .defaultIfEmpty(false);
     }
 
+    @Transactional(readOnly = true)
+    @Override
+    public Mono<LakeTable> findKnownTable(Tenant tenant, TableEngine table) {
+        if (table.catalog() == null || table.namespace() == null || table.name() == null) {
+            return Mono.empty();
+        }
+        // The active row first: it gives the identifier. The columns of every row count.
+        return this.databaseClient.sql("""
+                        select t.id, t.engine_uuid, coalesce(f.technical_name, f.name) as column_name,
+                               coalesce(f.trino_type, f.type) as column_type, f.classification, f.engine_field_id
+                        from s_meta."table" t
+                        left join s_meta.field f on f.tenant_id = t.tenant_id and f.table_id = t.id
+                        where t.tenant_id = :tenant_id and t.engine_catalog = :catalog and t.engine_namespace = :namespace
+                        and t.engine_name = :name
+                        order by case when t.status = 'active' then 0 else 1 end, t.created, t.id, f.position, column_name
+                        """)
+                .bind("tenant_id", tenant.getId())
+                .bind("catalog", table.catalog())
+                .bind("namespace", table.namespace())
+                .bind("name", table.name())
+                .map((row, meta) -> new KnownColumn(row.get("id", String.class), row.get("engine_uuid", String.class),
+                        row.get("column_name", String.class), row.get("column_type", String.class),
+                        row.get("classification", String.class), row.get("engine_field_id", Integer.class)))
+                .all()
+                .collectList()
+                .filter(rows -> !rows.isEmpty())
+                .map(rows -> new LakeTable(rows.getFirst().tableId(), table, rows.stream()
+                        .filter(row -> row.name() != null)
+                        .map(row -> new LakeColumn(row.name(), row.type(), row.classification(), true, row.fieldId()))
+                        .distinct()
+                        .toList(), rows.getFirst().uuid()));
+    }
+
+    private record KnownColumn(String tableId, String uuid, String name, String type, String classification, Integer fieldId) {
+    }
+
     /** The queryable engine tables of the granted tables: the one definition of "readable by the engine". */
     private DatabaseClient.GenericExecuteSpec engineTables(String select, Tenant tenant, GrantedResources granted, String and) {
         DatabaseClient.GenericExecuteSpec spec = this.databaseClient.sql(select + """
@@ -429,6 +467,17 @@ public class R2DbcTableRepositoryAdapterImpl implements TableRepositoryAdapter {
                 .bind("database_id", database.getId())
                 .bind("name", idOrName)
                 .bind("id", idOrName)
+                .map(this.tableMapper)
+                .one();
+    }
+
+    @Override
+    public Mono<Table> findTableById(Tenant tenant, Database database, String id) {
+        return this.databaseClient
+                .sql(SELECT + " where t.tenant_id = :tenant_id and t.database_id = :database_id and t.id = :id")
+                .bind("tenant_id", tenant.getId())
+                .bind("database_id", database.getId())
+                .bind("id", id)
                 .map(this.tableMapper)
                 .one();
     }

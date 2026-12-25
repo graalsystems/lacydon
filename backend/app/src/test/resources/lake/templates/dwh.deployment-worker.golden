@@ -1,0 +1,127 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dw-13c0b1b32c0b0188d7edd63b74964d712f9c1da1-worker
+  namespace: team-data
+  labels:
+    tenant_id: "energie-demo"
+    datawarehouse_id: "5c4d3e2f-1a0b-4c9d-8e7f-6a5b4c3d2e1f"
+    type: trino
+    component: worker
+    instance_type: "Standard_General_G4_v1"
+spec:
+  replicas: 0
+  revisionHistoryLimit: 2
+  strategy:
+    type: RollingUpdate
+  selector:
+    matchLabels:
+      app: dw-13c0b1b32c0b0188d7edd63b74964d712f9c1da1
+      component: worker
+  template:
+    metadata:
+      labels:
+        tenant_id: "energie-demo"
+        datawarehouse_id: "5c4d3e2f-1a0b-4c9d-8e7f-6a5b4c3d2e1f"
+        type: trino
+        app: dw-13c0b1b32c0b0188d7edd63b74964d712f9c1da1
+        component: worker
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: trino
+          image: registry.example.com/graal-runtime/trino:feb0d76c4371fd612afe52edffdaf33c3107efeb@sha256:a9e76033629e7013c9d03f0385fbe3ef13a263801c7b7343eaa27833a6c59715
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            privileged: false
+            readOnlyRootFilesystem: true
+            runAsUser: 1000
+            runAsNonRoot: true
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          startupProbe:
+            exec:
+              command: ["sh", "-c", "curl -sf http://localhost:8080/v1/info | grep -q '\"starting\":false'"]
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 60
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "curl -sf http://localhost:8080/v1/info | grep -q '\"starting\":false'"]
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /v1/info
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          env:
+            - name: TRINO_SHARED_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: dw-13c0b1b32c0b0188d7edd63b74964d712f9c1da1-auth
+                  key: shared-secret
+            - name: ICEBERG_CREDENTIAL
+              valueFrom:
+                secretKeyRef:
+                  name: dw-13c0b1b32c0b0188d7edd63b74964d712f9c1da1-auth
+                  key: iceberg-credential
+          resources:
+            limits:
+              cpu: "2"
+              memory: 8192Mi
+            requests:
+              cpu: "2"
+              memory: 8192Mi
+          volumeMounts:
+            - name: config
+              mountPath: /etc/trino
+              readOnly: true
+            - name: data
+              mountPath: /data/engine
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          projected:
+            sources:
+              - configMap:
+                  name: dw-13c0b1b32c0b0188d7edd63b74964d712f9c1da1-config
+                  items:
+                    - key: config-worker.properties
+                      path: config.properties
+                    - key: node.properties
+                      path: node.properties
+                    - key: jvm.config
+                      path: jvm.config
+                    - key: log.properties
+                      path: log.properties
+                    - key: tpch.properties
+                      path: catalog/tpch.properties
+                    - key: iceberg.properties
+                      path: catalog/iceberg.properties
+        - name: data
+          emptyDir:
+            sizeLimit: 2Gi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 1Gi

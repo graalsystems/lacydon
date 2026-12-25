@@ -236,6 +236,14 @@ public final class IcebergOidcIssuer {
     }
 
     /**
+     * The key the dedicated Trino of a warehouse puts in each question it asks graal-api before a read (ADR 0133): another
+     * HKDF subkey (label {@code engine-decisions}), for one tenant, one warehouse, one generation.
+     */
+    public String engineDecisionKey(String tenantId, String dwhId, int generation) {
+        return derive("engine-decisions", tenantId, generational(dwhId, generation));
+    }
+
+    /**
      * The message of a derivation that follows the generation; generation 0 keeps the one from before follow-up 2 of
      * ADR 0113.
      */

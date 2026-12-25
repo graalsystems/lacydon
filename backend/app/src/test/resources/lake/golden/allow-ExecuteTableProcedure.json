@@ -1,0 +1,30 @@
+{
+ "input": {
+  "context": {
+   "identity": {
+    "user": "lakew~user~u2",
+    "groups": []
+   },
+   "softwareStack": {
+    "trinoVersion": "483"
+   },
+   "properties": {
+    "graal.key": "spike-engine-key"
+   },
+   "queryId": "20261224_170343_00055_mtb77"
+  },
+  "action": {
+   "operation": "ExecuteTableProcedure",
+   "resource": {
+    "function": {
+     "functionName": "OPTIMIZE"
+    },
+    "table": {
+     "catalogName": "iceberg",
+     "schemaName": "t_1",
+     "tableName": "people"
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,27 @@
+{
+ "input": {
+  "context": {
+   "identity": {
+    "user": "lakew~user~u2",
+    "groups": []
+   },
+   "softwareStack": {
+    "trinoVersion": "483"
+   },
+   "properties": {
+    "graal.key": "spike-engine-key"
+   },
+   "queryId": "20261224_170331_00046_mtb77"
+  },
+  "action": {
+   "operation": "InsertIntoTable",
+   "resource": {
+    "table": {
+     "catalogName": "iceberg",
+     "schemaName": "t_1",
+     "tableName": "copy_u2"
+    }
+   }
+  }
+ }
+}

@@ -13,7 +13,9 @@ import graal.systems.core.Tenant;
 import graal.systems.system.TenantSchemas;
 import graal.systems.system.adapter.DataWarehouseRepositoryAdapter;
 import graal.systems.system.adapter.DedicatedEngineCatalogAdapter;
+import graal.systems.system.adapter.EngineDecisionKeysAdapter;
 import graal.systems.system.adapter.EngineWriterCredentialsAdapter;
+import graal.systems.system.port.LakeAccessInputPort;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
@@ -53,7 +55,7 @@ import java.util.Set;
  * </ul>
  */
 @Slf4j
-public class DedicatedIcebergCatalogs implements DedicatedEngineCatalogAdapter, EngineWriterCredentialsAdapter {
+public class DedicatedIcebergCatalogs implements DedicatedEngineCatalogAdapter, EngineWriterCredentialsAdapter, EngineDecisionKeysAdapter {
 
     /** The name of the catalog in the engine, and of the {@code iceberg.properties} file. */
     public static final String CATALOG = "iceberg";
@@ -63,11 +65,22 @@ public class DedicatedIcebergCatalogs implements DedicatedEngineCatalogAdapter, 
     private final boolean pathStyle;
     private final ObjectProvider<DataWarehouseRepositoryAdapter> warehouses;
     private final int apiPort;
+    private final ObjectProvider<LakeAccessInputPort> lake;
+    /** {@code always}: engines ask before each read even when no module narrows or records them. */
+    private final boolean decisionsAlways;
 
     public DedicatedIcebergCatalogs(ObjectProvider<PolarisCatalog> polaris, ObjectProvider<IcebergCatalogs> catalogs,
                                     @Value("${graal.iceberg.s3-path-style:true}") boolean pathStyle,
                                     ObjectProvider<DataWarehouseRepositoryAdapter> warehouses,
-                                    @Value("${graal.datawarehouse.iceberg.api-port:8080}") int apiPort) {
+                                    @Value("${graal.datawarehouse.iceberg.api-port:8080}") int apiPort,
+                                    ObjectProvider<LakeAccessInputPort> lake,
+                                    @Value("${graal.lake.engine-decisions:auto}") String engineDecisions) {
+        String mode = StringUtils.defaultIfBlank(StringUtils.trim(engineDecisions), "auto");
+        if (!"auto".equals(mode) && !"always".equals(mode)) {
+            throw new IllegalStateException("graal.lake.engine-decisions is auto or always, not " + mode);
+        }
+        this.lake = lake;
+        this.decisionsAlways = "always".equals(mode);
         this.polaris = polaris;
         this.catalogs = catalogs;
         this.pathStyle = pathStyle;
@@ -120,9 +133,13 @@ public class DedicatedIcebergCatalogs implements DedicatedEngineCatalogAdapter, 
             String credential = IcebergOidcIssuer.subjectOf(tenantId, PolarisCatalog.enginePrincipalId(dwhId))
                     + ":" + issuer.engineSecret(tenantId, dwhId, g);
             // ADR 0113, follow-up 2: graal_writer and graal_reader accounts follow the SAME generation as the engine secret.
+            LakeAccessInputPort reads = this.lake.getIfAvailable();
+            Decisions decisions = this.decisionsAlways || (reads != null && reads.isGoverned())
+                    ? new Decisions(api + "/api/v1/lake-decisions/" + tenantId + "/" + dwhId, issuer.engineDecisionKey(tenantId, dwhId, g))
+                    : null;
             return Optional.of(new Resolved(model, credential, issuer.engineWriterPassword(tenantId, dwhId, g),
                     issuer.engineReaderPassword(tenantId, dwhId, g),
-                    Set.of(hostPort(storage.endpoint()))));
+                    Set.of(hostPort(storage.endpoint())), decisions));
         });
     }
 
@@ -181,6 +198,25 @@ public class DedicatedIcebergCatalogs implements DedicatedEngineCatalogAdapter, 
     @Override
     public Mono<List<String>> readerPasswords(Tenant tenant, String dataWarehouseId) {
         return candidates(tenant, dataWarehouseId, IcebergOidcIssuer::engineReaderPassword);
+    }
+
+    /**
+     * The current generation and the previous one (an engine being replaced after a rotation), never generation 0 by
+     * default: unlike the passwords, no engine carries a key that was not rewritten with its generation. A warehouse
+     * without a row has no engine to answer.
+     */
+    @Override
+    public Mono<List<String>> decisionKeys(Tenant tenant, String dwhId) {
+        PolarisCatalog catalog = restCatalog();
+        DataWarehouseRepositoryAdapter repository = this.warehouses.getIfAvailable();
+        if (catalog == null || repository == null) {
+            return Mono.just(List.of());
+        }
+        return repository.engineSecretGeneration(tenant, dwhId)
+                .map(g -> new LinkedHashSet<>(List.of(g, Math.max(0, g - 1))).stream()
+                        .map(gen -> catalog.issuer().engineDecisionKey(tenant.getId(), dwhId, gen))
+                        .toList())
+                .defaultIfEmpty(List.of());
     }
 
     /** The derivation of an engine account password, for a generation. */
