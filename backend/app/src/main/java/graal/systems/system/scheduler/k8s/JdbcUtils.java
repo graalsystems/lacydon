@@ -161,7 +161,7 @@ public abstract class JdbcUtils {
         } else if (rawOptions instanceof SnowflakeOptions) {
             return "net.snowflake.client.jdbc.SnowflakeDriver";
         } else if (rawOptions instanceof DB2Options) {
-            return "com.ibm.db2.jdbc.app.DB2Driver";
+            return "com.ibm.db2.jcc.DB2Driver";
         } else if (rawOptions instanceof StarburstOptions) {
             return "io.trino.jdbc.TrinoDriver";
         } else if (rawOptions instanceof TrinoOptions) {

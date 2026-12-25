@@ -107,6 +107,14 @@ class DatabaseMigrationTlsUrlTest {
     }
 
     @Test
+    @DisplayName("DB2: the driver of jdbc:db2://host:port/database is JCC's, as in graal-api")
+    void db2Driver() {
+        DataWarehouse dw = new DataWarehouse();
+        dw.setOptions(new DB2Options());
+        assertThat(JdbcUtils.getDriver(dw)).isEqualTo("com.ibm.db2.jcc.DB2Driver");
+    }
+
+    @Test
     @DisplayName("an ssl_mode nobody knows: the run is not rendered, never a connection in clear")
     void unknownModeIsRefused() {
         assertThatThrownBy(() -> postgresql("prefer")).isInstanceOf(IllegalStateException.class);
