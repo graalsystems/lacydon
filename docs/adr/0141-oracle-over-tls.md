@@ -20,6 +20,10 @@ use an Oracle database in a connection or a warehouse.
 - **The name check is the driver's** (`oracle.net.ssl_server_dn_match`, written out, weak match off). Measured
   with ojdbc 23.26.3: it accepts a DNS or IP subject alternative name, or the CN even when other names are
   listed; it refuses a CN equal to the service name. That CN tolerance is wider than pgjdbc's rule.
+- **Every host the driver dials passes the destination rule**, in clear too. An Oracle listener may answer with a
+  redirect; the driver followed it to any address, `127.0.0.1` included. The builder's host name resolver now
+  applies `DestinationPolicy` and returns the addresses it checked. The driver itself refuses a redirect from
+  `tcps` to `tcp`.
 - **Jobs get a URL, so they get the driver's default check.** `jdbc:oracle:thin:@tcps://…` cannot say "accept
   any certificate": a job under `require` still checks the chain on its own trust store, and fails on a
   self-signed certificate. It never goes in clear instead. The DSN variable starts with `tcps://`: with
@@ -29,7 +33,9 @@ use an Oracle database in a connection or a warehouse.
 
 `OracleTlsContainerTest` runs against Oracle Free 23 with a TCPS listener of its own, and asks the database which
 protocol it sees. The image has `orapki` but no Java to run it: the test builds the auto-login wallet with
-Oracle's PKI library (`oraclepki`, test scope, same terms as ojdbc11) and copies it in.
+Oracle's PKI library (`oraclepki`, test scope, same terms as ojdbc11) and copies it in. `OracleRedirectTest`
+answers the real driver with redirect packets.
 
-Not covered: client certificates, a private authority per connection, a RAC or SCAN listener, a job run on a
-cluster.
+Not covered: client certificates, a private authority per connection, a RAC or SCAN listener (whose node
+addresses must pass the destination rule: open their range with `graal.connections.allowed-cidrs`), a redirect
+received by python-oracledb or by a Spark executor, a job run on a cluster.

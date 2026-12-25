@@ -10,18 +10,21 @@ package graal.systems.system.sql;
  */
 
 import graal.systems.core.InternalException;
+import graal.systems.core.net.DestinationPolicy;
 import graal.systems.system.OracleOptions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.net.InetAddress;
+import java.net.UnknownHostException;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * A TNS connect descriptor is a language of its own, which the driver reads wherever a URL goes on: nothing a user
- * declares may carry it (ADR 0141).
+ * declares may carry it (ADR 0141). And the destination rule applied to each host the driver asks for.
  */
 class OracleDescriptorTest {
 
@@ -71,6 +74,24 @@ class OracleDescriptorTest {
     void unknownModeFailsClosed() {
         assertThat(OracleOptions.jobJdbcUrl("db.example", 2484, "svc", "preferred"))
                 .startsWith("jdbc:oracle:thin:@tcps://").endsWith("ssl_server_dn_match=true");
+    }
+
+    @Test
+    @DisplayName("each host the driver asks for passes the destination rule, resolved once")
+    void everyDialedHost() throws Exception {
+        AtomicInteger resolutions = new AtomicInteger();
+        InetAddress[] out = OracleTransport.checked("db.example", name -> {
+            resolutions.incrementAndGet();
+            return PUBLIC.resolve(name);
+        }, DestinationPolicy.STRICT);
+        assertThat(out).extracting(InetAddress::getHostAddress).containsExactly("203.0.113.7");
+        assertThat(resolutions).hasValue(1);
+        for (String internal : new String[]{"127.0.0.1", "10.0.0.5", "169.254.169.254"}) {
+            assertThatThrownBy(() -> OracleTransport.checked(internal, InetAddress::getAllByName, DestinationPolicy.STRICT))
+                    .as(internal).isInstanceOf(UnknownHostException.class);
+        }
+        assertThatThrownBy(() -> OracleTransport.checked("kubernetes.default.svc", PUBLIC, DestinationPolicy.STRICT))
+                .isInstanceOf(UnknownHostException.class);
     }
 
     private static void assertInvalid(OracleOptions options) {

@@ -114,7 +114,7 @@ final class ExternalJdbc {
          * The connector an Oracle database is opened with ({@link OracleTransport}); a replaced connector stays
          * itself.
          */
-        default Connector oracle(boolean trustAnyCertificate) {
+        default Connector oracle(DestinationPolicy.Resolver resolver, DestinationPolicy policy, boolean trustAnyCertificate) {
             return this;
         }
     }
@@ -127,8 +127,8 @@ final class ExternalJdbc {
         }
 
         @Override
-        public Connector oracle(boolean trustAnyCertificate) {
-            return (url, properties) -> OracleTransport.open(url, properties, trustAnyCertificate);
+        public Connector oracle(DestinationPolicy.Resolver resolver, DestinationPolicy policy, boolean trustAnyCertificate) {
+            return (url, properties) -> OracleTransport.open(url, properties, resolver, policy, trustAnyCertificate);
         }
     };
 
@@ -242,7 +242,7 @@ final class ExternalJdbc {
             return "jdbc:mariadb://" + authority + "/" + database;
         } else if (o instanceof OracleOptions) {
             // EZConnect, the database is the SERVICE NAME (FREEPDB1, ORCLPDB1…). Encrypted: the tcps protocol
-            // (ADR 0141).
+            // (ADR 0141), which the driver never leaves, redirects of the listener included.
             return OracleOptions.jdbcUrl(authority, database, sslMode(o));
         } else if (o instanceof DB2Options) {
             return "jdbc:db2://" + authority + "/" + database;
@@ -559,7 +559,7 @@ final class ExternalJdbc {
         // A driver provided by the operator (DB2) registers with DriverManager on first use.
         ExternalDrivers.available(driver(options));
         Connector opening = options instanceof OracleOptions oracle
-                ? connector.oracle("require".equals(sslMode(oracle)))
+                ? connector.oracle(resolver, policy, "require".equals(sslMode(oracle)))
                 : connector;
         try {
             // ADR 0140: a declared kind states no time limit the platform can rely on, it sets its own.

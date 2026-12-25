@@ -9,13 +9,16 @@ package graal.systems.system.sql;
  * #L%
  */
 
+import graal.systems.core.net.DestinationPolicy;
 import oracle.jdbc.pool.OracleDataSource;
 
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLEngine;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.X509ExtendedTrustManager;
+import java.net.InetAddress;
 import java.net.Socket;
+import java.net.UnknownHostException;
 import java.security.GeneralSecurityException;
 import java.security.cert.X509Certificate;
 import java.sql.Connection;
@@ -23,27 +26,50 @@ import java.sql.SQLException;
 import java.util.Properties;
 
 /**
- * Opens an Oracle connection through the driver's connection builder rather than {@code DriverManager}: for
- * {@code ssl_mode=require}, the driver has no property that accepts any certificate, only a TLS context given to
- * the builder (ADR 0141). {@code verify} sets no context: the driver's own, on the JVM's trust store. Nothing is
- * written to disk: no wallet, no key store.
+ * Opens an Oracle connection through the driver's connection builder rather than {@code DriverManager}, which can
+ * carry neither of the two things needed here (ADR 0141):
+ * <ul>
+ *   <li>a <b>resolver</b> the driver asks for EVERY host it is about to dial. An Oracle listener may answer with a
+ *       redirect to another address: the destination rule that was applied to the declared host applies to that one
+ *       too, and the driver connects to the addresses that were checked;</li>
+ *   <li>for {@code ssl_mode=require}, a TLS context that accepts any certificate (the driver has no property for
+ *       it). {@code verify} sets no context: the driver's own, on the JVM's trust store.</li>
+ * </ul>
+ * Nothing is written to disk: no wallet, no key store.
  */
 final class OracleTransport {
 
     private OracleTransport() {
     }
 
-    static Connection open(String url, Properties properties, boolean trustAnyCertificate) throws SQLException {
+    static Connection open(String url, Properties properties, DestinationPolicy.Resolver resolver,
+                           DestinationPolicy policy, boolean trustAnyCertificate) throws SQLException {
         OracleDataSource source = new OracleDataSource();
         source.setURL(url);
         source.setConnectionProperties(properties);
         var builder = source.createConnectionBuilder()
                 .user(properties.getProperty("user"))
-                .password(properties.getProperty("password"));
+                .password(properties.getProperty("password"))
+                .hostnameResolver(host -> checked(host, resolver, policy));
         if (trustAnyCertificate) {
             builder.sslContext(unverified());
         }
         return builder.build();
+    }
+
+    /**
+     * The addresses of a host the driver wants to dial, resolved ONCE: those that pass the destination rule are
+     * those it connects to.
+     */
+    static InetAddress[] checked(String host, DestinationPolicy.Resolver resolver, DestinationPolicy policy)
+            throws UnknownHostException {
+        InetAddress[] addresses = resolver.resolve(host);
+        try {
+            policy.check(host, name -> addresses);
+        } catch (DestinationPolicy.RefusedDestinationException e) {
+            throw new UnknownHostException(e.getMessage());
+        }
+        return addresses;
     }
 
     /** {@code require}: encrypted, the certificate of the server is not looked at, like the other databases. */
