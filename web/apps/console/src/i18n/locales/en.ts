@@ -27,6 +27,7 @@ import {
   preferencesEn,
   projectMetricsEn,
   projectSettingsEn,
+  projectDefinitionsEn,
   warehouseManageEn,
 } from './gestures.en';
 
@@ -3122,6 +3123,7 @@ export const en: DeepStrings<typeof fr> = {
   glossary: glossaryEn,
   // 2026-10-23 — gaps with the Angular console: `gestures.en.ts`.
   projectSettings: projectSettingsEn,
+  projectDefinitions: projectDefinitionsEn,
   projectMetrics: projectMetricsEn,
   bucketManage: bucketManageEn,
   warehouseManage: warehouseManageEn,

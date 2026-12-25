@@ -30,6 +30,7 @@ import {
   preferencesFr,
   projectMetricsFr,
   projectSettingsFr,
+  projectDefinitionsFr,
   warehouseManageFr,
 } from './gestures.fr';
 
@@ -3203,6 +3204,7 @@ export const fr = {
   // 2026-10-23 — gaps with the Angular console (project settings and metrics, buckets,
   // warehouses, preferences): `gestures.fr.ts`.
   projectSettings: projectSettingsFr,
+  projectDefinitions: projectDefinitionsFr,
   projectMetrics: projectMetricsFr,
   bucketManage: bucketManageFr,
   warehouseManage: warehouseManageFr,
