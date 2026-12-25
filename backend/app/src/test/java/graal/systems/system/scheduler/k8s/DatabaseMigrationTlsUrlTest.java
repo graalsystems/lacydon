@@ -12,7 +12,9 @@ package graal.systems.system.scheduler.k8s;
 import graal.systems.system.DB2Options;
 import graal.systems.system.DataWarehouse;
 import graal.systems.system.ExternalDataWarehouseOptions;
+import graal.systems.system.ModuleOptions;
 import graal.systems.system.PostgreSQLOptions;
+import graal.systems.system.SqlServerOptions;
 import graal.systems.system.SynapseOptions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -112,6 +114,21 @@ class DatabaseMigrationTlsUrlTest {
         DataWarehouse dw = new DataWarehouse();
         dw.setOptions(new DB2Options());
         assertThat(JdbcUtils.getDriver(dw)).isEqualTo("com.ibm.db2.jcc.DB2Driver");
+    }
+
+    @Test
+    @DisplayName("a kind declared by a module: the migration is refused under the name of the kind, not of a class")
+    void declaredKindHasNoDriver() {
+        ModuleOptions options = new ModuleOptions();
+        options.setKind("acme-db");
+        assertThatThrownBy(() -> url(options, 30015, "require", "external"))
+                .hasMessageContaining("a database migration has no driver for a data warehouse of kind acme-db");
+        DataWarehouse dw = new DataWarehouse();
+        dw.setOptions(options);
+        assertThatThrownBy(() -> JdbcUtils.getDriver(dw)).hasMessageContaining("of kind acme-db");
+        // Nor for an engine of the platform that the image has no driver for.
+        dw.setOptions(new SqlServerOptions());
+        assertThatThrownBy(() -> JdbcUtils.getDriver(dw)).hasMessageContaining("of kind SqlServer");
     }
 
     @Test

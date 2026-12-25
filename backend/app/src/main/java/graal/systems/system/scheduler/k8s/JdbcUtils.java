@@ -55,7 +55,19 @@ public abstract class JdbcUtils {
                     443,
                     "default");
         }
-        throw new IllegalStateException("Unexpected value: " + dataWarehouse.getOptions().getClass());
+        throw noDriver(dataWarehouse);
+    }
+
+    /**
+     * A migration runs in an image that only holds drivers of the platform's own engines. A kind declared by a module
+     * (ADR 0140) is refused under the name the user knows, like an engine nobody migrates.
+     */
+    private static RuntimeException noDriver(DataWarehouse dataWarehouse) {
+        Object options = dataWarehouse.getOptions();
+        String kind = options instanceof ModuleOptions module ? module.getKind()
+                : options == null ? "unknown" : options.getClass().getSimpleName().replace("Options", "");
+        return StandardErrorCodes.INVALID_DEFINITION.wrapAsException(
+                "a database migration has no driver for a data warehouse of kind " + kind);
     }
 
     /** The {@code ssl_mode} of a warehouse, as {@code ExternalJdbc} reads it: null when nobody chose one. */
@@ -167,6 +179,6 @@ public abstract class JdbcUtils {
         } else if (rawOptions instanceof TrinoOptions) {
             return "io.trino.jdbc.TrinoDriver";
         }
-        throw new IllegalStateException("Unexpected value: " + dataWarehouse.getOptions().getClass());
+        throw noDriver(dataWarehouse);
     }
 }
