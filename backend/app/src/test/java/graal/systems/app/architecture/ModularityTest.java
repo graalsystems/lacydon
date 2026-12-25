@@ -52,7 +52,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ModularityTest {
 
     static final String MODULITH_DISCREPANCIES = "src/test/resources/architecture/modulith-gaps.txt";
-    static final String DEPENDENCY_DISCREPANCIES = "src/test/resources/architecture/dependances-entre-contextes.txt";
+    static final String DEPENDENCY_DISCREPANCIES = "src/test/resources/architecture/dependencies-between-contexts.txt";
 
     /** Line numbers change at each edit of a file: they are removed from the deviations. */
     private static final Pattern LINE = Pattern.compile("\\((\\w+\\.java):\\d+\\)");

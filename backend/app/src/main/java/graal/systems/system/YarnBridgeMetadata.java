@@ -23,6 +23,13 @@ public final class YarnBridgeMetadata {
     public static final String BUCKET = "bucket";
     public static final String INSTANCE_TYPE = "instance_type";
 
+    /**
+     * Labels of the job of an application: its bridge, and the bucket whose keys the run receives. Here
+     * too, because the Kubernetes scheduler reads them and an adapter does not depend on another one.
+     */
+    public static final String LABEL_BRIDGE = "graal.systems/yarn-bridge";
+    public static final String LABEL_BUCKET = "graal.systems/yarn-bucket";
+
     private YarnBridgeMetadata() {
     }
 

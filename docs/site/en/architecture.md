@@ -14,8 +14,9 @@ The Data Platform installs into **two namespaces** of your Kubernetes cluster:
   workspaces run.
 
 The installation creates **no CRDs**, requires **no cluster-admin rights**, and creates no
-namespace, `ServiceAccount` or `RoleBinding` itself: those objects are provided by your platform
-team (an execution `ServiceAccount`, a namespaced `Role`).
+namespace, `Role` or `RoleBinding`: your platform team provides those, with the execution
+`ServiceAccount`. The only accounts the chart creates are those of its own pods, in the application
+namespace.
 
 ## Pods
 

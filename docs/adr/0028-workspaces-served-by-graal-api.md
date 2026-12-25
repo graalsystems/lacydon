@@ -166,6 +166,8 @@ And, for A, **where to serve the workspace**:
 - **Tickets**: the memory of consumed tickets is local to the process. With several
   graal-api replicas, a ticket could be replayed once per replica during its 60 s.
   Dev runs with one replica. To be revisited (shared state) before moving to several.
+  **Note of 2026-12-24**: done. The consumed tickets are now in the database, so a ticket is
+  exchanged once whatever the number of replicas.
 - **Load**: all workspace traffic goes through graal-api. It is enough for a few dozen
   workspaces; beyond that, the relay will be extracted into a dedicated component, without changing its shape.
 - **Dated debt (2026-10-02) — rotation of the derived credential**: it is valid for the whole life of

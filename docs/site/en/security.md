@@ -16,8 +16,8 @@ dedicated platform-side tests (`RbacIT`).
 
 The MCP server exposes read tools (list projects, jobs, the catalog, costs…) and write tools
 (upload code, create, run and schedule a job). **No deletion tool is enabled by default.** Each
-agent acts under a **service account** with limited rights, and every action is notified live in
-the console (the "Agents" feed).
+agent acts under a **service account** with limited rights, and every write action is notified
+live in the console (the "Agents" feed).
 
 The LLM that drives the agents remains your choice: tool results pass through it, which is a
 setting to tune based on the sensitivity of your data. MCP is an open protocol, donated by Anthropic

@@ -44,7 +44,7 @@ elles se complètent.
 - **Notebooks** : Jupyter, VS Code et RStudio dans le navigateur, derrière votre SSO.
 - **Machine learning** : expériences et registre de modèles, compatibles avec le client MLflow.
 - **Agents IA (MCP)** : des outils de lecture et d'écriture sous le compte de l'agent, aucun outil
-  de suppression activé par défaut, chaque action attribuée et notifiée.
+  de suppression activé par défaut, chaque écriture attribuée et notifiée.
 - **Gouvernance** : rôles et droits par projet, groupes, audit, coûts par projet.
 
 Le détail, famille par famille, avec les pages qui en parlent :

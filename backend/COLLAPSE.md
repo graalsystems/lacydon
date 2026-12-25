@@ -107,8 +107,9 @@ docker run --rm --read-only --tmpfs /tmp:rw,noexec,nosuid,size=256m \
 # GET /actuator/health/liveness -> 200
 ```
 
-A single replica, `Recreate` strategy in the chart: websocket, watcher and cron are in memory.
-Nothing in `app` assumes multiple replicas.
+At the time of the merge: a single replica, `Recreate` strategy in the chart, because websocket,
+watcher and cron were in memory. Since then several replicas are supported and the chart deploys in
+`RollingUpdate` without surge, with one replica by default (`deploy/graal/values.yaml`, `api`).
 
 ## 6. C8: the merge into three POMs (2026-09-28 → 29)
 

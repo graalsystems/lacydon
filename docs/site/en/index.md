@@ -42,7 +42,7 @@ together.
 - **Notebooks**: Jupyter, VS Code and RStudio in the browser, behind your SSO.
 - **Machine learning**: experiments and model registry, compatible with the MLflow client.
 - **AI agents (MCP)**: read and write tools under the agent's own account, no deletion tool
-  enabled by default, every action attributed and notified.
+  enabled by default, every write attributed and notified.
 - **Governance**: roles and rights per project, groups, audit, costs per project.
 
 The detail, family by family, with the pages that cover each one:
