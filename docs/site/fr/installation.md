@@ -114,6 +114,11 @@ redémarrage. Deux cas demandent un geste :
 - **un stockage dont le nom rend d'autres adresses à chaque réponse**, comme le point d'accès public d'un grand cloud :
   ouvrez ses plages avec une NetworkPolicy à vous.
 
+Un moteur prend ses règles d'accès et ses adresses (l'API, le stockage) de la plateforme **quand il démarre**. Après une mise
+à jour de la plateforme, ou quand l'un de ces noms change, redémarrez chaque moteur dédié : depuis la page de l'entrepôt dans
+la console, ou avec `POST /datawarehouses/{id}/rotate`. Un moteur créé avant que la plateforme serve le lac est à recréer pour
+le lire.
+
 Conséquence pratique : **la Data Platform ne peut pas s'installer avec un compte cluster-admin par accident**,
 et un audit de vos habilitations n'a pas à faire confiance à notre documentation — le rendu du chart
 se relit.

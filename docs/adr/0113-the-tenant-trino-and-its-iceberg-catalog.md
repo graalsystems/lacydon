@@ -48,7 +48,7 @@ within the namespace `t_<tenant>`.
   generation): the relay refuses a token of a stale generation. The token endpoint answers a uniform 401 (tenant or warehouse absent,
   wrong secret): no enumeration oracle. A SQL run freezes the warehouse validated by `prepare` and `start` re-reads it by id.
 - ALREADY deployed engines must be RECREATED: their `password.db` and their rules do not have the `graal_reader` account, reading the lake
-  would fail there until then.
+  would fail there until then (since 2026-12-25 a restart is enough, follow-up 5).
 - the operator's infrastructure: the engine Role grants `patch` on Secrets (rewriting the secret at startup and at rotation); to be carried in the infra PR.
 - On the operator's infrastructure side: engine Role, quota and egress (relay + RGW) to be described in a separate PR.
 
@@ -91,12 +91,25 @@ within the namespace `t_<tenant>`.
    - No new right: the Role creates and deletes NetworkPolicies, it modifies none ([ADR 0019](0019-one-networkpolicy-per-run.md)).
      Policies add up, so there is no instant without isolation, whatever two replicas do at the same moment.
    - The name comes from the settings of the platform, never from the objects of the engine: whoever can write its ConfigMap
-     opens nothing. An engine set up for another storage than today's keeps the rules it has: recreate it.
+     opens nothing. An engine set up for another storage than today's keeps the rules it has, until it is restarted
+     (follow-up 5).
    - Limits. An engine created before keeps, in the policy that isolates it, the addresses of its creation, until it is
      recreated. The addresses of a `hive` catalog
      ([ADR 0106](0106-the-hive-metastore-is-read-by-a-minimal-thrift-client.md)) stay those of the creation, like the rest of its
      configuration. A storage whose name gives other addresses at every answer (the public endpoint of a large cloud) is not
      followed fast enough: open its ranges with a NetworkPolicy of yours, they add up.
+5. **A restart gives an engine today's access rules and addresses.** A restart (`start` of a stopped engine, or
+   `POST /datawarehouses/{id}/rotate`) renewed the secrets of an engine and left it the configuration of its creation: a rule
+   corrected by a release, graal-api or the storage under another name never reached the engines that existed.
+   - Its ConfigMap is written again when something of it changed: `rules.json` and the access-control files whole; in
+     `iceberg.properties`, today's value of each setting the file has. Nothing else: the pods keep the image they were created
+     with, and a setting that image does not know would keep them from starting.
+   - What cannot be written (an instance type no longer offered, a `hive` connection that is gone) does not keep the engine
+     from restarting: it keeps the configuration it has, and the log says so. An engine that has to start asking graal-api
+     ([ADR 0133](0133-the-engine-asks-before-each-read.md)) does fail: every read would be refused.
+   - Limits. The policy that isolates the engine is never written again: a graal-api moved to another namespace or another
+     port means creating the engines again. An engine created before the platform served the lake stays without it. A platform
+     that does not serve the lake leaves its engines the configuration of their creation.
 
 ### What remains
 
