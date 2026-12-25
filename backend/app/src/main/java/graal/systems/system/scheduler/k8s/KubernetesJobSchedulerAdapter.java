@@ -3219,7 +3219,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                         .flatMap(found -> {
                             warnUnmatched(subject, "infrastructure", everywhere, infrastructureIds, found.stream().map(Infrastructure::getId).toList());
                             return Flux.fromIterable(found)
-                                    .flatMap(i -> cleanBounded(tenant, subject, "l'infrastructure", i.getId(), i.getName(), (KubernetesTarget) i.getTarget()))
+                                    .flatMap(i -> cleanBounded(tenant, subject, "the infrastructure", i.getId(), i.getName(), (KubernetesTarget) i.getTarget()))
                                     .then();
                         }),
                 deviceIds.isEmpty() && !everywhere ? Mono.empty() : asTenantSystem(tenant, this.deviceManagerInputPort.findAllDevices(tenant))
