@@ -7,9 +7,11 @@ import graal.systems.ai.port.LlmGatewayInputPort;
 import graal.systems.ai.port.RagInputPort;
 import graal.systems.core.Tenant;
 import graal.systems.system.StandardErrorCodes;
+import graal.systems.system.adapter.ProjectInventoryAdapter;
 import graal.systems.system.adapter.WorkflowAiAdapter;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.util.ArrayList;
@@ -88,5 +90,12 @@ public class WorkflowAiBridge implements WorkflowAiAdapter {
                 .filter(index -> projectId != null && projectId.equals(index.projectId()))
                 .switchIfEmpty(Mono.error(() -> StandardErrorCodes.WORKFLOW_INVALID.wrapAsException("RAG index " + indexId + " is not an index of the project")))
                 .flatMap(index -> port.search(tenant, indexId, Map.of("query", query, "top_k", k)).map(RagHit::content).collectList());
+    }
+
+    @Override
+    public Flux<ProjectInventoryAdapter.Entry> ragIndexes(Tenant tenant, String projectId) {
+        RagInputPort port = this.rag.getIfAvailable();
+        return port == null ? Flux.empty() : port.findIndexes(tenant, projectId)
+                .map(index -> new ProjectInventoryAdapter.Entry("rag-index", index.id(), index.name(), projectId));
     }
 }

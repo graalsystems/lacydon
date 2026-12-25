@@ -2,6 +2,7 @@
 package graal.systems.system.adapter;
 
 import graal.systems.core.Tenant;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.util.List;
@@ -26,4 +27,9 @@ public interface WorkflowAiAdapter {
 
     /** The passages of a RAG index OF THIS PROJECT closest to the query (404 otherwise). */
     Mono<List<String>> retrieve(Tenant tenant, String projectId, String indexId, String query, int k);
+
+    /** The RAG indexes of a project, so that a definition which cites one can name it (ADR 0137). */
+    default Flux<ProjectInventoryAdapter.Entry> ragIndexes(Tenant tenant, String projectId) {
+        return Flux.empty();
+    }
 }

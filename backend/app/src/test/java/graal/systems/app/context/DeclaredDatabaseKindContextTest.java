@@ -159,6 +159,48 @@ class DeclaredDatabaseKindContextTest extends FullContextTest {
         assertThat(call(HttpMethod.DELETE, uri, alice(), null, null).getStatus().value()).isEqualTo(202);
     }
 
+    private JsonNode archive(HttpMethod method, String uri, byte[] archive) {
+        EntityExchangeResult<byte[]> r = bytes(method, uri, archive);
+        assertThat(r.getStatus().value()).as(new String(r.getResponseBody(), StandardCharsets.UTF_8)).isEqualTo(200);
+        return this.json.readTree(r.getResponseBody());
+    }
+
+    private EntityExchangeResult<byte[]> bytes(HttpMethod method, String uri, byte[] archive) {
+        var spec = this.client.method(method).uri("/api/v1/projects/" + this.project + uri).header("X-Tenant", FullContext.TENANT_A)
+                .header("Authorization", "Bearer " + alice()).accept(MediaType.ALL);
+        return (archive == null ? spec : spec.contentType(MediaType.parseMediaType("application/zip")).bodyValue(archive)).exchange()
+                .expectBody().returnResult();
+    }
+
+    /** Reads the plan, then writes it. */
+    private JsonNode imported(byte[] archive) {
+        String digest = archive(HttpMethod.POST, "/imports/project", archive).get("digest").asString();
+        return archive(HttpMethod.POST, "/imports/project?dry_run=false&expected=" + digest, archive);
+    }
+
+    @Test
+    @DisplayName("a connection of the kind leaves with its project and comes back (ADR 0137); a kind nothing declares is refused by name")
+    void leavesWithItsProject() {
+        EntityExchangeResult<String> created = createConnection(alice(), SampleDatabaseKind.ID, secret("db.example.com:3307"));
+        assertThat(created.getStatus().value()).as(created.getResponseBody()).isEqualTo(201);
+        byte[] archive = bytes(HttpMethod.GET, "/export", null).getResponseBody();
+        FullContext.sql("update s_system.data_connection set kind = 'gone' where project_id = '" + this.project + "'");
+        byte[] orphan = bytes(HttpMethod.GET, "/export", null).getResponseBody();
+        FullContext.sql("delete from s_system.data_connection where project_id = '" + this.project + "'");
+
+        JsonNode refused = imported(orphan);
+        assertThat(refused.get("complete").asBoolean()).as(refused.toString()).isFalse();
+        assertThat(refused.get("items").get(0).get("error").asString()).contains("gone").contains("not declared by any installed module");
+        assertThat(body(get("/projects/" + this.project + "/connections")).findValuesAsString("id")).isEmpty();
+
+        assertThat(imported(archive).get("complete").asBoolean()).isTrue();
+        JsonNode back = body(get("/projects/" + this.project + "/connections"));
+        assertThat(back.findValuesAsString("kind")).containsExactly(SampleDatabaseKind.ID);
+        assertThat(back.findValuesAsString("port")).containsExactly("3307");
+        JsonNode again = archive(HttpMethod.POST, "/imports/project", archive);
+        assertThat(again.get("changes").findValuesAsString("action")).as(again.toString()).containsExactly("unchanged");
+    }
+
     private EntityExchangeResult<String> createWarehouse(String options) {
         return call(HttpMethod.POST, "/datawarehouses", alice(), "application/vnd.graal.systems.v1.datawarehouse+json",
                 "{\"name\":\"kind-" + UUID.randomUUID() + "\",\"type\":\"external\",\"username\":\"reader\",\"password\":\"xxxxxxxx\","

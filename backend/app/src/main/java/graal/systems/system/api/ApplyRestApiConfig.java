@@ -30,6 +30,7 @@ public class ApplyRestApiConfig {
                 .PUT(base + "/jobs/{name}", handler::applyJob)
                 .PUT(base + "/workflows/{name}", handler::applyWorkflow)
                 .PUT(base + "/connections/{name}", handler::applyConnection)
+                .PUT(base + "/triggers/{name}", handler::applyTrigger)
                 .build();
     }
 }

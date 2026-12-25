@@ -17,6 +17,9 @@ import graal.systems.system.DataConnection;
 import graal.systems.system.Job;
 import graal.systems.system.Project;
 import graal.systems.system.StandardErrorCodes;
+import graal.systems.system.Trigger;
+import graal.systems.system.adapter.TriggerRepositoryAdapter;
+import graal.systems.system.port.TriggerManagerInputPort;
 import graal.systems.system.Workflow;
 import graal.systems.system.adapter.JobRepositoryAdapter;
 import graal.systems.system.adapter.WorkflowRepositoryAdapter;
@@ -60,6 +63,8 @@ public class ApplyManager implements ApplyManagerInputPort {
     private final DataConnectionManagerInputPort connections;
     private final JobRepositoryAdapter jobRepositoryAdapter;
     private final WorkflowRepositoryAdapter workflowRepositoryAdapter;
+    private final TriggerManagerInputPort triggers;
+    private final TriggerRepositoryAdapter triggerRepositoryAdapter;
 
     private Mono<Void> checkName(String pathName, String bodyName) {
         if (pathName == null || pathName.isBlank()) {
@@ -147,6 +152,30 @@ public class ApplyManager implements ApplyManagerInputPort {
                                 return this.connections.updateConnection(tenant, project, same.get(0).getId(), old -> Mono.just(c))
                                         .map(v -> new Applied<>(v, false));
                             });
+                }));
+    }
+
+    @Override
+    public Mono<Applied<Trigger>> applyTrigger(Tenant tenant, Project project, String name, Mono<Trigger> body) {
+        return gated(tenant, project, body
+                .switchIfEmpty(Mono.error(StandardErrorCodes.MISSING_PARAMETER.wrapAsException("body")))
+                .flatMap(t -> checkName(name, t.getName()).thenReturn(t))
+                .flatMap(t -> {
+                    t.setName(name);
+                    Flux<Trigger> same = this.triggerRepositoryAdapter.findByProject(tenant, project.getId())
+                            .filter(x -> Objects.equals(x.getName(), name));
+                    return apply("trigger", name, same,
+                            old -> {
+                                // An update keeps the type of the row: a body of another one would be silently ignored.
+                                if (t.getType() != null && !t.getType().equals(old.getType())) {
+                                    return Mono.error(StandardErrorCodes.TRIGGER_INVALID.wrapAsException("type can not be changed"));
+                                }
+                                if (t.getEnabled() == null) {
+                                    t.setEnabled(old.getEnabled());
+                                }
+                                return this.triggers.updateTrigger(tenant, old, t);
+                            },
+                            Mono.defer(() -> this.triggers.createTrigger(tenant, project.getId(), t)));
                 }));
     }
 }

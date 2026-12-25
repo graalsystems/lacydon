@@ -685,6 +685,9 @@ PolarisSettings <- IcebergRestConfig#polarisSettings
 PriceHandler
 PriceManager
 ProcessorMetrics <- SystemMetricsAutoConfiguration#processorMetrics
+ProjectBundleHandler
+ProjectBundleManager
+ProjectBundleRestApiConfig
 ProjectHandler
 ProjectInfoAutoConfiguration
 ProjectInfoProperties
@@ -782,6 +785,7 @@ R2dbcMetricRepositoryAdapterImpl
 R2dbcModelMetadataRepositoryAdapterImpl
 R2dbcNotificationDeliveryRepositoryAdapterImpl
 R2dbcNotificationInboxAdapterImpl
+R2dbcProjectInventoryAdapterImpl
 R2dbcProjectRepositoryAdapterImpl
 R2dbcProperties
 R2dbcQuotaCurrentValueRepositoryAdapterImpl
@@ -910,6 +914,7 @@ RouterFunction <- MlflowProxyConfig#mlflowProxyRouterFunction
 RouterFunction <- ModuleRoutes#platformModuleRoutes
 RouterFunction <- OozieImportRestApiConfig#oozieImportApiRouterFunction
 RouterFunction <- OrchestrationRestApiConfig#orchestrationApiRouterFunction
+RouterFunction <- ProjectBundleRestApiConfig#projectBundleApiRouterFunction
 RouterFunction <- RestApiConfig#authRouterFunction
 RouterFunction <- RestApiConfig#billingApiRouterFunction
 RouterFunction <- RestApiConfig#codeApiRouterFunction
