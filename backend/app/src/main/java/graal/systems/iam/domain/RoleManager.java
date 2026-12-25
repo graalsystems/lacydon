@@ -35,8 +35,11 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.function.Function;
 
 @Slf4j
 @Service
@@ -80,6 +83,54 @@ public class RoleManager implements RoleManagerInputPort {
         }
     }
 
+    /** How many ids one statement reads. */
+    private static final int PRINCIPALS_PER_READ = 500;
+
+    /** The principals the assignments of a list name, by kind, then by id. */
+    private record Principals(Map<String, User> users, Map<String, Group> groups, Map<String, Identity> identities,
+                              Map<String, Application> applications) {
+    }
+
+    /**
+     * Adds its principal to each line, in the order of the list; a line whose principal no longer exists is left out.
+     * The principals are read by sets of ids, one statement after the other: one per assignment took a minute on
+     * thousands of them. Lines of one principal share its instance: nothing may modify it per line.
+     */
+    private Flux<RoleAndPrincipalAndAssignment> withPrincipals(Tenant tenant, List<RoleAndAssignment> lines) {
+        return readInSlices(principalIds(lines, "user"), ids -> this.localUserRepositoryAdapter.findUsersByIds(tenant, ids), User::getId)
+                .flatMap(users -> readInSlices(principalIds(lines, "group"), ids -> this.localGroupRepositoryAdapter.findGroupsByIds(tenant, ids), Group::getId)
+                        .flatMap(groups -> readInSlices(principalIds(lines, "identity", AbstractRbacService.PRINCIPAL_TYPE_CLIENT),
+                                ids -> this.localIdentityRepositoryAdapter.findIdentitiesByIds(tenant, ids).map(RoleManager::withoutSecret), Identity::getId)
+                                // an application is only looked for under a `client` that is no identity
+                                .flatMap(identities -> readInSlices(
+                                        principalIds(lines, AbstractRbacService.PRINCIPAL_TYPE_CLIENT).stream().filter(id -> !identities.containsKey(id)).toList(),
+                                        ids -> this.localApplicationRepositoryAdapter.findApplicationsByIds(tenant, ids), Application::getId)
+                                        .map(applications -> new Principals(users, groups, identities, applications)))))
+                .flatMapMany(principals -> Flux.fromIterable(lines).<RoleAndPrincipalAndAssignment>handle((r, sink) -> {
+                    Object principal = principalOf(principals, r.getAssignment());
+                    if (principal != null) {
+                        sink.next(new RoleAndPrincipalAndAssignment(r.getRole(), r.getAssignment(), principal));
+                    }
+                }));
+    }
+
+    /** The distinct principal ids of the lines of these types. */
+    private static List<String> principalIds(List<RoleAndAssignment> lines, String... types) {
+        return lines.stream()
+                .map(RoleAndAssignment::getAssignment)
+                .filter(a -> Arrays.stream(types).anyMatch(type -> type.equalsIgnoreCase(a.getPrincipalType())))
+                .map(RoleAssignment::getPrincipalId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+    }
+
+    /** {@code concatMap}: a slice is read once the previous one is complete, on the one connection of the transaction. */
+    private static <T> Mono<Map<String, T>> readInSlices(List<String> ids, Function<List<String>, Flux<T>> read,
+                                                        Function<T, String> idOf) {
+        return Flux.fromIterable(ids).buffer(PRINCIPALS_PER_READ).concatMap(read).collectMap(idOf);
+    }
+
     /**
      * The principal of an assignment, for lists. Workstream 11 (2026-09-25): an assignment
      * {@code principal_type = 'client'} — the one an MCP agent receives since the S3 RBAC
@@ -89,20 +140,19 @@ public class RoleManager implements RoleManagerInputPort {
      * in the last case the id is returned as is rather than breaking the list.
      * The secret of an Identity is never returned here.
      */
-    private Mono<?> principalOf(Tenant tenant, RoleAssignment assignment) {
+    private static Object principalOf(Principals principals, RoleAssignment assignment) {
         String type = assignment.getPrincipalType();
         String id = assignment.getPrincipalId();
         if ("identity".equalsIgnoreCase(type)) {
-            return this.localIdentityRepositoryAdapter.findIdentityById(tenant, id).map(RoleManager::withoutSecret);
+            return principals.identities().get(id);
         } else if ("user".equalsIgnoreCase(type)) {
-            return this.localUserRepositoryAdapter.findUserById(tenant, id);
+            return principals.users().get(id);
         } else if ("group".equalsIgnoreCase(type)) {
-            return this.localGroupRepositoryAdapter.findGroupById(tenant, id);
+            return principals.groups().get(id);
         } else if (AbstractRbacService.PRINCIPAL_TYPE_CLIENT.equalsIgnoreCase(type)) {
-            return this.localIdentityRepositoryAdapter.findIdentityById(tenant, id).map(RoleManager::withoutSecret)
-                    .cast(Object.class)
-                    .switchIfEmpty(Mono.defer(() -> this.localApplicationRepositoryAdapter.findApplicationById(tenant, id).cast(Object.class)))
-                    .switchIfEmpty(Mono.fromSupplier(() -> Map.of("id", id, "type", AbstractRbacService.PRINCIPAL_TYPE_CLIENT)));
+            Object known = principals.identities().containsKey(id) ? principals.identities().get(id) : principals.applications().get(id);
+            // `principal_id` is nullable: such a line names nobody
+            return known != null || id == null ? known : Map.of("id", id, "type", AbstractRbacService.PRINCIPAL_TYPE_CLIENT);
         }
         // An unknown principal type (`device`, or a value set by hand in the database) must not
         // bring down the COLLECTION: the console shows an assignments screen, and a row
@@ -112,7 +162,7 @@ public class RoleManager implements RoleManagerInputPort {
         // very setting of act 7b. We log and return the bare id.
         log.warn("Unknown principal type {} on assignment {} ({}/{}): rendered as a bare identifier",
                 type, assignment.getId(), assignment.getResourceType(), assignment.getResourceId());
-        return Mono.fromSupplier(() -> Map.of("id", String.valueOf(id), "type", String.valueOf(type)));
+        return Map.of("id", String.valueOf(id), "type", String.valueOf(type));
     }
 
     private static Identity withoutSecret(Identity identity) {
@@ -329,7 +379,7 @@ public class RoleManager implements RoleManagerInputPort {
         // overflowed its queue ("request queue limit is exceeded", 500); (2) a direct concatMap
         // DEADLOCKED: the cursor over the assignments stays open on the connection while the
         // read of the principal waits for it (query suspended, never logged). Hence: read all
-        // the assignments first (the cursor closes), then the principals one by one.
+        // the assignments first (the cursor closes), then the principals, never two reads at once.
         // The permission map of a resource (2026-10-05, ReadsRequireAPermissionTest): any member could read it.
         // Now whoever may SHARE it (/<type>/grant, the rule of createRoleAssignment) or /tenant/admin sees it
         // whole; anyone else only sees THEIR OWN assignments in it.
@@ -337,8 +387,8 @@ public class RoleManager implements RoleManagerInputPort {
                 .collectList()
                 .flatMapIterable(list -> list)
                 .filterWhen(r -> all ? Mono.just(true) : isMine(r.getAssignment()))
-                .concatMap(r -> principalOf(tenant, r.getAssignment())
-                        .map(p -> new RoleAndPrincipalAndAssignment(r.getRole(), r.getAssignment(), p))));
+                .collectList()
+                .flatMapMany(lines -> withPrincipals(tenant, lines)));
     }
 
     /** /tenant/admin, or the permission to share the resource ({@code /<type>/grant} on it). */
@@ -366,16 +416,14 @@ public class RoleManager implements RoleManagerInputPort {
         // overflowed its queue ("request queue limit is exceeded", 500); (2) a direct concatMap
         // DEADLOCKED: the cursor over the assignments stays open on the connection while the
         // read of the principal waits for it (query suspended, never logged). Hence: read all
-        // the assignments first (the cursor closes), then the principals one by one.
+        // the assignments first (the cursor closes), then the principals, never two reads at once.
         // ALL the tenant's assignments — who has which role on what — could be read by any member (2026-10-05).
         // /tenant/admin only; anyone else receives 403, and the console falls back on the assignments of the resources
         // they can see (listAssignments); their own remain readable through /me/roles.
         return this.rbacService.doIfPermission(tenant, CommonActions.TENANT, tenant.getId(), CommonActions.TENANT_ADMIN,
                 Flux.defer(() -> this.roleRepositoryAdapter.findRolesAssignment(tenant)
                         .collectList()
-                        .flatMapIterable(list -> list)
-                        .concatMap(r -> principalOf(tenant, r.getAssignment())
-                                .map(p -> new RoleAndPrincipalAndAssignment(r.getRole(), r.getAssignment(), p)))));
+                        .flatMapMany(lines -> withPrincipals(tenant, lines))));
     }
 
     @Transactional(readOnly = true)

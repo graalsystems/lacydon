@@ -16,6 +16,8 @@ import graal.systems.core.Tenant;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.util.List;
+
 public interface LocalGroupRepositoryAdapter {
 
     Mono<Group> createGroup(Tenant tenant, Group group);
@@ -41,4 +43,6 @@ public interface LocalGroupRepositoryAdapter {
     /** {@code true} if a membership was removed, {@code false} if the user was not a member. */
     Mono<Boolean> removeMember(Tenant tenant, String groupId, String userId);
 
+    /** Those of {@code ids} that exist in the tenant, in no particular order. */
+    Flux<Group> findGroupsByIds(Tenant tenant, List<String> ids);
 }

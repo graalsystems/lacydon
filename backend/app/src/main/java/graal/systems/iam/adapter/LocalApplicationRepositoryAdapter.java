@@ -16,6 +16,8 @@ import graal.systems.core.Tenant;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.util.List;
+
 public interface LocalApplicationRepositoryAdapter {
 
     Flux<Application> findApplications(Tenant tenant);
@@ -32,4 +34,7 @@ public interface LocalApplicationRepositoryAdapter {
     public Flux<Application> findApplicationsByUser(Tenant tenant, String userId);
 
     Mono<Application> findApplicationByRemoteApplicationId(Tenant tenant, String remoteApplicationId);
+
+    /** Those of {@code ids} that exist in the tenant, in no particular order. */
+    Flux<Application> findApplicationsByIds(Tenant tenant, List<String> ids);
 }

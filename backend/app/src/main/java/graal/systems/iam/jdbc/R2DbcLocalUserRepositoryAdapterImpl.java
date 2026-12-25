@@ -283,4 +283,18 @@ public class R2DbcLocalUserRepositoryAdapterImpl implements LocalUserRepositoryA
                 .map(this.userMapper)
                 .all();
     }
+
+    @Transactional(readOnly = true)
+    @Override
+    public Flux<User> findUsersByIds(Tenant tenant, List<String> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return Flux.empty();
+        }
+        return this.databaseClient
+                .sql("select * from s_iam.user where tenant_id = :tenant_id and id = any(:ids)")
+                .bind("tenant_id", tenant.getId())
+                .bind("ids", ids.toArray(String[]::new))
+                .map(this.userMapper)
+                .all();
+    }
 }

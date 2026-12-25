@@ -16,6 +16,8 @@ import graal.systems.core.Tenant;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.util.List;
+
 public interface LocalIdentityRepositoryAdapter {
 
     Mono<Identity> createIdentity(Tenant tenant, Identity identity);
@@ -32,4 +34,6 @@ public interface LocalIdentityRepositoryAdapter {
 
     Mono<Identity> findIdentityByName(Tenant tenant, String name);
 
+    /** Those of {@code ids} that exist in the tenant, in no particular order. */
+    Flux<Identity> findIdentitiesByIds(Tenant tenant, List<String> ids);
 }

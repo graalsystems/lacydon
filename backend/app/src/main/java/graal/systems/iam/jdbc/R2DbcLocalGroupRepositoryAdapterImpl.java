@@ -31,6 +31,7 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.BiFunction;
 
@@ -226,5 +227,19 @@ public class R2DbcLocalGroupRepositoryAdapterImpl implements LocalGroupRepositor
                 .bind("name", name)
                 .map(this.groupMapper)
                 .one();
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public Flux<Group> findGroupsByIds(Tenant tenant, List<String> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return Flux.empty();
+        }
+        return this.databaseClient
+                .sql("select * from s_iam.group where tenant_id = :tenant_id and id = any(:ids)")
+                .bind("tenant_id", tenant.getId())
+                .bind("ids", ids.toArray(String[]::new))
+                .map(this.groupMapper)
+                .all();
     }
 }
