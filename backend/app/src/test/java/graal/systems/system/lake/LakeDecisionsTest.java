@@ -126,6 +126,13 @@ class LakeDecisionsTest {
         assertThat(allow(question(U2, "SetSystemSessionProperty", "{\"systemSessionProperty\":{\"name\":\"query_max_run_time\"}}"))).isTrue();
         assertThat(allow(question(U2, "SetSystemSessionProperty", "{\"systemSessionProperty\":{\"name\":\"query_max_memory\"}}"))).isFalse();
         assertThat(allow(question(U2, "SetCatalogSessionProperty", "{\"catalogSessionProperty\":{\"catalogName\":\"iceberg\",\"propertyName\":\"x\"}}"))).isFalse();
+        String statistics = "{\"catalogSessionProperty\":{\"catalogName\":\"iceberg\",\"propertyName\":\"statistics_enabled\"}}";
+        assertThat(allow(question("plan~user~u2", "SetCatalogSessionProperty", statistics))).isTrue();
+        for (String user : List.of(U2, JOB, MAINTENANCE, "graal_reader", "graal_ro")) {
+            assertThat(allow(question(user, "SetCatalogSessionProperty", statistics))).as(user).isFalse();
+        }
+        assertThat(allow(question("plan~user~u2", "SetCatalogSessionProperty", statistics.replace("statistics_enabled", "x")))).isFalse();
+        assertThat(allow(question("plan~user~u2", "SetCatalogSessionProperty", statistics.replace("iceberg", "system")))).isFalse();
         assertThat(allow(question("graal_ro", "AccessCatalog", "{\"catalog\":{\"name\":\"tpch\"}}"))).isTrue();
         assertThat(allow(question("graal_ro", "SetCatalogSessionProperty", "{\"catalogSessionProperty\":{\"catalogName\":\"iceberg\"}}"))).isFalse();
     }

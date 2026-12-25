@@ -1042,11 +1042,15 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
         return session == null ? null : LakeSession.parse(session).orElseThrow().forUse(LakeSession.Use.PLAN).user();
     }
 
-    /** The connection under this session user; {@code null}: the account itself. */
+    /** The connection under this session user; {@code null}: the account itself. The only door to a session. */
     static Connection as(Connection connection, String session) throws SQLException {
         if (session != null) {
             try {
-                connection.unwrap(io.trino.jdbc.TrinoConnection.class).setSessionUser(session);
+                io.trino.jdbc.TrinoConnection engine = connection.unwrap(io.trino.jdbc.TrinoConnection.class);
+                engine.setSessionUser(session);
+                if (LakeSession.parse(session).filter(s -> s.use() == LakeSession.Use.PLAN).isPresent()) {
+                    engine.setSessionProperty(LakeSession.PLAN_STATISTICS, "false");
+                }
             } catch (SQLException | RuntimeException e) {
                 connection.close();
                 throw e;

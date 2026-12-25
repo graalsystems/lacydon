@@ -95,6 +95,8 @@ class LakeDecisions {
                 case "ExecuteQuery" -> Mono.just(true);
                 case "SetSystemSessionProperty" -> Mono.just(SESSION_PROPERTIES.contains(
                         String.valueOf(EngineQuestion.text(q.resource().path("systemSessionProperty").path("name")))));
+                case "SetCatalogSessionProperty" -> Mono.just(caller.session().use() == LakeSession.Use.PLAN
+                        && isPlanStatistics(q.resource().path("catalogSessionProperty")));
                 case "AccessCatalog", "ShowSchemas" -> Mono.just(isLakeCatalog(q.resource()));
                 case "ShowTables" -> Mono.just(isReadableSchema(tenant, q.resource().path("schema")));
                 case "ShowColumns" -> isListed(tenant, caller, q.resource().path("table"));
@@ -423,6 +425,12 @@ class LakeDecisions {
 
     private static boolean isLakeCatalog(JsonNode resource) {
         return CATALOG.equals(EngineQuestion.text(resource.path("catalog").path("name")));
+    }
+
+    /** The one property of the catalog that a session sets: see {@link LakeSession#PLAN_STATISTICS}. */
+    private static boolean isPlanStatistics(JsonNode property) {
+        return LakeSession.PLAN_STATISTICS.equals(EngineQuestion.text(property.path("catalogName")) + "."
+                + EngineQuestion.text(property.path("propertyName")));
     }
 
     private static boolean isLakeCatalogOf(JsonNode resource) {
