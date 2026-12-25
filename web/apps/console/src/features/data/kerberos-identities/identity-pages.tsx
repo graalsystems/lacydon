@@ -397,12 +397,13 @@ function identityFields(t: TFunction, source: IdentitySource, catalogs: Catalogs
   return fields;
 }
 
-function identitySchema(t: TFunction, source: IdentitySource, catalogs: Catalogs) {
+function identitySchema(t: TFunction, source: IdentitySource, catalogs: Catalogs, currentName?: string) {
   return z.record(z.string(), z.unknown()).superRefine((values, context) => {
     for (const issue of identityIssues(source, values as FormValues, {
       realms: catalogs.realms,
       secrets: secretsFor(catalogs, source),
       managedRealm: catalogs.managedRealm,
+      currentName,
       infrastructures: catalogs.infrastructures,
     }))
       context.addIssue({
@@ -663,7 +664,7 @@ function DefinitionTab({
       <ResourceForm
         mode="edit"
         original={identity}
-        schema={identitySchema(t, source, catalogs)}
+        schema={identitySchema(t, source, catalogs, identity.name)}
         fields={identityFields(t, source, catalogs)}
         initialValues={identityValues(identity)}
         toPayload={(values) => toIdentityEdit(identity, values)}

@@ -5,6 +5,7 @@ import type { JsonPatchOperation } from '@graal/api';
 import type { FieldOption, FieldSpec, FormValues } from '@/components/patterns';
 import type { ContractRoleAssignment } from '@/api/contract';
 import type { TokenKind } from './access-api';
+import { keepingCurrent } from '@/components/patterns';
 
 /**
  * Forms of the **Access and governance** area (lot L4): token (wizard), role grant,
@@ -369,7 +370,8 @@ const secretValue = z
   .refine((value) => SINGLE_LINE.test(raw(value)), 'invalid');
 
 export const secretCreateSchema = z.object({ name: secretName, description: optional, value: secretValue });
-export const secretEditSchema = z.object({ name: secretName, description: optional });
+export const secretEditSchema = (current?: string) =>
+  z.object({ name: keepingCurrent(current, secretName), description: optional });
 export const secretRotateSchema = z.object({ value: secretValue });
 
 export function secretFields(t: TFunction, mode: 'create' | 'edit'): FieldSpec[] {

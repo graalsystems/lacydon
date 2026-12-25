@@ -26,6 +26,7 @@ import {
   type ContractConnection,
 } from './connection-api';
 import { described, kindFields, kindNote, kindPortHelp, kindSslOptions } from './kind-fields';
+import { keepingCurrent } from '@/components/patterns';
 
 /**
  * Forms of data connections (lot L07): creation (fields that change with the type),
@@ -214,12 +215,20 @@ const optionalPort = z
  * Creation or definition schema. The rules that depend on the type are set by
  * `superRefine`, each on ITS field (the pattern displays the error under the control).
  */
-export function connectionSchema(t: TFunction, catalogs: ConnectionCatalogs, mode: 'create' | 'edit') {
+export function connectionSchema(
+  t: TFunction,
+  catalogs: ConnectionCatalogs,
+  mode: 'create' | 'edit',
+  current?: string,
+) {
   return z
     .looseObject({
-      name: z
-        .custom<string>((value) => text(value) !== '', 'required')
-        .refine((value) => CONNECTION_NAME.test(text(value)), t('connections.errors.name')),
+      name: keepingCurrent(
+        current,
+        z
+          .custom<string>((value) => text(value) !== '', 'required')
+          .refine((value) => CONNECTION_NAME.test(text(value)), t('connections.errors.name')),
+      ),
       description: z.unknown().optional(),
       type: z.custom<string>(
         (value) => typeof value === 'string' && typeOf({ type: value }) !== undefined,

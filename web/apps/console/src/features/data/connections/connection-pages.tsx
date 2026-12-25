@@ -480,7 +480,7 @@ function DefinitionTab({
       <ResourceForm
         mode="edit"
         original={connection}
-        schema={connectionSchema(t, catalogs, 'edit')}
+        schema={connectionSchema(t, catalogs, 'edit', connection.name)}
         fields={connectionFields(t, catalogs, 'edit')}
         initialValues={connectionValues(connection)}
         toPayload={(values) => toConnectionEditPayload(connection, values)}

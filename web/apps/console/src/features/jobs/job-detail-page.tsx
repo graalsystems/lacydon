@@ -32,7 +32,6 @@ import {
   ResourceListPage,
   ResourceState,
   StatusBadge,
-  validateCron,
   type DetailTab,
   type FieldSpec,
   type FormValues,
@@ -40,11 +39,7 @@ import {
 } from '@/components/patterns';
 import { Button } from '@/components/ui/button';
 import { BackfillsTab } from '@/features/orchestration/backfills-tab';
-import {
-  cronNeedsInfrastructure,
-  cronScheduleFields,
-  scheduleValues,
-} from '@/features/orchestration/orchestration-forms';
+import { cronScheduleFields, scheduleValues } from '@/features/orchestration/orchestration-forms';
 import { usableInfrastructures } from '@/features/runs/infrastructure-choice';
 import { useRunLauncher } from '@/features/runs/run-launcher';
 import { runLabel, runSortValue } from '@/features/runs/run-label';
@@ -76,6 +71,7 @@ import {
 import { JobTypeSummary } from './job-type-summary';
 import { JOB_TYPE_REGISTRY, jobBasicsFields } from './job-types';
 import { isJobType, type JobType } from './types';
+import { definitionSchema } from './job-definition-schema';
 
 /**
  * Reference screen no. 2 — **a tabbed detail**. Brief: `docs/porting/wave-1/job-detail.md`
@@ -95,27 +91,6 @@ import { isJobType, type JobType } from './types';
  * are read and edited with the fields of the `JOB_TYPE_REGISTRY` registry — those of the wizard's
  * Options step —, via `descriptor.editor(options)`. No screen per type.
  */
-const definitionSchema = z
-  .object({
-    name: z.custom<string>(
-      (value) => typeof value === 'string' && /^[a-z0-9][a-z0-9-]{1,62}$/u.test(value),
-      'invalidName',
-    ),
-    timeoutSeconds: z.custom<number>((value) => typeof value === 'number' && value > 0, 'positive'),
-    maxRetries: z.custom<number>((value) => typeof value === 'number' && value >= 0, 'positive'),
-    cronExpression: z.unknown().optional(),
-    scheduleType: z.unknown().optional(),
-    infrastructureId: z.unknown().optional(),
-  })
-  .refine(
-    (values) =>
-      values.scheduleType !== 'cron' ||
-      (typeof values.cronExpression === 'string' && validateCron(values.cronExpression) === null),
-    { path: ['cronExpression'], message: 'invalidCron' },
-  )
-  // A scheduled job creates its runs on its own: without infrastructure, every due date ends in a 400.
-  .refine(cronNeedsInfrastructure, { path: ['infrastructureId'], message: 'required' });
-
 export function JobDetailPage({
   tenantId,
   projectId,
@@ -443,7 +418,7 @@ function DefinitionTab({
 
   // Common fields, then type options (only the MODIFIED fields are validated there), then Sqoop.
   const schema = z.custom<FormValues>().superRefine((values, context) => {
-    for (const result of [definitionSchema.safeParse(values), editor.schema.safeParse(values)]) {
+    for (const result of [definitionSchema(job.name).safeParse(values), editor.schema.safeParse(values)]) {
       if (result.success) continue;
       for (const issue of result.error.issues)
         context.addIssue({ code: 'custom', path: issue.path, message: issue.message });

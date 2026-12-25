@@ -636,7 +636,7 @@ export function WorkspaceDetailPage({
             <ResourceForm
               mode="edit"
               original={workspace.data}
-              schema={workspaceEditSchema(t)}
+              schema={workspaceEditSchema(t, workspace.data.name)}
               fields={workspaceEditFields(t, withCurrentProject(projects.options, workspace.data.project_id))}
               initialValues={workspaceEditValues(workspace.data)}
               toPayload={(values) =>

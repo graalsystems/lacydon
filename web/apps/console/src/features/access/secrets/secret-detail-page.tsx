@@ -215,7 +215,7 @@ function DefinitionTab({ tenantId, secret }: { tenantId: string; secret: Contrac
       <ResourceForm
         mode="edit"
         original={secret}
-        schema={secretEditSchema}
+        schema={secretEditSchema(secret.name)}
         fields={secretFields(t, 'edit')}
         initialValues={{ name: secret.name ?? '', description: secret.description ?? '' }}
         toPayload={(values) => toSecretEditPayload(secret as Record<string, unknown>, values)}

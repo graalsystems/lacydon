@@ -14,7 +14,6 @@ import {
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { z } from 'zod';
 import {
   asRunStatus,
   createWorkflowRun,
@@ -44,9 +43,7 @@ import {
   StatusBadge,
   labelsField,
   labelsPayload,
-  labelsSchema,
   labelsValue,
-  validateCron,
   type DetailTab,
   type RunStatus,
   type FieldSpec,
@@ -62,13 +59,10 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { BackfillsTab } from '@/features/orchestration/backfills-tab';
 import {
-  cronNeedsInfrastructure,
   cronScheduleFields,
   retryFields,
   retrySummary,
   scheduleValues,
-  validRetries,
-  validRetryDelay,
 } from '@/features/orchestration/orchestration-forms';
 import { usableInfrastructures } from '@/features/runs/infrastructure-choice';
 import { useRunLauncher } from '@/features/runs/run-launcher';
@@ -86,6 +80,7 @@ import { isWorkflowTab, type WorkflowTab } from './workflow-tabs';
 import { LAUNCHING_KINDS, taskKindLabel } from './workflow-tasks';
 import { EntityRef } from '@/features/references/entity-ref';
 import { workflowRule } from '@/features/workflows/workflow-permissions';
+import { definitionSchema } from './workflow-definition-schema';
 
 /**
  * Detail of a workflow — brief `docs/porting/wave-1/workflow-detail.md`
@@ -103,36 +98,6 @@ import { workflowRule } from '@/features/workflows/workflow-permissions';
  *
  * Not ported: Follow / timeline widget (social timeline removed, `v1-scope.md` §8).
  */
-const definitionSchema = z
-  .object({
-    name: z.custom<string>(
-      (value) => typeof value === 'string' && /^[a-z0-9][a-z0-9-]{1,62}$/u.test(value),
-      'invalidName',
-    ),
-    cronExpression: z.unknown().optional(),
-    scheduleType: z.unknown().optional(),
-    infrastructureId: z.unknown().optional(),
-    labels: labelsSchema,
-  })
-  .passthrough()
-  .refine(
-    (values) =>
-      values.scheduleType !== 'cron' ||
-      (typeof values.cronExpression === 'string' && validateCron(values.cronExpression) === null),
-    { path: ['cronExpression'], message: 'invalidCron' },
-  )
-  // A scheduled workflow creates its runs on its own: without infrastructure, every due time ends in 400.
-  .refine(cronNeedsInfrastructure, { path: ['infrastructureId'], message: 'required' })
-  // Step retries (2026-10-10): 0-10 attempts, 0-86,400 s of delay — contract bounds.
-  .superRefine((values, context) => {
-    for (const [key, value] of Object.entries(values)) {
-      if (key.startsWith('retries:') && !validRetries(value))
-        context.addIssue({ code: 'custom', path: [key], message: 'invalid' });
-      if (key.startsWith('retryDelay:') && !validRetryDelay(value))
-        context.addIssue({ code: 'custom', path: [key], message: 'invalid' });
-    }
-  });
-
 /**
  * The steps that are retried: those that LAUNCH a run (job, script, sub-workflow). A condition,
  * a wait, an error or a milestone have only one attempt (2026-10-19, `WorkflowDag.maxAttempts`).
@@ -773,7 +738,7 @@ function DefinitionForm({
       <ResourceForm
         mode="edit"
         original={workflow}
-        schema={definitionSchema}
+        schema={definitionSchema(workflow.name)}
         fields={fields}
         initialValues={
           {

@@ -179,6 +179,7 @@ export function identityIssues(
     realms: readonly KerberosRealm[];
     secrets: readonly FieldOption[];
     managedRealm?: string | undefined;
+    currentName?: string | undefined;
     /** `cluster-secret`: the OFFERED infrastructures (`clusterSecretCatalog`); absent, not checked here. */
     infrastructures?: readonly FieldOption[] | undefined;
   },
@@ -186,7 +187,9 @@ export function identityIssues(
   const issues: IdentityIssue[] = [];
   const name = text(values['name']);
   if (name === '') issues.push({ path: 'name', key: 'required' });
-  else if (!IDENTITY_NAME.test(name)) issues.push({ path: 'name', key: 'name' });
+  // Editing: the saved name is accepted as it is.
+  else if (name !== context.currentName?.trim() && !IDENTITY_NAME.test(name))
+    issues.push({ path: 'name', key: 'name' });
   if (source === 'managed') {
     if (!context.managedRealm) issues.push({ path: 'name', key: 'noKdc' });
     return issues;

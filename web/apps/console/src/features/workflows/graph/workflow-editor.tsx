@@ -197,7 +197,10 @@ function WorkflowEditor({
     () => toDefinition(withSoleInfrastructure(settings, infrastructureOptions), steps),
     [settings, steps, infrastructureOptions],
   );
-  const problems = useMemo(() => validateDefinition(definition), [definition]);
+  const problems = useMemo(
+    () => validateDefinition(definition, original?.name),
+    [definition, original?.name],
+  );
   const tasks = definition.tasks ?? [];
 
   // Server validation: the debounced definition; a disabled validation (501) is not an outage.

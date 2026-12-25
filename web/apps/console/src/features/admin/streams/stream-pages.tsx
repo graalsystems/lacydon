@@ -370,7 +370,7 @@ export function StreamDetailPage({
             <ResourceForm
               mode="edit"
               original={stream.data}
-              schema={streamEditSchema(t)}
+              schema={streamEditSchema(t, stream.data.name)}
               fields={streamEditFields(t)}
               initialValues={streamValuesOf(stream.data)}
               toPayload={(values) => toStreamEditPayload(stream.data as Record<string, unknown>, values)}

@@ -239,7 +239,7 @@ describe('secrets', () => {
       ['value', 'secret'],
     ]);
     expect(secretFields(t, 'edit').map((field) => field.name)).toEqual(['name', 'description']);
-    expect(secretEditSchema.safeParse({ name: 'K' }).success).toBe(true);
+    expect(secretEditSchema().safeParse({ name: 'K' }).success).toBe(true);
   });
 
   it('definition: the JSON Patch never touches `/data`', () => {

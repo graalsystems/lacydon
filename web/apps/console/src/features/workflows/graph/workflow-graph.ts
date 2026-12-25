@@ -456,12 +456,13 @@ const commonBounds = (type: string | undefined): Bounds[] => [
  * fields, bounds, templates citing a step that is not upstream). The server remains the judge
  * (`validateWorkflow`): expression grammar, existence of jobs, connections, permissions.
  */
-export function validateDefinition(workflow: ContractWorkflow): Problem[] {
+export function validateDefinition(workflow: ContractWorkflow, savedName?: string): Problem[] {
   const problems: Problem[] = [];
   const tasks = workflow.tasks ?? [];
   const name = (workflow.name ?? '').trim();
   if (!name) problems.push({ code: 'workflowNameRequired', field: 'name' });
-  else if (!WORKFLOW_NAME.test(name)) problems.push({ code: 'workflowNameInvalid', field: 'name' });
+  else if (name !== savedName?.trim() && !WORKFLOW_NAME.test(name))
+    problems.push({ code: 'workflowNameInvalid', field: 'name' });
   checkNumber(problems, workflow.max_parallel_tasks, {
     field: 'max_parallel_tasks',
     min: 1,

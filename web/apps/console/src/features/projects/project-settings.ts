@@ -9,6 +9,7 @@ import {
   labelsValue,
   type FieldSpec,
   type FormValues,
+  keepingCurrent,
 } from '@/components/patterns';
 
 /**
@@ -26,9 +27,13 @@ export const PROJECT_NAME = /^[a-z0-9][a-z0-9-]{1,62}$/u;
 const DESCRIPTION_MAX = 2_000;
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 
-export function projectSettingsSchema() {
+/** `current`: the saved name, which may not follow the rule the form asks of a new one. */
+export function projectSettingsSchema(current?: string) {
   return z.object({
-    name: z.custom<string>((value) => PROJECT_NAME.test(text(value)), 'invalidName'),
+    name: keepingCurrent(
+      current,
+      z.custom<string>((value) => PROJECT_NAME.test(text(value)), 'invalidName'),
+    ),
     description: z
       .unknown()
       .optional()

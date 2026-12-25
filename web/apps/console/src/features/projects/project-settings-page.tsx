@@ -63,7 +63,7 @@ export function ProjectSettingsPage({ tenantId, projectId }: { tenantId: string;
         key={data.updated ?? ''}
         mode="edit"
         original={data}
-        schema={projectSettingsSchema()}
+        schema={projectSettingsSchema(data.name)}
         fields={projectSettingsFields(t)}
         initialValues={projectSettingsValues(data)}
         toPayload={(values) => toProjectSettingsPayload(data, values)}
