@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  Link,
+  RouterProvider,
+} from '@tanstack/react-router';
 import { screen, waitFor } from '@testing-library/react';
 import { renderWithProviders, stubFetch } from '@/test/render';
 import { Button } from '@/components/ui/button';
@@ -47,6 +54,32 @@ describe('Can — the guardrail for actions', () => {
     stubFetch([ME, { match: /\/permissions/, body: ['/job/read'] }]);
     renderWithProviders(<PermissionsProvider tenantId="t1">{action()}</PermissionsProvider>);
     await waitFor(() => expect(grantButton().disabled).toBe(true));
+  });
+
+  it('in disable mode, a link that looks like a button leads nowhere AND looks disabled', async () => {
+    stubFetch([ME, { match: /\/permissions/, body: ['/project/read'] }]);
+    const page = () => (
+      <PermissionsProvider tenantId="t1">
+        <Can permission="/project/create" resource={{ type: 'tenant', id: 't1' }} mode="disable">
+          <Button asChild>
+            <Link to="/">New project</Link>
+          </Button>
+        </Can>
+      </PermissionsProvider>
+    );
+    const router = createRouter({
+      routeTree: createRootRoute({ component: page }),
+      history: createMemoryHistory(),
+    });
+    renderWithProviders(<RouterProvider router={router as never} />);
+
+    const link = await screen.findByText('New project');
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(2));
+    expect(link.getAttribute('href')).toBeNull();
+    expect(link.getAttribute('aria-disabled')).toBe('true');
+    // `disabled:opacity-50` says nothing on an <a>: the class itself is needed.
+    expect(link.classList.contains('opacity-50')).toBe(true);
+    expect(link.classList.contains('pointer-events-none')).toBe(true);
   });
 
   it('renders the action when the permission is granted', async () => {

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { beginSignIn } from '@/auth/auth-service';
 import { cachedDomain, lookupRealm } from '@/auth/realm';
 import { lastTenant } from '@/auth/session';
+import { hostedOn } from '@/components/brand/hosted-on';
 import { Wordmark } from '@/components/brand/logo';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -26,7 +27,7 @@ type LoginError = 'required' | 'invalid' | 'unknownTenant' | 'unreachable';
  * per realm, code flow + PKCE S256 on the public client `graal-ui`.
  * "Electric night" pass (2026-10-02): grainy aurora background (the site's, toned down),
  * tagline and title in Geist 300, square-cornered card with offset shadow; page footer
- * "Hosted on: <infra> · <country>" (values from env.js).
+ * "Hosted on: <infra> · <country>" (values from env.js; nothing when the operator declared none).
  *
  * The organization is prefilled, in this order: that of the URL (`?tenant=`, set by a route's
  * guard), that of the custom domain serving the page (read before rendering by `prefetchHostBrand`), the
@@ -176,7 +177,7 @@ export function LoginPage({ defaultTenant, returnTo = '/' }: { defaultTenant?: s
       </main>
 
       <footer className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t bg-background/70 px-6 py-4 text-2xs text-muted-foreground">
-        <span>{t('login.hostedOn', { infra: env.hostingLabel, country: env.hostingCountry })}</span>
+        <span>{hostedOn(t, env.hostingLabel, env.hostingCountry)}</span>
         <nav className="flex items-center gap-4">
           <a className="hover:text-foreground" href="/docs">
             {t('login.documentation')}

@@ -1846,7 +1846,7 @@ export const en: DeepStrings<typeof fr> = {
     invalid: 'Invalid identifier: lowercase letters, digits and dashes.',
     unknownTenant: 'Unknown organisation: check the identifier with your administrator.',
     unreachable: 'Authentication service unreachable. Try again in a moment.',
-    hostedOn: 'Hosted on: {{infra}} · {{country}}',
+    hostedOn: 'Hosted on: {{place}}',
     documentation: 'Documentation',
     privacy: 'Privacy',
     security: 'Security',

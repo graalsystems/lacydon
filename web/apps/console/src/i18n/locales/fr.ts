@@ -1878,7 +1878,7 @@ export const fr = {
     invalid: 'Identifiant invalide : lettres minuscules, chiffres et tirets.',
     unknownTenant: 'Organisation inconnue : vérifiez l’identifiant auprès de votre administrateur.',
     unreachable: 'Service d’authentification injoignable. Réessayez dans un instant.',
-    hostedOn: 'Hébergé sur : {{infra}} · {{country}}',
+    hostedOn: 'Hébergé sur : {{place}}',
     documentation: 'Documentation',
     privacy: 'Confidentialité',
     security: 'Sécurité',
