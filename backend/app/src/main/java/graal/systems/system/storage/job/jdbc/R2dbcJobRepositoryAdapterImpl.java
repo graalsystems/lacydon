@@ -37,6 +37,7 @@ import reactor.util.function.Tuples;
 
 import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -531,38 +532,66 @@ public class R2dbcJobRepositoryAdapterImpl implements JobRepositoryAdapter {
         return getRunWithJob(tenant, spec);
     }
 
+    /** For how many runs one statement reads the jobs. */
+    private static final int RUNS_PER_READ = 500;
+
+    /**
+     * The runs of the statement with their job, in its order. A run whose job has disappeared is not returned.
+     *
+     * <p>The runs are read whole, then their jobs by sets. One read per run behind the open list of runs goes
+     * through a single connection inside a transaction, which refuses the statement past the 256th that waits:
+     * the list failed, or came back with jobs taken for unreadable, whose size a launch then did not count for
+     * its quota.</p>
+     */
     private Flux<RunWithJob> getRunWithJob(Tenant tenant, DatabaseClient.GenericExecuteSpec spec) {
         return spec
-                .map((row, meta) -> {
-                    JobRun jobRun = runMapper.apply(row, meta);
-                    String jobId = row.get("job_id", String.class);
-                    return Tuples.of(jobId, jobRun);
-                })
+                .map((row, meta) -> this.runMapper.apply(row, meta))
                 .all()
-                .flatMap(t2 ->
-                        findJobByJobId(tenant, t2.getT1())
-                                // A job that THIS binary cannot re-read (options type from another
-                                // version, damaged row) must not fail the whole list: it serves the quota
-                                // of EVERY launch of the tenant, which then came out as a 500
-                                // (measured on 2026-10-11 on the shared stack: a `spring-batch` run in
-                                // progress, written by another branch, blocked every launch). It is
-                                // counted without options (RunFootprint: no known pod) and named in the log.
-                                .onErrorResume(e -> {
-                                    log.warn("Job {} unreadable for run {} ({}): counted without options", t2.getT1(),
-                                            t2.getT2().getId(), e.getMessage());
-                                    Job unreadable = new Job();
-                                    unreadable.setId(t2.getT1());
-                                    return Mono.just(unreadable);
-                                })
-                                .map(j -> {
+                .collectList()
+                .flatMapMany(runs -> Flux.fromIterable(runs).buffer(RUNS_PER_READ))
+                .concatMap(runs -> jobsOf(tenant, runs)
+                        .flatMapIterable(jobs -> runs.stream()
+                                .filter(run -> jobs.containsKey(run.getId()))
+                                .map(run -> {
                                     RunWithJob runWithJob = new RunWithJob();
-                                    runWithJob.setRun(t2.getT2());
-                                    runWithJob.setJob(j);
+                                    runWithJob.setRun(run);
+                                    runWithJob.setJob(jobs.get(run.getId()));
                                     return runWithJob;
                                 })
-                );
+                                .toList()));
     }
 
+    /** The job of each of these runs, by run id. One object per run: the size a run asked for is written on its job ({@link RunInstanceType}). */
+    private Mono<Map<String, Job>> jobsOf(Tenant tenant, List<JobRun> runs) {
+        return this.databaseClient
+                .sql("select run.id as of_run, job.* from s_system.run join s_system.job on job.tenant_id = run.tenant_id and job.id = run.job_id "
+                        + "where run.tenant_id = :tenant_id and run.id in (:ids)")
+                .bind("tenant_id", tenant.getId())
+                .bind("ids", runs.stream().map(JobRun::getId).toList())
+                .map((row, meta) -> Map.entry(row.get("of_run", String.class), readableOrIdOnly(row, meta)))
+                .all()
+                .collectMap(Map.Entry::getKey, Map.Entry::getValue);
+    }
+
+    /**
+     * A job that THIS binary cannot re-read (options type from another version, damaged row) must not fail the
+     * whole list: it serves the quota of EVERY launch of the tenant, which then came out as a 500 (measured on
+     * 2026-10-11 on the shared stack: a {@code spring-batch} run in progress, written by another branch, blocked
+     * every launch). It is counted without options (RunFootprint: no known pod) and named in the log, without the
+     * default timeout of a job either: that one took the run out of the count after an hour. Only the row is
+     * forgiven: a statement that fails is a failure of the list.
+     */
+    private Job readableOrIdOnly(Row row, RowMetadata meta) {
+        try {
+            return this.jobMapper.apply(row, meta);
+        } catch (RuntimeException e) {
+            Job unreadable = new Job();
+            unreadable.setId(row.get("id", String.class));
+            unreadable.setTimeoutSeconds(null);
+            log.warn("Job {} unreadable for run {} ({}): counted without options", unreadable.getId(), row.get("of_run", String.class), e.getMessage());
+            return unreadable;
+        }
+    }
 
     @Transactional(readOnly = true)
     @Override

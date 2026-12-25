@@ -711,7 +711,8 @@ public class JobManager implements JobManagerInputPort {
     @Transactional(readOnly = true)
     @Override
     public Flux<Job> findAllJobs(Tenant tenant, Optional<String> type) {
-        return this.jobRepositoryAdapter.findJobsWithUserScope(tenant, type)
+        // Read whole before the rights are asked: both go through the one connection of the transaction.
+        return this.jobRepositoryAdapter.findJobsWithUserScope(tenant, type).collectList().flatMapMany(Flux::fromIterable)
                 .filterWhen(i -> this.rbacService.hasAnyPermissions(tenant,
                         List.of(
                                 Scope.of(CommonActions.JOB, i.getId(), CommonActions.JOB_READ),
