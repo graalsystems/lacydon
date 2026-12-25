@@ -666,7 +666,9 @@ final class DataConnections {
         if (host == null || host.isEmpty()) {
             throw invalid("host is required");
         }
-        if (!DestinationPolicy.HOSTNAME.matcher(host).matches() && !IPV6.matcher(host).matches()) {
+        // An IPv6 literal has two colons or more: "db:5432" is a host and its port, and would never connect.
+        boolean ipv6 = host.indexOf(':') != host.lastIndexOf(':') && IPV6.matcher(host).matches();
+        if (!ipv6 && !DestinationPolicy.HOSTNAME.matcher(host).matches()) {
             throw invalid("host is malformed");
         }
         c.setHost(host.toLowerCase(Locale.ROOT));
