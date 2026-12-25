@@ -9,6 +9,7 @@ package graal.systems.app.liquibase;
  * #L%
  */
 
+import graal.systems.app.extension.ModuleRegistry;
 import graal.systems.app.modules.RuntimeCondition;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -74,8 +75,9 @@ public class LiquibaseModule {
     private String lokiPassword;
 
     @Bean
-    public GraalMigrations graalMigrations() {
-        return new GraalMigrations(migrationDataSource(), this.contexts, changeLogParameters(), this.skipWhenUnchanged);
+    public GraalMigrations graalMigrations(ModuleRegistry modules) {
+        return new GraalMigrations(migrationDataSource(), this.contexts, changeLogParameters(), this.skipWhenUnchanged,
+                modules.migrations());
     }
 
     private Map<String, String> changeLogParameters() {

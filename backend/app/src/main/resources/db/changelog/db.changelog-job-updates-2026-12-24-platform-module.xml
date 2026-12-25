@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-2026-12-24-platform-module.xml">
+
+    <!-- 2026-12-24 (ADR 0130): the add-on modules this database has run with. One row per module. A module that
+         guards data (guards_data) and is no longer on the classpath stops the startup (ModulePresence):
+         without this memory, an image deployed without it would lift its restrictions silently. Empty on a platform
+         without modules. ADDITIVE table; rollback: drop it. -->
+    <changeSet author="graal" id="2026-12-24-platform-module-1-table">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="platform_module"/>
+            </not>
+        </preConditions>
+        <createTable tableName="platform_module">
+            <column name="id" type="VARCHAR(63)">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="pk_platform_module"/>
+            </column>
+            <column name="version" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="guards_data" type="BOOLEAN">
+                <constraints nullable="false"/>
+            </column>
+            <column name="first_seen" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_seen" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <rollback>
+            <dropTable tableName="platform_module"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

@@ -545,6 +545,12 @@ data:
   GRAAL_AUDIT_READS: {{ .reads | quote }}
   {{- end }}
   {{- end }}
+  {{- with .Values.api.modules }}
+  {{- with .removed }}
+  # Add-on modules removed on purpose (ADR 0130): `graal.modules.removed`.
+  GRAAL_MODULES_REMOVED: {{ join "," . | quote }}
+  {{- end }}
+  {{- end }}
   {{- with .Values.api.declaredIdentityProviders }}
   # DECLARED identity providers of tenants (ADR 0129): created if missing, reconciled, never deleted.
   # Public clients only: no secret in this value.

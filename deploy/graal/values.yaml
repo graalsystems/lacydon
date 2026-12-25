@@ -475,6 +475,13 @@ api:
   audit:
     reads: true
 
+  # ── Add-on modules (ADR 0130) ─────────────────────────────────────
+  # GRAAL_MODULES_REMOVED. The database remembers the modules it has run with; graal-api refuses to start when one
+  # that restricts access to data is missing from the image. `removed`: list of identifiers, for the rollout that
+  # follows a DELIBERATE removal, then emptied. Empty = the key is not emitted.
+  modules:
+    removed: []
+
   # ── DECLARED identity providers of tenants (ADR 0129) ─────────────
   # GRAAL_IAM_DECLARED_IDENTITY_PROVIDERS (list rendered as JSON). Empty = nothing changes (the key is not emitted).
   # The leader replica of graal-api, at startup then every 5 min, creates in the tenant `tenant`

@@ -11,6 +11,7 @@ package graal.systems.app.secrets;
 
 import graal.systems.core.Tenant;
 import graal.systems.core.adapter.TenantSecretStore;
+import graal.systems.core.extension.SealedValueOwner;
 import graal.systems.jdbc.cluster.LeaderElection;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -60,7 +61,7 @@ import java.util.function.Function;
  *       (2026-10-31)</td></tr>
  * </table>
  * A new sealed column MUST have its line here ({@code TenantSecretsRotationContextTest} walks through
- * all of them).
+ * all of them). The add-on modules hand over theirs themselves ({@link SealedValueOwner}, ADR 0130).
  *
  * <h2>Safety</h2>
  * <ul>
@@ -100,15 +101,17 @@ public class TenantSecretsRotation {
     private final DatabaseClient databaseClient;
     private final ObjectProvider<TenantSecretStore> stores;
     private final ObjectProvider<LeaderElection> leaderElection;
+    private final ObjectProvider<SealedValueOwner> modules;
     private final boolean onStartup;
     private final AtomicBoolean running = new AtomicBoolean();
 
     public TenantSecretsRotation(DatabaseClient databaseClient, ObjectProvider<TenantSecretStore> stores,
-                                 ObjectProvider<LeaderElection> leaderElection,
+                                 ObjectProvider<LeaderElection> leaderElection, ObjectProvider<SealedValueOwner> modules,
                                  @Value("${graal.secrets.rotation.on-startup:true}") boolean onStartup) {
         this.databaseClient = databaseClient;
         this.stores = stores;
         this.leaderElection = leaderElection;
+        this.modules = modules;
         this.onStartup = onStartup;
     }
 
@@ -154,7 +157,8 @@ public class TenantSecretsRotation {
                 infrastructureMetadata(store, write, byKid, resealed, failed, "s_system.infrastructure", "infrastructure:"),
                 infrastructureMetadata(store, write, byKid, resealed, failed, "s_system.infrastructure_tenant_configuration",
                         "infrastructure-tenant-configuration:"),
-                Flux.fromIterable(LOCATIONS).concatMap(location -> location(store, location, write, byKid, resealed, failed)));
+                Flux.fromIterable(LOCATIONS).concatMap(location -> location(store, location, write, byKid, resealed, failed)),
+                Flux.fromStream(this.modules::orderedStream).concatMap(module -> module(store, module, write, byKid, resealed, failed)));
         return work.then(Mono.fromCallable(() -> {
             String current = store instanceof graal.systems.vault.RoutingTenantSecretStore routing ? routing.currentKeyId() : null;
             List<String> known = new ArrayList<>(byKid.keySet());
@@ -284,6 +288,29 @@ public class TenantSecretsRotation {
                         log.error("Rotation: {} {} unreadable ({})", location.table(), row[0], e.getClass().getSimpleName());
                         return Mono.<Void>empty();
                     }
+                });
+    }
+
+    /** The values of an add-on module, which reads and writes its own tables. One that cannot do it leaves the rotation incomplete. */
+    private Flux<Void> module(TenantSecretStore store, SealedValueOwner module, boolean write, Map<String, Long> byKid, long[] resealed, long[] failed) {
+        return Flux.defer(module::sealedValues)
+                .onErrorResume(e -> {
+                    failed[0]++;
+                    log.error("Rotation: the sealed values of {} cannot be read ({})", module.getClass().getName(), e.getClass().getSimpleName());
+                    return Flux.empty();
+                })
+                .filter(value -> store.isSealed(value.sealed()))
+                .concatMap(value -> {
+                    String next = reseal(store, write, tenant(value.tenantId()), value.key(), value.sealed(), "module", value.place(), byKid, failed);
+                    if (next.equals(value.sealed())) {
+                        return Mono.<Void>empty();
+                    }
+                    return Mono.defer(() -> module.replace(value, next)).filter(Boolean::booleanValue).doOnNext(done -> resealed[0]++).then()
+                            .onErrorResume(e -> {
+                                failed[0]++;
+                                log.error("Rotation: module {} not written ({})", value.place(), e.getClass().getSimpleName());
+                                return Mono.empty();
+                            });
                 });
     }
 
