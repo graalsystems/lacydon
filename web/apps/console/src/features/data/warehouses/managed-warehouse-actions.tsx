@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
+import { ApiError } from '@graal/api';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { PlayIcon, SquareIcon, Trash2Icon } from 'lucide-react';
+import { PlayIcon, RotateCwIcon, SquareIcon, Trash2Icon } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -20,9 +21,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { deleteFailureMessage } from '@/features/access/delete-messages';
-import { canStart, canStop } from './managed-warehouse';
+import { canStart, canStop, isDedicatedSqlEngine, isDedicatedTrino } from './managed-warehouse';
 import {
   deleteDataWarehouse,
+  restartDataWarehouse,
   startDataWarehouse,
   stopDataWarehouse,
   warehouseKeys,
@@ -30,45 +32,82 @@ import {
 } from './warehouse-api';
 
 /**
- * Actions of a MANAGED database (ADR 0100) on the detail screen: start / stop (`POST …/start|stop`,
- * 202, permission `/datawarehouse/edit`) and delete (`DELETE …[?purge=true]`, permission `/datawarehouse/delete`).
+ * Actions of a warehouse graal deploys, on the detail screen: start / stop for a managed database or a
+ * dedicated engine (`POST …/start|stop`), restart for a dedicated Trino (`POST …/rotate`). All 202, all
+ * under `/datawarehouse/edit`.
  *
- * A 501 `feature_disabled` (installation without managed databases) is not an outage: neutral toast
+ * A 501 `feature_disabled` (installation without the feature) is not an outage: neutral toast
  * "feature unavailable", never red (rule 2 of `apps/console/CLAUDE.md`).
  */
 export function WarehousePowerActions({
   tenantId,
   warehouse,
+  onRestartRequested,
 }: {
   tenantId: string;
   warehouse: ContractDataWarehouse;
+  onRestartRequested: () => void;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const [confirming, setConfirming] = useState(false);
   const warehouseId = warehouse.id ?? '';
   const name = warehouse.name ?? warehouseId;
+  const engine = isDedicatedSqlEngine(warehouse);
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: warehouseKeys.warehouse(tenantId, warehouseId) }),
+      queryClient.invalidateQueries({ queryKey: warehouseKeys.all(tenantId) }),
+    ]);
+  const report = (title: string, error: unknown) => {
+    const kind = classifyError(error);
+    const description = problemDescription(t, kind, error);
+    if (kind === 'unavailable') toast.info(title, { description });
+    else toast.error(title, { description });
+  };
+
   const power = useMutation({
     mutationFn: (start: boolean) =>
       start ? startDataWarehouse(warehouseId) : stopDataWarehouse(warehouseId),
     onSuccess: async (_result, start) => {
-      toast.success(
-        t(start ? 'managedWarehouse.power.starting' : 'managedWarehouse.power.stopping', { name }),
-      );
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: warehouseKeys.warehouse(tenantId, warehouseId) }),
-        queryClient.invalidateQueries({ queryKey: warehouseKeys.all(tenantId) }),
-      ]);
+      // An engine has no volume: its stop has nothing to say about one.
+      const stopped = engine ? 'managedWarehouse.power.engineStopping' : 'managedWarehouse.power.stopping';
+      toast.success(t(start ? 'managedWarehouse.power.starting' : stopped, { name }));
+      await refresh();
     },
     onError: (error, start) => {
-      const kind = classifyError(error);
-      const title = t(start ? 'managedWarehouse.power.startFailed' : 'managedWarehouse.power.stopFailed');
-      const description = problemDescription(t, kind, error);
-      if (kind === 'unavailable') toast.info(title, { description });
-      else toast.error(title, { description });
+      const failed = engine
+        ? start
+          ? 'managedWarehouse.power.engineStartFailed'
+          : 'managedWarehouse.power.engineStopFailed'
+        : start
+          ? 'managedWarehouse.power.startFailed'
+          : 'managedWarehouse.power.stopFailed';
+      report(t(failed), error);
     },
   });
+
+  const restart = useMutation({
+    mutationFn: () => restartDataWarehouse(warehouseId),
+    onSuccess: async () => {
+      toast.success(t('managedWarehouse.restart.requested', { name }));
+      onRestartRequested();
+      await refresh();
+    },
+    onError: async (error) => {
+      // The server's text is technical: each refusal it documents has its own sentence.
+      const status = error instanceof ApiError ? error.status : undefined;
+      if (status === 409) toast.info(t('managedWarehouse.restart.inProgress'));
+      else if (status === 501) toast.info(t('managedWarehouse.restart.unavailable'));
+      else if (status === 400) toast.error(t('managedWarehouse.restart.notRunning'));
+      else report(t('managedWarehouse.restart.failed'), error);
+      // The refusal says the state on screen is out of date.
+      await refresh();
+    },
+  });
+
   const resource = { type: 'datawarehouse', id: warehouseId };
-  const pending = power.isPending;
+  const pending = power.isPending || restart.isPending;
   return (
     <>
       <Can permission="/datawarehouse/edit" resource={resource} mode="disable">
@@ -78,7 +117,7 @@ export function WarehousePowerActions({
           onClick={() => power.mutate(true)}
           data-testid="warehouse-start"
         >
-          {pending && power.variables === true ? <Spinner /> : <PlayIcon />}
+          {power.isPending && power.variables === true ? <Spinner /> : <PlayIcon />}
           {t('managedWarehouse.power.start')}
         </Button>
       </Can>
@@ -89,10 +128,47 @@ export function WarehousePowerActions({
           onClick={() => power.mutate(false)}
           data-testid="warehouse-stop"
         >
-          {pending && power.variables === false ? <Spinner /> : <SquareIcon />}
+          {power.isPending && power.variables === false ? <Spinner /> : <SquareIcon />}
           {t('managedWarehouse.power.stop')}
         </Button>
       </Can>
+      {isDedicatedTrino(warehouse) && (
+        <>
+          <Can permission="/datawarehouse/edit" resource={resource} mode="disable">
+            <Button
+              variant="outline"
+              disabled={pending || warehouse.status !== 'running'}
+              onClick={() => setConfirming(true)}
+              data-testid="warehouse-restart"
+            >
+              {restart.isPending ? <Spinner /> : <RotateCwIcon />}
+              {t('managedWarehouse.restart.action')}
+            </Button>
+          </Can>
+          <Dialog open={confirming} onOpenChange={setConfirming}>
+            <DialogContent data-testid="warehouse-restart-dialog">
+              <DialogHeader>
+                <DialogTitle>{t('managedWarehouse.restart.title', { name })}</DialogTitle>
+                <DialogDescription>{t('managedWarehouse.restart.description')}</DialogDescription>
+              </DialogHeader>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setConfirming(false)}>
+                  {t('common.cancel')}
+                </Button>
+                <Button
+                  onClick={() => {
+                    setConfirming(false);
+                    restart.mutate();
+                  }}
+                  data-testid="warehouse-restart-dialog-confirm"
+                >
+                  {t('managedWarehouse.restart.confirm')}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        </>
+      )}
     </>
   );
 }

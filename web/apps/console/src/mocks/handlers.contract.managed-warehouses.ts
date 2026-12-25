@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * Contract test cases of MANAGED warehouses (ADR 0100, 2026-10-28): create a PostgreSQL, MySQL or
- * MariaDB database on a trusted, private infrastructure of the tenant, start it, stop it, delete it with
- * or without its volume; and the explicit refusals (infrastructure refused, missing parameter, unreadable
+ * MariaDB database on a trusted, private infrastructure of the tenant, start it, stop it, restart a dedicated
+ * Trino, delete it with or without its volume; and the explicit refusals (infrastructure refused, missing parameter, unreadable
  * purge).
  * Each response AND each request body is validated against `merged.yaml` by `handlers.contract.test.ts`.
  */
@@ -134,6 +134,18 @@ export function managedWarehouseCases(): ManagedWarehouseCase[] {
       name: 'G stop an unknown warehouse → 404',
       method: 'POST',
       path: '/datawarehouses/dwh_unknown/stop',
+      status: 404,
+    },
+    {
+      name: 'G restart a managed database → 400, a dedicated Trino only',
+      method: 'POST',
+      path: `/datawarehouses/${MANAGED}/rotate`,
+      status: 400,
+    },
+    {
+      name: 'G restart an unknown warehouse → 404',
+      method: 'POST',
+      path: '/datawarehouses/dwh_unknown/rotate',
       status: 404,
     },
     {

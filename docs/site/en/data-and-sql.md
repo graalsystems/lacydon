@@ -78,6 +78,9 @@ organization**, which you instantiate on one of your infrastructures (a `trino` 
 `POST /datawarehouses` with an `infrastructure_id`; without it, `501 feature_disabled`). A catalog table becomes queryable with no copy and no prior loading, and
 Trino joins your Iceberg tables with your existing databases.
 
+The page of the warehouse in the console stops the engine, starts it again, and restarts it; a restart
+cuts the queries in progress.
+
 Queries run from the console's SQL editor, from a notebook, or from your BI tool through Trino's
 standard **JDBC** access. Existing Hive-format Parquet or ORC tables are read on the same catalog.
 

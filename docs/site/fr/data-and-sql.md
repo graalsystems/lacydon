@@ -79,6 +79,9 @@ que vous instanciez sur une de vos infrastructures (un entrepôt de type `trino`
 avec un `infrastructure_id` ; sans lui, `501 feature_disabled`). Une table du catalogue devient interrogeable sans copie ni chargement
 préalable, et Trino joint vos tables Iceberg à vos bases existantes.
 
+La page de l'entrepôt, dans la console, permet d'arrêter le moteur, de le démarrer à nouveau et de le
+redémarrer ; un redémarrage coupe les requêtes en cours.
+
 Les requêtes se lancent depuis l'éditeur SQL de la console, depuis un notebook, ou depuis votre
 outil BI par l'accès **JDBC** standard de Trino. Les tables Parquet ou ORC existantes au format
 Hive se lisent sur le même catalogue.

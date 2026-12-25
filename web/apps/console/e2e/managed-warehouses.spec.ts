@@ -9,7 +9,7 @@ import { expect, test, type Page } from '@playwright/test';
  *
  *   - creation: "Managed by graal" choice, discarded infrastructures named with their reason, instance
  *     type of the infrastructure, 10Gi volume and class csi-rbd-sc by default;
- *   - detail: `host:port` set by the server, state, Start / Stop;
+ *   - detail: `host:port` set by the server, state, Start / Stop (and Restart for a dedicated Trino);
  *   - deletion: volume kept by default, `purge=true` behind a checkbox AND typing the name;
  *   - server refusals rendered by their code (400 INFRASTRUCTURE_WORKLOAD_UNSUPPORTED, 501 feature_disabled).
  *
@@ -226,6 +226,49 @@ test.describe('managed warehouses (ADR 0100)', () => {
       },
     ]);
     await expect(page.getByTestId('warehouse-detail')).toContainText('conso-sql');
+    expect(watch.errors).toEqual([]);
+    expect(watch.resources).toEqual([]);
+  });
+
+  test('a dedicated Trino is stopped, started and restarted from its page', async ({ page }) => {
+    const watch = watchConsole(page);
+    const posted: string[] = [];
+    page.on('request', (request) => {
+      const action = /\/datawarehouses\/[^/]+\/(start|stop|rotate)$/u.exec(
+        new URL(request.url()).pathname,
+      )?.[1];
+      if (request.method() === 'POST' && action) posted.push(action);
+    });
+    await signIn(page, ADMIN, `/${ADMIN}/sql/new`);
+    await page.locator('#field-name').fill('conso-sql');
+    await choose(page, 'engine', 'Trino du locataire (dédié, sur votre infrastructure)');
+    await choose(page, 'infrastructure', /private-warehouses/u);
+    await choose(page, 'instanceType_0', /Standard_General_D4_v1/u);
+    await page.getByTestId('warehouse-form-submit').click();
+    await atPath(page, /^\/graal-admin\/sql\/(?!new)[^/]+$/u);
+
+    const detail = page.getByTestId('warehouse-detail');
+    const running = detail.locator('[data-status="running"]');
+    const restart = page.getByTestId('warehouse-restart');
+    // Read again while it starts, without a reload.
+    await expect(running).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('warehouse-start')).toBeDisabled();
+
+    await page.getByTestId('warehouse-stop').click();
+    await expect(detail.locator('[data-status="stopped"]')).toBeVisible();
+    await expect(restart).toBeDisabled();
+    await page.getByTestId('warehouse-start').click();
+    await expect(running).toBeVisible({ timeout: 10_000 });
+
+    await restart.click();
+    const dialog = page.getByTestId('warehouse-restart-dialog');
+    await expect(dialog).toContainText('Les requêtes en cours sont coupées');
+    await page.getByTestId('warehouse-restart-dialog-confirm').click();
+    await expect(page.getByText('Redémarrage de « conso-sql » demandé.')).toBeVisible();
+    await expect(detail.locator('[data-status="starting"]')).toBeVisible();
+    await expect(restart).toBeDisabled();
+    await expect(running).toBeVisible({ timeout: 10_000 });
+    expect(posted).toEqual(['stop', 'start', 'rotate']);
     expect(watch.errors).toEqual([]);
     expect(watch.resources).toEqual([]);
   });

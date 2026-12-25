@@ -804,6 +804,13 @@ const MANAGED_VERSIONS: Record<string, string> = { postgresql: '17.6', mysql: '8
 export const isMockManagedDatabase = (warehouse: MockDataWarehouse | undefined) =>
   warehouse?.type === 'managed' && warehouse.options.type in MANAGED_PORTS;
 
+/** `DataWarehouseEngines.isDedicatedSqlEngine`: managed, on an infrastructure, host set by the server. */
+export const isMockDedicatedEngine = (warehouse: MockDataWarehouse | undefined) =>
+  warehouse?.type === 'managed' &&
+  Boolean(warehouse.infrastructure_id) &&
+  ['trino', 'starburst'].includes(warehouse.options.type) &&
+  Boolean(warehouse.options.host);
+
 function freshState(): State {
   return {
     buckets: SEED_BUCKETS.map((bucket) => ({ ...bucket, uri: { ...bucket.uri } })),
@@ -1206,7 +1213,7 @@ export const dataDb = {
   powerWarehouse: (warehouseId: string, start: boolean): 'not-found' | 'not-managed' | 'ok' => {
     const warehouse = dataDb.warehouse(warehouseId);
     if (!warehouse) return 'not-found';
-    if (!isMockManagedDatabase(warehouse)) return 'not-managed';
+    if (!isMockManagedDatabase(warehouse) && !isMockDedicatedEngine(warehouse)) return 'not-managed';
     if (start) {
       if (warehouse.status !== 'running') {
         warehouse.status = 'starting';
@@ -1218,6 +1225,14 @@ export const dataDb = {
     }
     warehouse.updated = new Date().toISOString();
     return 'ok';
+  },
+  /** `POST …/rotate`: the engine restarts (`starting`), then runs again. */
+  restartWarehouse: (warehouseId: string) => {
+    const warehouse = dataDb.warehouse(warehouseId);
+    if (!warehouse) return;
+    warehouse.status = 'starting';
+    warehouse.updated = new Date().toISOString();
+    state.starting[warehouseId] = Date.now();
   },
   /**
    * The warehouse's `findTables`: the tables Trino sees in the tenant's Iceberg namespace

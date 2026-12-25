@@ -107,7 +107,39 @@ export function managedCatalog(
  */
 export const instanceTypeField = (index: number) => `instanceType_${index}`;
 
-/** `host:port` of a warehouse, set by the server for a managed database. */
+/**
+ * A DEDICATED Trino or Starburst, the mirror of `DataWarehouseEngines.isDedicatedSqlEngine`: managed, ON
+ * an infrastructure, host set by the server. Without the host, a `trino` warehouse is only a schema of
+ * the platform's Trino, which nobody starts nor stops.
+ */
+export const isDedicatedSqlEngine = (warehouse: ContractDataWarehouse | undefined): boolean =>
+  warehouse?.type === 'managed' &&
+  Boolean(warehouse.infrastructure_id?.trim()) &&
+  ['trino', 'starburst'].includes(warehouse.options?.type ?? '') &&
+  Boolean(warehouse.options?.host?.trim());
+
+/** The only engine the server restarts (`POST …/rotate`). */
+export const isDedicatedTrino = (warehouse: ContractDataWarehouse | undefined): boolean =>
+  isDedicatedSqlEngine(warehouse) && warehouse?.options?.type === 'trino';
+
+/** How long the page keeps reading after a restart: the old pod can still answer "running" for a moment. */
+export const RESTART_WATCH_MS = 30_000;
+
+/**
+ * Delay before the next read of the warehouse, `false` for none: only while graal deploys it and it is
+ * starting, or shortly after a restart (`watchUntil`). A warehouse at rest is not polled.
+ */
+export function statusPollInterval(
+  warehouse: ContractDataWarehouse | undefined,
+  watchUntil: number,
+  now: number,
+): number | false {
+  const deployed = isManagedDatabase(warehouse) || isDedicatedSqlEngine(warehouse);
+  const starting = deployed && warehouse?.status === 'starting';
+  return starting || now < watchUntil ? 3_000 : false;
+}
+
+/** `host:port` of a warehouse, set by the server for a managed database or a dedicated engine. */
 export function connectionAddress(warehouse: ContractDataWarehouse | undefined): string | undefined {
   const host = warehouse?.options?.host;
   if (!host) return undefined;
