@@ -77,7 +77,7 @@ public class JdbcConnectionProbe implements ConnectionProbeAdapter {
 
     /** Resolution and opening, replaceable in tests (the destination rule remains that of {@link ExternalJdbc}). */
     private ExternalJdbc.Resolver resolver = java.net.InetAddress::getAllByName;
-    private ExternalJdbc.Connector connector = java.sql.DriverManager::getConnection;
+    private ExternalJdbc.Connector connector = ExternalJdbc.DRIVER_MANAGER;
 
     void setNetwork(ExternalJdbc.Resolver resolver, ExternalJdbc.Connector connector) {
         this.resolver = resolver;

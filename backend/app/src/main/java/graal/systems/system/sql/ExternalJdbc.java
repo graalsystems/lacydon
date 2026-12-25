@@ -109,7 +109,28 @@ final class ExternalJdbc {
     @FunctionalInterface
     interface Connector {
         Connection connect(String url, Properties properties) throws SQLException;
+
+        /**
+         * The connector an Oracle database is opened with ({@link OracleTransport}); a replaced connector stays
+         * itself.
+         */
+        default Connector oracle(boolean trustAnyCertificate) {
+            return this;
+        }
     }
+
+    /** The real opening: {@link DriverManager}, except for Oracle. */
+    static final Connector DRIVER_MANAGER = new Connector() {
+        @Override
+        public Connection connect(String url, Properties properties) throws SQLException {
+            return DriverManager.getConnection(url, properties);
+        }
+
+        @Override
+        public Connector oracle(boolean trustAnyCertificate) {
+            return (url, properties) -> OracleTransport.open(url, properties, trustAnyCertificate);
+        }
+    };
 
     private static final Resolver DNS = InetAddress::getAllByName;
 
@@ -233,8 +254,9 @@ final class ExternalJdbc {
         } else if (o instanceof MySQLOptions || o instanceof MariaDBOptions) {
             return "jdbc:mariadb://" + authority + "/" + database;
         } else if (o instanceof OracleOptions) {
-            // EZConnect, the database is the SERVICE NAME (FREEPDB1, ORCLPDB1…).
-            return "jdbc:oracle:thin:@//" + authority + "/" + database;
+            // EZConnect, the database is the SERVICE NAME (FREEPDB1, ORCLPDB1…). Encrypted: the tcps protocol
+            // (ADR 0141).
+            return OracleOptions.jdbcUrl(authority, database, sslMode(o));
         } else if (o instanceof DB2Options) {
             return "jdbc:db2://" + authority + "/" + database;
         }
@@ -252,10 +274,6 @@ final class ExternalJdbc {
         String lower = mode.strip().toLowerCase(Locale.ROOT);
         if (!SSL_MODES.contains(lower)) {
             throw invalid("ssl_mode must be one of " + SSL_MODES);
-        }
-        if (o instanceof OracleOptions && !lower.equals("disable")) {
-            // Oracle TLS = TCPS protocol and wallet: out of scope, refused rather than ignored.
-            throw invalid("ssl_mode require|verify is not supported for oracle");
         }
         if (o instanceof SnowflakeOptions && !lower.equals("verify")) {
             // Snowflake is only reached over verified HTTPS: a weaker mode is refused, not ignored.
@@ -453,6 +471,12 @@ final class ExternalJdbc {
         } else if (o instanceof OracleOptions) {
             p.setProperty("oracle.net.CONNECT_TIMEOUT", "10000");
             p.setProperty("oracle.jdbc.ReadTimeout", "60000");
+            if (OracleOptions.tls(ssl)) {
+                // Both are written out, whatever the driver's defaults are: the name of the server is compared
+                // with the certificate in verify only, and never with the service name (weak match).
+                p.setProperty("oracle.net.ssl_server_dn_match", String.valueOf("verify".equals(ssl)));
+                p.setProperty("oracle.net.ssl_allow_weak_dn_match", "false");
+            }
         }
         REMOVED_PROPERTIES.forEach(p::remove);
         return p;
@@ -495,7 +519,7 @@ final class ExternalJdbc {
 
     static Connection connect(String dataWarehouseId, DataWarehouseOptions options, String user, String password,
                               DestinationPolicy policy) {
-        return connect(dataWarehouseId, options, user, password, DNS, DriverManager::getConnection, policy, null);
+        return connect(dataWarehouseId, options, user, password, DNS, DRIVER_MANAGER, policy, null);
     }
 
     /**
@@ -505,7 +529,7 @@ final class ExternalJdbc {
      */
     static Connection connect(String dataWarehouseId, DataWarehouseOptions options, String user, String password,
                               DestinationPolicy policy, String pinnedCertificate) {
-        return connect(dataWarehouseId, options, user, password, DNS, DriverManager::getConnection, policy, pinnedCertificate);
+        return connect(dataWarehouseId, options, user, password, DNS, DRIVER_MANAGER, policy, pinnedCertificate);
     }
 
     static Connection connect(String dataWarehouseId, DataWarehouseOptions options, String user, String password,
@@ -524,8 +548,11 @@ final class ExternalJdbc {
         Properties properties = pinned(properties((ExternalDataWarehouseOptions) options, user, password), options, pinnedCertificate);
         // A driver provided by the operator (DB2) registers with DriverManager on first use.
         ExternalDrivers.available(driver(options));
+        Connector opening = options instanceof OracleOptions oracle
+                ? connector.oracle("require".equals(sslMode(oracle)))
+                : connector;
         try {
-            return connector.connect(url, properties);
+            return opening.connect(url, properties);
         } catch (SQLException e) {
             String detail = e.getMessage() == null ? "" : e.getMessage();
             if (password != null && !password.isEmpty()) {

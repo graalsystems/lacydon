@@ -25,7 +25,9 @@ public abstract class JdbcUtils {
     public static String getUrl(DataWarehouse dataWarehouse, Tenant tenant, SharedPublicUrlsUtils sharedPublicUrlsUtils) {
         Object rawOptions = dataWarehouse.getOptions();
         if (rawOptions instanceof OracleOptions options) {
-            return "jdbc:oracle:thin:@%s:%s/%s".formatted(options.getHost(), options.getPort(), options.getDatabase());
+            // Same ssl_mode as everywhere else (ADR 0141): until then a migration connected in clear whatever it said.
+            return OracleOptions.jobJdbcUrl(options.getHost(), options.getPort() == null ? 1521 : options.getPort(),
+                    options.getDatabase(), options.getSslMode());
         } else if (rawOptions instanceof SynapseOptions options) {
             return "jdbc:sqlserver://%s:%s;database=%s;encrypt=true;trustServerCertificate=true;loginTimeout=30;".formatted(options.getHost(), options.getPort(), options.getDatabase());
         } else if (rawOptions instanceof PostgreSQLOptions options) {

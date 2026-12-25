@@ -221,9 +221,6 @@ final class DataConnections {
             if (!SSL_MODES.contains(mode)) {
                 throw invalid("ssl_mode must be one of " + SSL_MODES);
             }
-            if (DataConnection.ORACLE.equals(c.getType()) && !"disable".equals(mode)) {
-                throw invalid("ssl_mode require|verify is not supported for oracle");
-            }
             c.setSslMode(mode);
         }
         clear(c, true, false, false, false, false, false);

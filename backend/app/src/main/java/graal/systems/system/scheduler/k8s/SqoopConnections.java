@@ -13,6 +13,7 @@ import graal.systems.core.Tenant;
 import graal.systems.system.DataConnection;
 import graal.systems.system.Job;
 import graal.systems.system.JobRun;
+import graal.systems.system.OracleOptions;
 import graal.systems.system.SqoopCommand;
 import graal.systems.system.SqoopOptions;
 import graal.systems.system.StandardErrorCodes;
@@ -65,7 +66,7 @@ public class SqoopConnections {
             "^jdbc:(postgresql|mysql|mariadb|sqlserver)://\\[?([A-Za-z0-9.:-]+?)]?(?::([0-9]{1,5}))?(?:[/;?].*)?$",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern ORACLE = Pattern.compile(
-            "^jdbc:oracle:thin:@(?://)?([A-Za-z0-9.-]+)(?::([0-9]{1,5}))?(?:[/:].*)?$", Pattern.CASE_INSENSITIVE);
+            "^jdbc:oracle:thin:@(?:(?:tcps?:)?//)?([A-Za-z0-9.-]+)(?::([0-9]{1,5}))?(?:[/:?].*)?$", Pattern.CASE_INSENSITIVE);
 
     private final ObjectProvider<DataConnectionManagerInputPort> connections;
     private final LowCodeSecrets secrets;
@@ -178,7 +179,7 @@ public class SqoopConnections {
                     });
             case DataConnection.SQLSERVER -> "jdbc:sqlserver://" + authority + ";databaseName=" + database
                     + ";encrypt=" + !"disable".equals(ssl) + ";trustServerCertificate=" + "require".equals(ssl) + ";loginTimeout=30";
-            case DataConnection.ORACLE -> "jdbc:oracle:thin:@//" + authority + "/" + database;
+            case DataConnection.ORACLE -> OracleOptions.jobJdbcUrl(host, c.effectivePort(), database, ssl);
             default -> throw new IllegalArgumentException("type " + c.getType() + " not supported");
         };
     }
