@@ -8,6 +8,7 @@ import { rangedResponse } from './ranged-response';
 import { catalogueDb } from './catalog-db';
 import {
   dataDb,
+  isMockDedicatedEngine,
   isMockManagedDatabase,
   type MockDatabase,
   type MockField,
@@ -582,22 +583,45 @@ export function dataHandlers() {
         : notFound('DATAWAREHOUSE_NOT_FOUND', 'Unknown warehouse.');
     }),
 
-    // `startDataWarehouse` / `stopDataWarehouse` (ADR 0100): 202 without body, managed database only.
+    // `startDataWarehouse` / `stopDataWarehouse` (ADR 0100): 202 without body, managed database or
+    // dedicated engine.
     ...(['start', 'stop'] as const).map((action) =>
       http.post(route(`/datawarehouses/:warehouseId/${action}`), ({ params }) => {
         const warehouseId = String(params['warehouseId']);
         const warehouse = dataDb.warehouse(warehouseId);
         if (!warehouse) return notFound('DATAWAREHOUSE_NOT_FOUND', 'Unknown warehouse.');
-        if (!isMockManagedDatabase(warehouse))
+        const engine = isMockDedicatedEngine(warehouse);
+        if (!engine && !isMockManagedDatabase(warehouse))
           return badRequest(
             'DATAWAREHOUSE_INVALID',
-            'only a managed postgresql, mysql or mariadb datawarehouse can be started or stopped',
+            'only a managed postgresql, mysql, mariadb, a dedicated trino or a starburst datawarehouse can be started or stopped',
           );
-        if (managedDatabasesOff()) return managedDisabled();
+        if (!engine && managedDatabasesOff()) return managedDisabled();
         dataDb.powerWarehouse(warehouseId, action === 'start');
         return new HttpResponse(null, { status: 202 });
       }),
     ),
+
+    // `rotateDataWarehouse` (ADR 0113): the refusals in the order of `DataWarehouseManager`.
+    http.post(route('/datawarehouses/:warehouseId/rotate'), ({ params }) => {
+      const warehouseId = String(params['warehouseId']);
+      const warehouse = dataDb.warehouse(warehouseId);
+      if (!warehouse) return notFound('DATAWAREHOUSE_NOT_FOUND', 'Unknown warehouse.');
+      if (!isMockDedicatedEngine(warehouse) || warehouse.options.type !== 'trino')
+        return badRequest('DATAWAREHOUSE_INVALID', 'only a dedicated trino can be rotated');
+      if (warehouse.status === 'starting')
+        return HttpResponse.json(
+          { code: 'DATAWAREHOUSE_ROTATION_IN_PROGRESS', message: 'A restart is already in progress.' },
+          { status: 409, headers: MEDIA('error') },
+        );
+      if (warehouse.status !== 'running')
+        return badRequest(
+          'DATAWAREHOUSE_INVALID',
+          `only a running engine can be rotated (it is ${warehouse.status})`,
+        );
+      dataDb.restartWarehouse(warehouseId);
+      return new HttpResponse(null, { status: 202 });
+    }),
 
     http.get(route('/datawarehouses/:warehouseId/tables'), ({ params }) => {
       const warehouseId = String(params['warehouseId']);

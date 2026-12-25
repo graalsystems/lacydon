@@ -236,15 +236,23 @@ export const deleteDataWarehouse = (warehouseId: string, options: { purge?: bool
   });
 
 /**
- * `POST /datawarehouses/{id}/start` and `/stop` (ADR 0100) — 202, the database goes to one replica or zero;
- * the volume stays. Permission `/datawarehouse/edit`. 400 `DATAWAREHOUSE_INVALID` outside a managed database, 501
- * `feature_disabled` if the installation does not deploy managed databases.
+ * `POST /datawarehouses/{id}/start` and `/stop` (ADR 0100) — 202, the database or the dedicated engine goes
+ * up or down; a database keeps its volume. Permission `/datawarehouse/edit`. 400 `DATAWAREHOUSE_INVALID`
+ * outside those two, 501 `feature_disabled` if the installation does not deploy them.
  */
 export const startDataWarehouse = (warehouseId: string) =>
   apiFetch<void>({ url: `${warehouseUrl(warehouseId)}/start`, method: 'POST' });
 
 export const stopDataWarehouse = (warehouseId: string) =>
   apiFetch<void>({ url: `${warehouseUrl(warehouseId)}/stop`, method: 'POST' });
+
+/**
+ * `POST /datawarehouses/{id}/rotate` (ADR 0113), "Restart" on screen — 202, a running dedicated Trino gets
+ * new internal passwords and restarts. Permission `/datawarehouse/edit`. 400 if it does not run, 409
+ * `DATAWAREHOUSE_ROTATION_IN_PROGRESS`, 501 `feature_disabled`.
+ */
+export const restartDataWarehouse = (warehouseId: string) =>
+  apiFetch<void>({ url: `${warehouseUrl(warehouseId)}/rotate`, method: 'POST' });
 
 // --- queries -----------------------------------------------------------------
 

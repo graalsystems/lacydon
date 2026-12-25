@@ -64,6 +64,21 @@ export const managedWarehouseFr = {
     stopping: 'Arrêt de « {{name}} » demandé : le volume est conservé.',
     startFailed: 'La base n’a pas pu être démarrée.',
     stopFailed: 'La base n’a pas pu être arrêtée.',
+    engineStopping: 'Arrêt de « {{name}} » demandé.',
+    engineStartFailed: 'Le moteur n’a pas pu être démarré.',
+    engineStopFailed: 'Le moteur n’a pas pu être arrêté.',
+  },
+  restart: {
+    action: 'Redémarrer',
+    title: 'Redémarrer « {{name}} » ?',
+    description:
+      'Les requêtes en cours sont coupées et le moteur est indisponible environ une minute. Ses mots de passe internes sont renouvelés.',
+    confirm: 'Redémarrer',
+    requested: 'Redémarrage de « {{name}} » demandé.',
+    failed: 'Le moteur n’a pas pu être redémarré.',
+    inProgress: 'Un redémarrage est déjà en cours.',
+    notRunning: 'Le moteur ne tourne pas : démarrez-le d’abord.',
+    unavailable: 'Le redémarrage n’est pas disponible sur cette installation.',
   },
   delete: {
     action: 'Supprimer l’entrepôt',

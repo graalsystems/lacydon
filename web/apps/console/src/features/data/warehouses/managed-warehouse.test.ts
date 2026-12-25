@@ -7,10 +7,13 @@ import {
   canStart,
   canStop,
   connectionAddress,
+  isDedicatedSqlEngine,
+  isDedicatedTrino,
   isManagedDatabase,
   managedCatalog,
   managedRefusal,
   managedServerErrors,
+  statusPollInterval,
 } from './managed-warehouse';
 import { toWarehousePayload, warehouseDefaults, warehouseFields, warehouseSchema } from './warehouse-forms';
 
@@ -229,5 +232,59 @@ describe('server refusals, by their code', () => {
 
   it('an unknown code (501 included) lets the pattern speak', () => {
     expect(managedServerErrors(t, error(501, 'feature_disabled', 'x'), 'x')).toEqual({});
+  });
+});
+
+describe('dedicated SQL engine (mirror of `DataWarehouseEngines.isDedicatedSqlEngine`)', () => {
+  const engine = (type: string) => ({
+    type: 'managed',
+    infrastructure_id: 'inf_private',
+    options: { type, host: 'dw-abc.graal-warehouses.svc' },
+  });
+
+  it('a Trino or a Starburst that graal deploys on an infrastructure', () => {
+    expect(isDedicatedSqlEngine(engine('trino'))).toBe(true);
+    expect(isDedicatedSqlEngine(engine('starburst'))).toBe(true);
+    expect(isDedicatedTrino(engine('trino'))).toBe(true);
+    expect(isDedicatedTrino(engine('starburst'))).toBe(false);
+  });
+
+  it('not without the server host, the infrastructure, the managed type or an SQL engine', () => {
+    const trino = engine('trino');
+    for (const warehouse of [
+      undefined,
+      { ...trino, options: { type: 'trino' } },
+      { ...trino, options: { type: 'trino', host: ' ' } },
+      { ...trino, infrastructure_id: '' },
+      { ...trino, infrastructure_id: undefined },
+      { ...trino, type: 'external' },
+      engine('postgresql'),
+    ]) {
+      expect(isDedicatedSqlEngine(warehouse), JSON.stringify(warehouse)).toBe(false);
+      expect(isDedicatedTrino(warehouse)).toBe(false);
+    }
+  });
+});
+
+describe('reading the state again', () => {
+  const engine = (status: string) => ({
+    type: 'managed',
+    status,
+    infrastructure_id: 'inf_private',
+    options: { type: 'trino', host: 'dw-abc.graal-warehouses.svc' },
+  });
+  const database = { type: 'managed', status: 'starting', options: { type: 'mysql' } };
+
+  it('while a deployed warehouse is starting, then no more', () => {
+    expect(statusPollInterval(engine('starting'), 0, 1_000)).toBe(3_000);
+    expect(statusPollInterval(database, 0, 1_000)).toBe(3_000);
+    for (const status of ['running', 'stopped', 'failed', 'unknown'])
+      expect(statusPollInterval(engine(status), 0, 1_000), status).toBe(false);
+    expect(statusPollInterval({ type: 'external', status: 'starting' }, 0, 1_000)).toBe(false);
+  });
+
+  it('for a while after a restart, even if the old pod still answers "running"', () => {
+    expect(statusPollInterval(engine('running'), 5_000, 1_000)).toBe(3_000);
+    expect(statusPollInterval(engine('running'), 5_000, 5_000)).toBe(false);
   });
 });

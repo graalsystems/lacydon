@@ -63,6 +63,21 @@ export const managedWarehouseEn: DeepStrings<typeof managedWarehouseFr> = {
     stopping: 'Stop of “{{name}}” requested: the volume is kept.',
     startFailed: 'The database could not be started.',
     stopFailed: 'The database could not be stopped.',
+    engineStopping: 'Stop of “{{name}}” requested.',
+    engineStartFailed: 'The engine could not be started.',
+    engineStopFailed: 'The engine could not be stopped.',
+  },
+  restart: {
+    action: 'Restart',
+    title: 'Restart “{{name}}”?',
+    description:
+      'Queries in progress are cut and the engine is not available for about a minute. Its internal passwords are renewed.',
+    confirm: 'Restart',
+    requested: 'Restart of “{{name}}” requested.',
+    failed: 'The engine could not be restarted.',
+    inProgress: 'A restart is already in progress.',
+    notRunning: 'The engine is not running: start it first.',
+    unavailable: 'Restart is not available on this installation.',
   },
   delete: {
     action: 'Delete warehouse',

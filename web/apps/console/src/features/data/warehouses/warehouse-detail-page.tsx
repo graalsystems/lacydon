@@ -42,7 +42,13 @@ import {
   warehouseEditSchema,
   warehouseEditValues,
 } from './warehouse-forms';
-import { connectionAddress, isManagedDatabase } from './managed-warehouse';
+import {
+  connectionAddress,
+  isDedicatedSqlEngine,
+  isManagedDatabase,
+  RESTART_WATCH_MS,
+  statusPollInterval,
+} from './managed-warehouse';
 import { ManagedWarehouseDeleteAction, WarehousePowerActions } from './managed-warehouse-actions';
 import { warehouseEngine, warehouseKind } from './warehouse-model';
 import { WarehouseStatusBadge } from './warehouse-status';
@@ -66,6 +72,9 @@ import { PROJECT_LABEL } from '@/features/data/connections/connection-api';
  * (set by the server, read-only), its volume, and carries "Start" / "Stop"; its deletion
  * offers to erase the volume too (`purge=true`, confirmation by name). While it is starting, the record
  * is read again every 3 s.
+ *
+ * A DEDICATED Trino or Starburst carries the same "Start" / "Stop", and a Trino "Restart"
+ * (`POST …/rotate`, after a confirmation); same reading while it starts.
  */
 export function WarehouseDetailPage({
   tenantId,
@@ -80,10 +89,11 @@ export function WarehouseDetailPage({
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const [watch, setWatch] = useState({ id: '', until: 0 });
   const warehouse = useQuery({
     ...warehouseQuery(tenantId, warehouseId),
     refetchInterval: (query) =>
-      isManagedDatabase(query.state.data) && query.state.data?.status === 'starting' ? 3_000 : false,
+      statusPollInterval(query.state.data, watch.id === warehouseId ? watch.until : 0, Date.now()),
   });
   const data = warehouse.data;
   const resource = { type: 'datawarehouse', id: warehouseId };
@@ -170,7 +180,13 @@ export function WarehouseDetailPage({
       onTabChange={(next) => onTabChange(isWarehouseTab(next) ? next : 'summary')}
       actions={
         <>
-          {data && isManagedDatabase(data) && <WarehousePowerActions tenantId={tenantId} warehouse={data} />}
+          {data && (isManagedDatabase(data) || isDedicatedSqlEngine(data)) && (
+            <WarehousePowerActions
+              tenantId={tenantId}
+              warehouse={data}
+              onRestartRequested={() => setWatch({ id: warehouseId, until: Date.now() + RESTART_WATCH_MS })}
+            />
+          )}
           {data && isManagedDatabase(data) ? (
             <ManagedWarehouseDeleteAction tenantId={tenantId} warehouse={data} />
           ) : (

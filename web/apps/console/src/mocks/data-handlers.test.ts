@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { getResponse } from 'msw';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetDataDb } from './data-db';
 import { acceptsMedia, dataHandlers } from './data-handlers';
 
@@ -10,6 +10,7 @@ import { acceptsMedia, dataHandlers } from './data-handlers';
  * sending the wrong `Accept` would pass the smoke tests and break for real.
  */
 const ORIGIN = 'http://localhost:3000';
+const DATAWAREHOUSE = 'application/vnd.graal.systems.v1.datawarehouse+json';
 const request = (path: string, init: RequestInit = {}) =>
   new Request(`${ORIGIN}/api/v1${path}`, {
     ...init,
@@ -98,5 +99,60 @@ describe('Data mocks — backend router predicates', () => {
       'd:curated/',
       'd:reports/',
     ]);
+  });
+});
+
+describe('Data mocks — a dedicated engine starts, stops and restarts like the server says', () => {
+  beforeEach(() => resetDataDb());
+  afterEach(() => vi.useRealTimers());
+
+  const post = async (path: string, body?: unknown) => {
+    const response = await getResponse(
+      dataHandlers(),
+      request(path, {
+        method: 'POST',
+        headers: { 'X-Tenant': 'graal-admin', ...(body ? { 'Content-Type': DATAWAREHOUSE } : {}) },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      }),
+    );
+    const text = await response?.text();
+    return {
+      status: response?.status,
+      body: text ? (JSON.parse(text) as { id?: string; code?: string }) : {},
+    };
+  };
+
+  it('`rotate`: 409 while starting, 202 when running, 400 once stopped', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const created = await post('/datawarehouses', {
+      name: 'conso-sql',
+      type: 'managed',
+      infrastructure_id: 'inf_private_warehouses',
+      options: { type: 'trino', instance_type: 'Standard_General_D4_v1' },
+    });
+    expect(created.status).toBe(201);
+    const engine = `/datawarehouses/${created.body.id}`;
+    const later = () => vi.setSystemTime(Date.now() + 5_000);
+
+    expect(await post(`${engine}/rotate`)).toMatchObject({
+      status: 409,
+      body: { code: 'DATAWAREHOUSE_ROTATION_IN_PROGRESS' },
+    });
+    later();
+    expect((await post(`${engine}/rotate`)).status).toBe(202);
+    expect((await post(`${engine}/rotate`)).status).toBe(409);
+    later();
+    expect((await post(`${engine}/stop`)).status).toBe(202);
+    expect(await post(`${engine}/rotate`)).toMatchObject({
+      status: 400,
+      body: { code: 'DATAWAREHOUSE_INVALID' },
+    });
+    expect((await post(`${engine}/start`)).status).toBe(202);
+  });
+
+  it('`rotate`: a dedicated Trino only', async () => {
+    for (const id of ['dwh_pg_managed', 'dwh_trino_conso'])
+      expect((await post(`/datawarehouses/${id}/rotate`)).status, id).toBe(400);
+    expect((await post('/datawarehouses/dwh_unknown/rotate')).status).toBe(404);
   });
 });
