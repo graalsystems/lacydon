@@ -43,6 +43,8 @@ const WORKERS = Number(process.env['GRAAL_E2E_WORKERS'] ?? 1);
 
 export default defineConfig({
   testDir: './e2e',
+  // They need a console built with the sample module: `playwright.modules.config.ts`.
+  testIgnore: ['**/modules/**'],
   outputDir: './test-results',
   fullyParallel: false,
   workers: WORKERS,

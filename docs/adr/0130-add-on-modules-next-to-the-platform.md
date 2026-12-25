@@ -72,7 +72,7 @@ Three facts of the code decided the shape:
   not see its changelogs in the fingerprint, and `graal-api` refuses to start rather than skip them.
 - A module runs inside `graal-api`, with its rights: installing one is an operator's decision, of the same weight
   as choosing the image.
-- The pages of a module in the console are not covered by this record.
+- The pages of a module in the console: see "Pages in the console" below.
 
 ## Proof
 
@@ -80,3 +80,34 @@ Three facts of the code decided the shape:
 put on the classpath of the real `graal-api`; its tables, its route and its line in `GET /modules` are there, all
 of it refused without a token; then the same database without the jar, and the startup refused.
 `ModuleRegistryTest` and `ModulePresenceTest` hold the refusals one by one.
+
+## Pages in the console (2026-12-24)
+
+### Decision
+
+A module's screens are added to the console **when the console is built**: `GRAAL_CONSOLE_MODULES` names a
+file that replaces `web/apps/console/src/modules/installed.ts`, a list that is empty in the sources. A
+module declares pages (under `/<tenant>/modules/<id>/`), tabs of a catalog table, and its texts in French
+and English. The console shows each only when `GET /modules` lists the module and the feature, and hides a
+page from who lacks its permission on the tenant. The console names no module; built without any, it is the
+one of before and does not call `GET /modules`.
+
+### Why not at run time
+
+Loading a bundle served by the module would mean handing it React, the router, the query cache and the
+design system through globals or an import map, keeping them compatible with nobody to check the types, and
+widening the content security policy (`script-src 'self'` today). A build with a module is an ordinary static
+site: one React, the same policy, and the type check says what no longer fits.
+
+### What a module may rely on
+
+`@/modules/types` and `@/modules/i18n`, `@/components/patterns`, `@/components/ui`, `@/lib/format`, the
+request functions of `@graal/api`. The rest of the console can be imported and may change at any commit
+(`web/apps/console/src/modules/README.md`).
+
+### Consequences
+
+- The console of an installation with modules is an image built from the sources of the core **at the same
+  commit** as the platform, with the modules added. Upgrading the core means building it again.
+- A module page is at the level of the organisation, never inside a project.
+- The console hides; it protects nothing. A module's routes check their own permissions.

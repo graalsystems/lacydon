@@ -28,6 +28,7 @@ import { GRAAL_INSTANCE_TYPES, graalCatalogRequested } from './pricing-db';
 import { pricingHandlers } from './pricing-handlers';
 import { clientErrorsHandlers } from './client-errors-handlers';
 import { styleHandlers } from './style-handlers';
+import { moduleHandlers } from './module-handlers';
 import { secretStoreHandlers } from './secret-store-handlers';
 import { kerberosHandlers } from './kerberos-handlers';
 import { kerberosK2Handlers } from './kerberos-k2-handlers';
@@ -1087,6 +1088,8 @@ export function handlers() {
     ...sessionsHandlers(),
     // F9.11: the tenant's white label (`GET /style`, `PATCH /style`).
     ...styleHandlers(),
+    // ADR 0130: the add-on modules of the mocked platform (none unless asked).
+    ...moduleHandlers(),
     // ADR 0095: the tenant's secret vault (`/secret-store`).
     ...secretStoreHandlers(),
     // ADR 0114 (KG2e): the tenant's managed Kerberos KDC (`/kerberos/kdc…`).

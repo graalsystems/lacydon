@@ -26,6 +26,7 @@ import {
   listInfrastructures,
   listInstanceTypes,
   listNotifications,
+  listPlatformModules,
   listPermissions,
   listProjectRuns,
   listProjects,
@@ -55,6 +56,7 @@ import type { RunStatus } from '@/components/patterns/status-badge';
  */
 export const queryKeys = {
   tenants: () => ['tenants'] as const,
+  platformModules: (tenant: string) => [tenant, 'platform-modules'] as const,
   projects: (tenant: string) => [tenant, 'projects'] as const,
   project: (tenant: string, projectId: string) => [tenant, 'project', projectId] as const,
   projectStats: (tenant: string, projectId: string) => [tenant, 'project', projectId, 'stats'] as const,
@@ -129,6 +131,14 @@ const TERMINAL: readonly RunStatus[] = ['succeeded', 'failed', 'cancelled', 'ski
  */
 export const isTerminal = (status: string | undefined): boolean =>
   typeof status === 'string' && TERMINAL.includes(asRunStatus(status));
+
+/** The loaded modules only change when the server restarts: no refetch on each screen. */
+export const platformModulesQuery = (tenant: string) =>
+  queryOptions({
+    queryKey: queryKeys.platformModules(tenant),
+    queryFn: ({ signal }) => listPlatformModules(signal),
+    staleTime: 5 * 60_000,
+  });
 
 export const tenantsQuery = () =>
   queryOptions({ queryKey: queryKeys.tenants(), queryFn: ({ signal }) => listTenants(signal) });

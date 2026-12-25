@@ -7,6 +7,7 @@ import {
   FolderKanbanIcon,
   PanelLeftCloseIcon,
   PanelLeftOpenIcon,
+  type LucideIcon,
 } from 'lucide-react';
 import { Fragment, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -38,7 +39,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { DEFAULT_PROJECT_COLOR, isProjectColor, projectColorTone } from '@/lib/project-colors';
 import { cn } from '@/lib/utils';
-import { navGroupsOf, type NavGroup, type NavItem, type NavItemId } from './nav';
+import { navGroupsOf, type ContributedNavEntry, type NavGroup, type NavItem, type NavItemId } from './nav';
 import { TenantAvatar } from './tenant-switcher';
 import type { ProjectSwitch, Tenant } from './types';
 
@@ -88,14 +89,26 @@ type EntryProps = {
   guard: ((item: NavItem, node: ReactNode) => ReactNode) | undefined;
 };
 
-/** An entry: a routed link if it has a target, otherwise (design lab only) a mockup button. */
-function NavEntry({ item, inProject, activeItem, badges, hrefFor, guard }: EntryProps & { item: NavItem }) {
-  const { t } = useTranslation();
-  const label = t(`nav.items.${item.id}`);
-  const badge = badges[item.id];
-  const href = hrefFor?.(item.id);
-  const active = item.id === activeItem;
-  const entry = (
+/** A line of the sidebar: a routed link if it has a target, otherwise a mockup button. */
+function SidebarEntry({
+  item,
+  label,
+  href,
+  active,
+  inert,
+  badge,
+  inProject,
+}: {
+  item: { icon: LucideIcon; agent?: boolean | undefined };
+  label: string;
+  href: string | undefined;
+  active: boolean;
+  /** Without a target in the application: the button is disabled (the design lab leaves it enabled). */
+  inert?: boolean;
+  badge?: number | undefined;
+  inProject?: boolean | undefined;
+}) {
+  return (
     <SidebarMenuItem
       // Project block: the active entry thickens the block's accent bar (4 px of `signal-text` laid over the
       // 2 px line, `PROJECT_TRACK`). On the <li>: the button is `overflow-hidden`.
@@ -122,7 +135,7 @@ function NavEntry({ item, inProject, activeItem, badges, hrefFor, guard }: Entry
               // least on the bar in both modes (contrast.test).
               'data-active:before:absolute data-active:before:inset-y-1.5 data-active:before:left-0 data-active:before:w-0.5 data-active:before:rounded-full data-active:before:bg-signal-text',
         )}
-        {...(href ? { asChild: true } : { disabled: hrefFor !== undefined })}
+        {...(href ? { asChild: true } : { disabled: inert })}
       >
         {href ? (
           <Link to={href}>
@@ -141,10 +154,30 @@ function NavEntry({ item, inProject, activeItem, badges, hrefFor, guard }: Entry
       )}
     </SidebarMenuItem>
   );
+}
+
+/** An entry of the core: a routed link if it has a target, otherwise (design lab only) a mockup button. */
+function NavEntry({ item, inProject, activeItem, badges, hrefFor, guard }: EntryProps & { item: NavItem }) {
+  const { t } = useTranslation();
+  const entry = (
+    <SidebarEntry
+      item={item}
+      label={t(`nav.items.${item.id}`)}
+      href={hrefFor?.(item.id)}
+      active={item.id === activeItem}
+      inert={hrefFor !== undefined}
+      badge={badges[item.id]}
+      inProject={inProject}
+    />
+  );
   return (item.permission || item.scope) && guard ? <>{guard(item, entry)}</> : entry;
 }
 
-function NavEntries({ group, ...props }: EntryProps & { group: NavGroup }) {
+function NavEntries({
+  group,
+  contributed = [],
+  ...props
+}: EntryProps & { group: NavGroup; contributed?: readonly ContributedNavEntry[] }) {
   return (
     <SidebarMenu className="gap-px">
       {group.items.map((item) => (
@@ -152,6 +185,15 @@ function NavEntries({ group, ...props }: EntryProps & { group: NavGroup }) {
           <NavEntry item={item} {...props} />
         </Fragment>
       ))}
+      {contributed
+        .filter((entry) => entry.group === group.id)
+        .map((entry) => (
+          <Fragment key={entry.key}>
+            {entry.gate(
+              <SidebarEntry item={entry} label={entry.label} href={entry.href} active={entry.active} />,
+            )}
+          </Fragment>
+        ))}
     </SidebarMenu>
   );
 }
@@ -412,7 +454,10 @@ export function AppSidebar({
   guard,
   tenant,
   project,
+  contributed,
 }: {
+  /** Entries of the add-on modules, after those of the core in their group. */
+  contributed?: readonly ContributedNavEntry[] | undefined;
   brand?: SidebarBrand;
   activeItem?: NavItemId | undefined;
   badges?: Partial<Record<NavItemId, number>> | undefined;
@@ -533,7 +578,7 @@ export function AppSidebar({
                 <SidebarGroupLabel>{t(`nav.groups.${group.id}`)}</SidebarGroupLabel>
               )}
               <SidebarGroupContent>
-                <NavEntries group={group} {...entry} />
+                <NavEntries group={group} {...entry} {...(contributed ? { contributed } : {})} />
               </SidebarGroupContent>
             </SidebarGroup>
           ))}

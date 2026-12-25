@@ -35,6 +35,12 @@ export const TABLE_TABS: CatalogTab[] = [
   'definition',
 ];
 
+/** A tab added by an add-on module: known only once the server has said what it loaded. */
+export type ModuleTab = `module:${string}`;
+
+export const isModuleTab = (value: unknown): value is ModuleTab =>
+  typeof value === 'string' && value.startsWith('module:');
+
 export const isCatalogTab = (value: unknown): value is CatalogTab =>
   typeof value === 'string' && (CATALOG_TABS as readonly string[]).includes(value);
 
@@ -59,5 +65,5 @@ export function resolveCatalogTab(level: CatalogLevel, tab: CatalogTab | undefin
 }
 
 /** `validateSearch` of the catalog routes: `?tab=` optional (the default depends on the level). */
-export const catalogSearch = (search: Record<string, unknown>): { tab?: CatalogTab } =>
-  isCatalogTab(search['tab']) ? { tab: search['tab'] } : {};
+export const catalogSearch = (search: Record<string, unknown>): { tab?: CatalogTab | ModuleTab } =>
+  isCatalogTab(search['tab']) || isModuleTab(search['tab']) ? { tab: search['tab'] } : {};

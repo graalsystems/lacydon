@@ -4,6 +4,8 @@ import { createQueryClient } from '@/lib/query-client';
 import '@graalsystems/fonts/fonts.css';
 import './styles/app.css';
 import './i18n';
+// Checks the add-on modules of this build and registers their texts (none in an ordinary build).
+import './modules/registry';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createRouter, RouterProvider } from '@tanstack/react-router';
 import { MotionConfig } from 'motion/react';

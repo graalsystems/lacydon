@@ -1,25 +1,47 @@
 // SPDX-License-Identifier: Apache-2.0
 import { rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { fileURLToPath, URL } from 'node:url';
+import { resolve } from 'node:path';
 import tailwindcss from '@tailwindcss/vite';
 import { tanstackRouter } from '@tanstack/router-plugin/vite';
 import react from '@vitejs/plugin-react';
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, searchForWorkspaceRoot, type Plugin } from 'vite';
+import { consoleModules } from './modules.config.ts';
 
 const { version } = createRequire(import.meta.url)('./package.json') as { version: string };
 
 /**
  * The MSW service worker lives in public/ so as to be served as is in development, but it has
- * no business in a production image: we remove it from dist unless GRAAL_MOCKS=1 is
- * explicitly set at build time (offline demo).
+ * no business in a production image: we remove it from the build, wherever it is written, unless
+ * GRAAL_MOCKS=1 is explicitly set at build time (offline demo).
  */
-const dropMockWorker = (): Plugin => ({
-  name: 'graal-drop-mock-worker',
-  apply: 'build',
-  closeBundle() {
-    if (process.env.GRAAL_MOCKS === '1') return;
-    rmSync(fileURLToPath(new URL('./dist/mockServiceWorker.js', import.meta.url)), { force: true });
+const dropMockWorker = (): Plugin => {
+  let output = '';
+  return {
+    name: 'graal-drop-mock-worker',
+    apply: 'build',
+    configResolved(config) {
+      output = resolve(config.root, config.build.outDir);
+    },
+    closeBundle() {
+      if (process.env.GRAAL_MOCKS === '1') return;
+      rmSync(resolve(output, 'mockServiceWorker.js'), { force: true });
+    },
+  };
+};
+
+/**
+ * The stylesheet of a console built with a module also takes the classes of that module, which may
+ * live elsewhere. Without one, the end-to-end fixtures (a sample module among them) are left out. In
+ * CSS alone the two cannot be written: an excluded folder cannot be taken back.
+ */
+const moduleStyles = (directory: string | undefined): Plugin => ({
+  name: 'graal-module-styles',
+  enforce: 'pre',
+  transform(code, id) {
+    if (!id.split('?')[0]?.endsWith('/src/styles/app.css')) return null;
+    const source = directory ? JSON.stringify(directory) : 'not "../../e2e"';
+    return { code: `${code}\n@source ${source};\n`, map: null };
   },
 });
 
@@ -70,8 +92,11 @@ const liveEnv = (): Plugin => ({
 export default defineConfig(({ command }) => {
   // /design-lab is reserved for dev: excluded from the prod build unless GRAAL_DESIGN_LAB=1.
   const withDesignLab = command === 'serve' || process.env.GRAAL_DESIGN_LAB === '1';
+  const modules = consoleModules();
   return {
     plugins: [
+      // Before tailwindcss(): it must see the added line.
+      moduleStyles(modules.directory),
       // Options shared with `tsr generate` in tsr.config.json.
       tanstackRouter({
         target: 'react',
@@ -84,10 +109,12 @@ export default defineConfig(({ command }) => {
       liveEnv(),
     ],
     define: { __APP_VERSION__: JSON.stringify(version) },
-    resolve: {
-      alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
-    },
+    resolve: { alias: modules.alias, dedupe: modules.dedupe },
     server: {
+      // The dev server refuses files outside the workspace unless told.
+      ...(modules.directory
+        ? { fs: { allow: [searchForWorkspaceRoot(process.cwd()), modules.directory] } }
+        : {}),
       port: 5173,
       strictPort: true,
       proxy: {

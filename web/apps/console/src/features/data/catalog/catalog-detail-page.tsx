@@ -52,7 +52,15 @@ import {
   TableStatisticsTab,
   TableUsageTab,
 } from './catalog-table-tabs';
-import { defaultCatalogTab, isCatalogTab, resolveCatalogTab, type CatalogTab } from './catalog-tabs';
+import {
+  defaultCatalogTab,
+  isCatalogTab,
+  isModuleTab,
+  resolveCatalogTab,
+  type CatalogTab,
+  type ModuleTab,
+} from './catalog-tabs';
+import { useModuleTableTabs } from '@/modules/use-module-table-tabs';
 
 type Entry = ContractCatalogTable & ContractCatalogField;
 
@@ -77,8 +85,8 @@ export function CatalogDetailPage({
 }: {
   tenantId: string;
   path: CatalogPath;
-  tab: CatalogTab | undefined;
-  onTabChange: (tab: CatalogTab) => void;
+  tab: CatalogTab | ModuleTab | undefined;
+  onTabChange: (tab: CatalogTab | ModuleTab) => void;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -88,7 +96,11 @@ export function CatalogDetailPage({
   const data = entry.data as Entry | undefined;
   const name = data?.name ?? data?.technical_name ?? entrySegment(path);
   const parent = parentOf(path);
-  const active = resolveCatalogTab(path.level, tab);
+  const moduleTabs = useModuleTableTabs(tenantId, path, data);
+  // A module tab the server does not offer falls back to the default one, like any unknown tab.
+  const active =
+    moduleTabs.find((added) => added.id === tab)?.id ??
+    resolveCatalogTab(path.level, isModuleTab(tab) ? undefined : tab);
   // Lot L07: what lineage stores in a table's `metadata` (`LineageManager#syncOutputs`).
   const metadata = (data?.metadata ?? {}) as Record<string, unknown>;
   const quality = typeof metadata['quality_status'] === 'string' ? metadata['quality_status'] : undefined;
@@ -236,9 +248,11 @@ export function CatalogDetailPage({
           error: entry.error,
           found: !entry.isSuccess || Boolean(data?.id ?? data?.technical_name),
         }}
-        tabs={tabs}
+        tabs={[...tabs, ...moduleTabs]}
         activeTab={active}
-        onTabChange={(next) => onTabChange(isCatalogTab(next) ? next : defaultCatalogTab(path.level))}
+        onTabChange={(next) =>
+          onTabChange(isCatalogTab(next) || isModuleTab(next) ? next : defaultCatalogTab(path.level))
+        }
         actions={
           data?.id ? (
             <>

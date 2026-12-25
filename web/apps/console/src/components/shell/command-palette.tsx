@@ -13,7 +13,7 @@ import {
   SparklesIcon,
   SunIcon,
 } from 'lucide-react';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   CommandDialog,
@@ -28,7 +28,7 @@ import {
 import { Kbd } from '@/components/ui/kbd';
 import { modKey } from '@/lib/use-hotkey';
 import { MODE_PREFERENCES, type ModePreference } from '@/theme/mode-preference';
-import { NAV_GROUPS, type NavItem, type NavItemId, type NavScope } from './nav';
+import { NAV_GROUPS, type ContributedNavEntry, type NavItem, type NavItemId, type NavScope } from './nav';
 
 const MODE_ICONS = { dark: MoonIcon, light: SunIcon, system: MonitorIcon } as const;
 
@@ -51,6 +51,8 @@ export type PaletteRouting = {
   searchHref?: (query: string) => string;
   /** Interactive API documentation (D3, 2026-10-27): the `/$tenant/api-docs` screen. */
   apiDocsHref?: string;
+  /** Entries of the add-on modules, after those of the organisation, in the order of their groups. */
+  contributed?: readonly ContributedNavEntry[];
   /** Open project and organization: they title the two navigation groups ("Project · <nom>"). */
   projectName?: string;
   tenantName?: string;
@@ -105,6 +107,9 @@ export function CommandPalette({
     items: NAV_GROUPS.filter((group) => group.scope === scope)
       .flatMap((group) => group.items)
       .filter(shown),
+    contributed: NAV_GROUPS.filter((group) => group.scope === scope).flatMap((group) =>
+      (routing?.contributed ?? []).filter((entry) => entry.group === group.id),
+    ),
   }));
 
   return (
@@ -191,7 +196,7 @@ export function CommandPalette({
         </CommandGroup>
         {navSections.map(
           (section) =>
-            section.items.length > 0 && (
+            section.items.length + section.contributed.length > 0 && (
               <CommandGroup key={section.scope} heading={section.heading}>
                 {section.items.map((item) => {
                   const href = routing?.hrefFor(item.id);
@@ -206,6 +211,21 @@ export function CommandPalette({
                     </CommandItem>
                   );
                 })}
+                {section.contributed.map((entry) => (
+                  <Fragment key={entry.key}>
+                    {entry.gate(
+                      // `value`: two modules may give their entries the same label.
+                      <CommandItem
+                        value={`${entry.label} ${entry.key}`}
+                        onSelect={go(entry.href)}
+                        data-testid={`palette-module-${entry.key}`}
+                      >
+                        <entry.icon />
+                        {entry.label}
+                      </CommandItem>,
+                    )}
+                  </Fragment>
+                ))}
               </CommandGroup>
             ),
         )}
