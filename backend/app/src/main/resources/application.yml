@@ -1042,17 +1042,15 @@ graal:
     # │ MANDATORY: the store refuses a salt that is absent, short or equal to Infisical's        │
     # │ "<no value>" sentinel, and the context does not start — naming the variable. An absent   │
     # │ salt will never produce weak encryption or a silent start-up.                            │
-    # │ NOT ROTATABLE: there is no re-encryption; changing the value makes everything that was   │
-    # │ sealed unreadable. backend/ENV.md §1 already said so before the variable had a           │
-    # │ reader; the chart must put it back in `api.requiredSecretKeys` (debt 6).                 │
+    # │ CHANGED ONLY by the rotation below: replaced on its own, a new value makes everything    │
+    # │ that was sealed unreadable.                                                              │
     # └──────────────────────────────────────────────────────────────────────────────────────────┘
     salt-key: ${GRAAL_SECRETS_SALT_KEY:}
     # ┌─ ROOT ROTATION (ADR 0039, 2026-10-10) ───────────────────────────────────────────────────┐
     # │ Since the enc:v2 format (envelope encryption), the root CAN BE CHANGED: new root in      │
-    # │ GRAAL_SECRETS_SALT_KEY, the old one here (commas if several), restart; the rotation      │
-    # │ (leader, at start-up, then POST /secrets-rotation) re-wraps each value;                  │
+    # │ GRAAL_SECRETS_SALT_KEY, the old one here (commas if several), restart; the replica that  │
+    # │ leads next re-wraps each value (POST /secrets-rotation does it on demand);               │
     # │ GET /secrets-rotation says when nothing carries the old one any more — remove it then.   │
-    # │ The "NOT ROTATABLE" above now only holds for the earlier enc:v1 format.                  │
     # └──────────────────────────────────────────────────────────────────────────────────────────┘
     previous-salt-keys: ${GRAAL_SECRETS_PREVIOUS_SALT_KEYS:}
     # ┌─ A TENANT'S EXTERNAL VAULT (ADR 0095, 2026-10-27) ───────────────────────────────────────┐

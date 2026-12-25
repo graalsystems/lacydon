@@ -34,8 +34,8 @@ of the `proxy` and agent clients…), `s_iam.identity_provider.client_secret`, `
 3. **Rotation = re-wrapping** (`TenantSecretsRotation`): each `v2` value of a previous
    root gets a new envelope under the current one, **without touching the data
    ciphertext**; each `v1` value is opened then resealed as `v2`. Conditional writes
-   (`where <column> = :old`), replayable. Run at startup by the leader replica
-   (`graal.secrets.rotation.on-startup`, true by default — this is also what moves an existing
+   (`where <column> = :old`), replayable. Run once per process, by the replica that takes the
+   lead (`graal.secrets.rotation.on-startup`, true by default — this is also what moves an existing
    database from `v1` to `v2`), and on demand: `POST /secrets-rotation`; `GET /secrets-rotation`
    returns the number of values per `kid` and `complete`. Platform administrator only.
 
@@ -43,7 +43,8 @@ of the `proxy` and agent clients…), `s_iam.identity_provider.client_secret`, `
 
 1. Generate a root: `openssl rand -hex 16`. In Infisical (graal project, folder `/app`):
    the new one in `GRAAL_SECRETS_SALT_KEY`, the old one in `GRAAL_SECRETS_PREVIOUS_SALT_KEYS`.
-2. Restart graal-api (rollout). The leader takes over the values at startup.
+2. Restart graal-api (rollout). The replica that leads next takes over the values, a few seconds after
+   the last old one stops.
 3. `GET /api/v1/secrets-rotation` (platform administrator token) until
    `"complete": true` (`values_by_key_id` only holds the current `kid`; `failed` at 0).
 4. Remove the old root from `GRAAL_SECRETS_PREVIOUS_SALT_KEYS`, restart.
@@ -68,4 +69,13 @@ of the `proxy` and agent clients…), `s_iam.identity_provider.client_secret`, `
 
 Proof: `EncryptedMetadataTenantSecretStoreTest` (format, re-wrapping with identical ciphertext,
 v1 → v2, missing `kid` named), `TenantSecretsRotationContextTest` (real database: six locations
-taken over, opened by the new root alone, replayable, unreadable value counted, routes reserved).
+taken over, opened by the new root alone, replayable, unreadable value counted, routes reserved),
+`TenantSecretsRotationStartupTest` (which replica runs the pass, and when).
+
+## Correction of 2026-12-25: the pass waits for the lead
+
+The pass asked once, when its replica was ready, whether that replica led. In a rolling update the
+outgoing replica still leads at that moment, and a replica alone is elected a few seconds later: nothing
+was taken over, and step 3 waited for a `"complete": true` that never came. The pass now waits until its
+replica takes the lead, and runs once per process. With an earlier version, `POST /secrets-rotation`
+does it; retire the old root only when `complete` is true.
