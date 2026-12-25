@@ -12,6 +12,7 @@ package graal.systems.system.domain;
  */
 
 import java.util.function.Function;
+import graal.systems.core.extension.DatabaseKind;
 import graal.systems.core.catalog.TableEngine;
 import com.opencsv.CSVParser;
 import com.opencsv.CSVParserBuilder;
@@ -647,7 +648,8 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
             dataWarehouse.setVersion(version);
         } else if (EXTERNAL.equals(dataWarehouse.getType())) {
             // JDBC driver not found (DB2 without the jar supplied by the operator, ADR 0094): explicit 501, not a 500.
-            String missing = this.dataWarehouseSqlAdapter.missingFeature(dataWarehouse);
+            // A declared kind (ADR 0140) is checked after the permission, with its fields: checkDeclaredKind.
+            String missing = dataWarehouse.getOptions() instanceof ModuleOptions ? null : this.dataWarehouseSqlAdapter.missingFeature(dataWarehouse);
             if (missing != null) {
                 return Mono.error(new FeatureDisabledException(missing));
             }
@@ -668,6 +670,7 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                                                 Mono.zip(
                                                                 // ADR 0083, L0: user labels checked after the permission.
                                                                 UserLabels.verify(dataWarehouse.getMetadata(), StandardErrorCodes.DATAWAREHOUSE_INVALID)
+                                                                        .then(checkDeclaredKind(dataWarehouse))
                                                                         .then(checkPaymentMethodAndCosts(tenant, dataWarehouse)),
                                                                 fetchFirewallRules(tenant, dataWarehouse)
                                                         )
@@ -1341,6 +1344,46 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                 .then();
     }
 
+    /** ADR 0140: the database kinds of the add-on modules; none in the tests that build this manager by hand. */
+    private DatabaseKinds databaseKinds = DatabaseKinds.NONE;
+
+    @Autowired(required = false)
+    void setDatabaseKinds(DatabaseKinds databaseKinds) {
+        this.databaseKinds = databaseKinds;
+    }
+
+    /**
+     * A warehouse on a declared kind (ADR 0140): an external database only, of a kind that a module declares and
+     * offers as a warehouse, with its driver, and fields the kind accepts. The port is written on the warehouse.
+     */
+    private Mono<Void> checkDeclaredKind(DataWarehouse dataWarehouse) {
+        if (!(dataWarehouse.getOptions() instanceof ModuleOptions options)) {
+            return Mono.empty();
+        }
+        return Mono.defer(() -> {
+            if (!EXTERNAL.equals(dataWarehouse.getType())) {
+                return Mono.error(StandardErrorCodes.DATAWAREHOUSE_INVALID.wrapAsException("a database of a module is external"));
+            }
+            DatabaseKinds.Declared kind = this.databaseKinds.find(options.getKind());
+            if (kind == null) {
+                return Mono.error(StandardErrorCodes.DATAWAREHOUSE_INVALID.wrapAsException(DatabaseKinds.unknown(options.getKind())));
+            }
+            if (!kind.uses().contains(DatabaseKind.Use.WAREHOUSE)) {
+                return Mono.error(StandardErrorCodes.DATAWAREHOUSE_INVALID.wrapAsException("a " + kind.label() + " database is not offered as a warehouse"));
+            }
+            try {
+                kind.checkDatabase(options.getDatabase(), options.getSchema());
+                int port = options.getPort() == null ? kind.defaultPort(options.getSslMode()) : options.getPort();
+                kind.encryption(options.getSslMode());
+                options.setPort(port);
+            } catch (IllegalArgumentException e) {
+                return Mono.error(StandardErrorCodes.DATAWAREHOUSE_INVALID.wrapAsException(e.getMessage()));
+            }
+            String missing = this.dataWarehouseSqlAdapter.missingFeature(dataWarehouse);
+            return missing == null ? Mono.empty() : Mono.error(new FeatureDisabledException(missing));
+        });
+    }
+
     /** The short transactions of the resume (review of #466); absent from the tests that build this manager by hand. */
     private org.springframework.transaction.ReactiveTransactionManager transactionManager;
 
@@ -1422,6 +1465,10 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
             // An EXTERNAL warehouse has no certificate set by the server: a PATCH does not write one (read-only).
             after.setTlsCertificate(before.getTlsCertificate());
         }
+        if (oldDataWarehouse.getOptions() instanceof ModuleOptions before && newDataWarehouse.getOptions() instanceof ModuleOptions after
+                && !Objects.equals(before.getKind(), after.getKind())) {
+            return Mono.error(StandardErrorCodes.DATAWAREHOUSE_INVALID.wrapAsException("kind can not be changed"));
+        }
         if (oldDataWarehouse.getOptions() instanceof PostgreSQLOptions beforePg
                 && newDataWarehouse.getOptions() instanceof PostgreSQLOptions afterPg) {
             // ADR 0119: `standby` is never read from a body (only promotion changes it), and neither the engine nor the
@@ -1445,6 +1492,7 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
         return this.rbacService.doIfPermission(tenant, CommonActions.DATAWAREHOUSE, oldDataWarehouse.getId(), CommonActions.DATAWAREHOUSE_EDIT,
                 DataResourceRights.doIfCanAttach(this.rbacService, tenant, newDataWarehouse.getLabels(), oldDataWarehouse.getLabels(), Mono.just(true))
                         .then(UserLabels.verify(newDataWarehouse.getMetadata(), StandardErrorCodes.DATAWAREHOUSE_INVALID))
+                        .then(checkDeclaredKind(newDataWarehouse))
                         .then(Mono.defer(() -> updateAdoptedClients(tenant, oldDataWarehouse, newDataWarehouse)))
                         .then(Mono.defer(() -> updateAdoptedBackup(tenant, oldDataWarehouse, newDataWarehouse)))
                         .then(Mono.defer(() -> this.dataWarehouseRepositoryAdapter.updateDataWarehouse(tenant, newDataWarehouse)))

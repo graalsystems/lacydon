@@ -146,34 +146,7 @@ final class ExternalJdbc {
      * object, this removal is a safety net: it holds even if an option is one day added there by mistake.
      * The dangerous boolean flags are, for their part, explicitly set to {@code false}.
      */
-    static final List<String> REMOVED_PROPERTIES = List.of(
-            // PostgreSQL (pgjdbc)
-            "socketFactory", "socketFactoryArg", "sslfactory", "sslfactoryarg", "sslhostnameverifier",
-            "sslpasswordcallback", "authenticationPluginClassName", "loggerFile", "loggerLevel",
-            "sslcert", "sslkey", "sslrootcert", "service", "options",
-            // MySQL (Connector/J) and MariaDB
-            "queryInterceptors", "exceptionInterceptors", "connectionLifecycleInterceptors",
-            "authenticationPlugins", "propertiesTransform", "clientInfoProvider", "logger",
-            "profilerEventHandler", "localSocketAddress", "serverSslCert", "keyStore", "trustStore",
-            // SQL Server / Synapse (mssql-jdbc)
-            "socketFactoryClass", "socketFactoryConstructorArg", "trustManagerClass",
-            "trustManagerConstructorArg", "trustStorePassword", "keyStoreLocation", "keyStoreSecret",
-            "accessTokenCallbackClass", "hostNameInCertificate", "serverCertificate",
-            // Snowflake (driver 4.x : SFSessionProperty)
-            "tracing", "authenticator", "private_key_file", "client_config_file", "serverURL",
-            "private_key_base64", "private_key_pwd", "private_key_file_pwd", "token", "passcode",
-            "oauthAuthorizationUrl", "oauthTokenRequestUrl", "oauthRedirectUri", "oauthClientID", "oauthClientSecret",
-            "workloadIdentityProvider", "workloadIdentityHost", "workload_identity_host",
-            "workloadIdentityImpersonationPath", "useProxy", "proxyHost", "proxyPort", "proxyUser",
-            "proxyPassword", "nonProxyHosts", "proxyProtocol", "ENABLE_DIAGNOSTICS", "DIAGNOSTICS_ALLOWLIST_FILE",
-            "httpHeadersCustomizers", "allowUnderscoresInHost",
-            // DB2 (IBM JCC)
-            "traceFile", "traceDirectory", "traceLevel", "plugin", "pluginName", "pluginClassName",
-            "gssCredential", "kerberosServerPrincipal", "securityMechanism", "sslTrustStoreLocation",
-            "sslTrustStorePassword", "sslKeyStoreLocation", "sslKeyStorePassword", "sslCertLocation",
-            "clientRerouteServerListJNDIName", "clientRerouteAlternateServerName",
-            "clientRerouteAlternatePortNumber", "alternateGroupServerName", "alternateGroupPortNumber",
-            "alternateGroupDatabaseName", "jdbcCollection");
+    static final List<String> REMOVED_PROPERTIES = DatabaseKinds.REFUSED_PROPERTIES;
 
     private ExternalJdbc() {
     }
@@ -197,6 +170,8 @@ final class ExternalJdbc {
             return "db2";
         } else if (options instanceof StarburstOptions) {
             return "starburst";
+        } else if (options instanceof ModuleOptions module) {
+            return module.getKind();
         }
         return options == null ? "unknown" : options.getClass().getSimpleName().toLowerCase(java.util.Locale.ROOT);
     }
@@ -219,6 +194,8 @@ final class ExternalJdbc {
             return "oracle.jdbc.OracleDriver";
         } else if (options instanceof DB2Options) {
             return "com.ibm.db2.jcc.DB2Driver";
+        } else if (options instanceof ModuleOptions module) {
+            return module.declaredKind() == null ? null : module.declaredKind().driverClass();
         }
         return null;
     }
@@ -241,7 +218,17 @@ final class ExternalJdbc {
         }
         String host = checkHost(o instanceof SnowflakeOptions s ? snowflakeHost(s) : o.getHost(), resolver, policy);
         sslMode(o);
-        int port = checkPort(o instanceof SnowflakeOptions && o.getPort() == null ? Integer.valueOf(443) : o.getPort());
+        int port = checkPort(o instanceof SnowflakeOptions && o.getPort() == null ? Integer.valueOf(443)
+                : o instanceof ModuleOptions module && o.getPort() == null ? Integer.valueOf(declared(module).defaultPort(sslMode(o)))
+                : o.getPort());
+        if (o instanceof ModuleOptions module) {
+            // ADR 0140: the address of a declared kind, written from the same checked host and port.
+            try {
+                return declared(module).address(module.getSslMode(), host, port, module.getDatabase(), module.getSchema());
+            } catch (IllegalArgumentException e) {
+                throw invalid(e.getMessage());
+            }
+        }
         String database = checkName("database", o.getDatabase(), true);
         checkName("schema", o.getSchema(), false);
         String authority = host + ":" + port;
@@ -274,6 +261,13 @@ final class ExternalJdbc {
         String lower = mode.strip().toLowerCase(Locale.ROOT);
         if (!SSL_MODES.contains(lower)) {
             throw invalid("ssl_mode must be one of " + SSL_MODES);
+        }
+        if (o instanceof ModuleOptions module) {
+            try {
+                declared(module).encryption(lower);
+            } catch (IllegalArgumentException e) {
+                throw invalid(e.getMessage());
+            }
         }
         if (o instanceof SnowflakeOptions && !lower.equals("verify")) {
             // Snowflake is only reached over verified HTTPS: a weaker mode is refused, not ignored.
@@ -387,6 +381,7 @@ final class ExternalJdbc {
         }
         String schema = checkName("schema", o.getSchema(), false);
         String ssl = sslMode(o);
+        // A declared kind writes its settings in its address (ADR 0140): the credentials only here.
         if (o instanceof PostgreSQLOptions) {
             if (schema != null) {
                 p.setProperty("currentSchema", schema);
@@ -487,6 +482,14 @@ final class ExternalJdbc {
         return p;
     }
 
+    /** The kind of a module's database; refused when no installed module declares it. */
+    static DatabaseKinds.Declared declared(ModuleOptions module) {
+        if (module.declaredKind() == null) {
+            throw invalid(DatabaseKinds.unknown(module.getKind()));
+        }
+        return module.declaredKind();
+    }
+
     /**
      * The PINNED certificate of a managed database (ADR 0100, follow-up to lot 1): graal-api generated it, it is
      * the only trust anchor (a PEM file from {@link PinnedCertificates}, never the JVM's trust store) and the host
@@ -559,7 +562,9 @@ final class ExternalJdbc {
                 ? connector.oracle("require".equals(sslMode(oracle)))
                 : connector;
         try {
-            return opening.connect(url, properties);
+            // ADR 0140: a declared kind states no time limit the platform can rely on, it sets its own.
+            return options instanceof ModuleOptions ? bounded(connector, url, properties, MODULE_CONNECT_LIMIT)
+                    : opening.connect(url, properties);
         } catch (SQLException e) {
             String detail = e.getMessage() == null ? "" : e.getMessage();
             if (password != null && !password.isEmpty()) {
@@ -569,6 +574,65 @@ final class ExternalJdbc {
                     dataWarehouseId, type(options), e.getClass().getSimpleName(), e.getSQLState(), detail);
             throw StandardErrorCodes.DATAWAREHOUSE_UNAVAILABLE.wrapAsException(dataWarehouseId, "connection failed");
         }
+    }
+
+    /** How long the platform waits for the driver of a declared kind to open a connection. */
+    static final java.time.Duration MODULE_CONNECT_LIMIT = java.time.Duration.ofSeconds(30);
+
+    /** How many attempts to one address may be inside the driver at the same time. */
+    static final int MODULE_CONNECT_ATTEMPTS = 16;
+
+    /** Attempts that the driver has not returned from, by address. An entry goes away with its last attempt. */
+    private static final java.util.concurrent.ConcurrentMap<String, Integer> CONNECTING =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * The connection, or {@code SQLTimeoutException}; one that opens after the limit is closed at once.
+     *
+     * <p>A driver that never returns keeps its thread and its socket: the platform cannot stop it. Their number is
+     * bounded per address: {@link #MODULE_CONNECT_ATTEMPTS} attempts at most are inside the driver at once, and the
+     * next one is refused without calling it, until one returns. The bound is per instance of the server and per
+     * address, not a total over all addresses.</p>
+     */
+    static Connection bounded(Connector connector, String url, Properties properties, java.time.Duration limit) throws SQLException {
+        if (CONNECTING.merge(url, 1, Integer::sum) > MODULE_CONNECT_ATTEMPTS) {
+            left(url);
+            throw new java.sql.SQLTimeoutException("too many connection attempts to this address are still waiting");
+        }
+        java.util.concurrent.CompletableFuture<Connection> opening = new java.util.concurrent.CompletableFuture<>();
+        Thread.ofVirtual().name("jdbc-connect").start(() -> {
+            try {
+                Connection connection = connector.connect(url, properties);
+                if (!opening.complete(connection) && connection != null) {
+                    connection.close();
+                }
+            } catch (Throwable e) {
+                opening.completeExceptionally(e);
+            } finally {
+                left(url);
+            }
+        });
+        try {
+            return opening.get(limit.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS);
+        } catch (java.util.concurrent.TimeoutException e) {
+            if (opening.completeExceptionally(e)) {
+                throw new java.sql.SQLTimeoutException("no connection after " + limit);
+            }
+            return opening.join();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            opening.completeExceptionally(e);
+            throw new SQLException("interrupted while connecting");
+        } catch (java.util.concurrent.ExecutionException e) {
+            if (e.getCause() instanceof SQLException sql) {
+                throw sql;
+            }
+            throw new SQLException(e.getCause().getClass().getSimpleName() + ": " + e.getCause().getMessage());
+        }
+    }
+
+    private static void left(String url) {
+        CONNECTING.computeIfPresent(url, (key, count) -> count > 1 ? count - 1 : null);
     }
 
     // ── Validation ─────────────────────────────────────────────────────────────────────────────

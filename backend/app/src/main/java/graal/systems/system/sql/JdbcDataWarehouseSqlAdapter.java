@@ -239,12 +239,27 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
         if (options instanceof TrinoOptions) {
             return isTrinoConfigured() ? null : "datawarehouse.trino";
         }
+        if (options instanceof graal.systems.system.ModuleOptions module) {
+            // ADR 0140: a kind that no module declares any more, or that is not a warehouse, is not served.
+            graal.systems.system.DatabaseKinds.Declared kind = module.resolve(this.databaseKinds).declaredKind();
+            if (kind == null || !kind.uses().contains(graal.systems.core.extension.DatabaseKind.Use.WAREHOUSE)) {
+                return "datawarehouse.kind." + module.getKind();
+            }
+        }
         String driver = ExternalJdbc.driver(options);
         // In the image, or provided by the operator in graal.datawarehouse.drivers-dir (DB2, ADR 0094).
         if (driver == null || !ExternalDrivers.available(driver)) {
             return "datawarehouse.driver." + ExternalJdbc.type(options);
         }
         return null;
+    }
+
+    /** ADR 0140: the database kinds of the add-on modules; none in the tests that build this adapter by hand. */
+    private graal.systems.system.DatabaseKinds databaseKinds = graal.systems.system.DatabaseKinds.NONE;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setDatabaseKinds(graal.systems.system.DatabaseKinds databaseKinds) {
+        this.databaseKinds = databaseKinds;
     }
 
     /** The directory of the drivers provided by the operator (ADR 0094): DB2, which the image does not bundle. */
@@ -1220,6 +1235,10 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
 
     private DataWarehouseQueryResult metadataTables(Connection c, DataWarehouseOptions options, String like, int page, int size, long start) throws SQLException {
         String schema = options instanceof ExternalDataWarehouseOptions e ? StringUtils.trimToNull(e.getSchema()) : null;
+        if (schema == null && options instanceof graal.systems.system.ModuleOptions module && module.declaredKind() != null
+                && module.declaredKind().databaseIsSchema()) {
+            schema = StringUtils.trimToNull(module.getDatabase());
+        }
         List<List<Object>> rows = new ArrayList<>();
         java.sql.DatabaseMetaData md = c.getMetaData();
         String pattern = like == null ? "%" : like;
