@@ -1069,6 +1069,7 @@ TenantRegistryAdapter <- TenantRegistryBridges#systemTenantRegistryBridge
 TenantRegistryBridges
 TenantRegistryConfig
 TenantResourcePurge
+TenantRowPurge
 TenantSecretStore <- VaultConfiguration#tenantSecretStore
 TenantSecretValues
 TenantSecretsRotation

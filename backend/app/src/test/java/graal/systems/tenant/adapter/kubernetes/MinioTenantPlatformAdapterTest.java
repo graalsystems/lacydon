@@ -6,6 +6,7 @@ import graal.systems.core.InternalException;
 import graal.systems.core.secrets.EncryptedMetadataTenantSecretStore;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -218,6 +219,33 @@ class MinioTenantPlatformAdapterTest {
         };
         assertThatThrownBy(() -> adapter.createTenantResources(tenant).block()).hasMessageContaining("credentials check failed");
         assertThat(down.addUser).as("failure: nothing rewritten").isZero();
+    }
+
+    @Test
+    void a_bucket_that_is_not_empty_keeps_neither_the_users_nor_the_other_buckets() throws Exception {
+        FakeMinio minio = new FakeMinio();
+        List<String> removed = new java.util.ArrayList<>();
+        org.mockito.Mockito.doAnswer(call -> {
+            String bucket = call.<io.minio.RemoveBucketArgs>getArgument(0).bucket();
+            if (bucket.endsWith("-libraries")) {
+                throw new java.io.IOException("the bucket is not empty");
+            }
+            removed.add(bucket);
+            return null;
+        }).when(minio.platform).removeBucket(org.mockito.ArgumentMatchers.any());
+        graal.systems.core.Tenant tenant = new graal.systems.core.Tenant();
+        tenant.setId("energie-demo");
+
+        assertThatThrownBy(() -> minio.adapter(new EncryptedMetadataTenantSecretStore("0123456789abcdef0123456789abcdef"))
+                .deleteTenantResources(tenant).block())
+                .as("what remains is said, with its name").hasMessageContaining("energie-demo-libraries")
+                .hasMessageNotContaining("energie-demo-projects");
+
+        assertThat(removed).containsExactly("energie-demo-projects", "energie-demo-datalake");
+        for (String bucket : List.of("energie-demo-libraries", "energie-demo-projects", "energie-demo-datalake")) {
+            org.mockito.Mockito.verify(minio.admin).deleteUser(bucket);
+            org.mockito.Mockito.verify(minio.admin).removeCannedPolicy(bucket + "-policy");
+        }
     }
 
     private static PlatformDefaultConfig configFor() {

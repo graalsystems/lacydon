@@ -223,6 +223,23 @@ class TenantManagerTest {
     }
 
     @Test
+    @DisplayName("a caller that hangs up does not stop the deletion in the middle")
+    void aCallerThatHangsUpDoesNotStopTheDeletion() {
+        Tenant existing = tenant("energie-demo");
+        reactor.core.publisher.Sinks.Empty<Void> realm = reactor.core.publisher.Sinks.empty();
+        java.util.concurrent.atomic.AtomicBoolean rowDeleted = new java.util.concurrent.atomic.AtomicBoolean();
+        when(this.registry.findTenantById("energie-demo")).thenReturn(Mono.just(existing));
+        when(this.identity.deleteTenant(any())).thenReturn(realm.asMono());
+        when(this.platform.deleteTenantResources(any())).thenReturn(Mono.just(existing));
+        when(this.registry.deleteTenantById("energie-demo")).thenReturn(Mono.fromRunnable(() -> rowDeleted.set(true)));
+
+        this.manager.deleteTenantByTenantId("energie-demo").subscribe().dispose();
+        realm.tryEmitEmpty();
+
+        assertThat(rowDeleted).isTrue();
+    }
+
+    @Test
     @DisplayName("the NOT NULL columns that only the caller knows are required BEFORE creating the realm")
     void nameAndEmailAreRequiredUpFront() {
         Tenant withoutName = tenant("energie-demo");
