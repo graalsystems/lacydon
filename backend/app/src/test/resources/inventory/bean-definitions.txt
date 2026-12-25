@@ -180,6 +180,7 @@ DataWarehouseManager
 DataWarehouseQuotaGuard
 DatabaseClient <- R2dbcConfiguration#databaseClient
 DatabaseInitializationDependencyConfigurer.DependsOnDatabaseInitializationPostProcessor
+DatabaseKinds
 DeclaredIdentityProviders
 DedicatedEngineStorageReconciliation
 DedicatedHiveCatalogs

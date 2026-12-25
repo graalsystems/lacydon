@@ -91,6 +91,8 @@ public class WorkloadsModule {
     @Configuration(proxyBeanMethods = false)
     @RuntimeFlag("graal.system.domain.enabled")
     @Import({graal.systems.system.domain.DomainConfiguration.class,
+            // The database kinds of the add-on modules (ADR 0140), checked at startup, same flag.
+            graal.systems.system.DatabaseKinds.class,
             // The SQL engines of the warehouses (ADR 0020, 2026-09-30), under the flag of the domain that
             // uses them: when off, its port receives the 501 stub of DisabledModulePorts.
             graal.systems.system.sql.SqlEngineConfig.class,
