@@ -35,6 +35,7 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.time.Instant;
+import java.util.Set;
 import java.util.function.BiFunction;
 
 import static org.springframework.r2dbc.core.Parameter.fromOrEmpty;
@@ -60,6 +61,9 @@ public class R2DbcFieldRepositoryAdapterImpl implements FieldRepositoryAdapter {
         field.setDroppedAt(row.get("dropped_at", Instant.class));
         field.setTrinoType(row.get("trino_type", String.class));
         field.setPosition(row.get("position", Integer.class));
+        field.setEngineFieldId(row.get("engine_field_id", Integer.class));
+        field.setEngineFormerName(row.get("engine_former_name", String.class));
+        field.setEngineRenamedAt(row.get("engine_renamed_at", Instant.class));
         if (meta.contains("tags_json")) {
             String tags = row.get("tags_json", String.class);
             field.setTags(tags == null ? null : JsonUtils.parseJson(getObjectMapper(), tags, new TypeReference<java.util.List<String>>() {
@@ -105,7 +109,8 @@ public class R2DbcFieldRepositoryAdapterImpl implements FieldRepositoryAdapter {
                             status,
                             dropped_at,
                             trino_type,
-                            position
+                            position,
+                            engine_field_id
                         ) values (
                             :id, 
                             :tenant_id, 
@@ -122,7 +127,8 @@ public class R2DbcFieldRepositoryAdapterImpl implements FieldRepositoryAdapter {
                             :status,
                             :dropped_at,
                             :trino_type,
-                            :position
+                            :position,
+                            :engine_field_id
                         )
                         """)
                 .bind("id", field.getId())
@@ -142,6 +148,7 @@ public class R2DbcFieldRepositoryAdapterImpl implements FieldRepositoryAdapter {
                 .bind("dropped_at", fromOrEmpty(field.getDroppedAt(), Instant.class))
                 .bind("trino_type", fromOrEmpty(field.getTrinoType(), String.class))
                 .bind("position", fromOrEmpty(field.getPosition(), Integer.class))
+                .bind("engine_field_id", fromOrEmpty(field.getEngineFieldId(), Integer.class))
                 .then()
                 .then(writeLinks(tenant, field))
                 .thenReturn(field);
@@ -180,6 +187,7 @@ public class R2DbcFieldRepositoryAdapterImpl implements FieldRepositoryAdapter {
                         trino_type = :trino_type,
                         nullable = :nullable,
                         position = :position,
+                        engine_field_id = :engine_field_id,
                         status = :status,
                         dropped_at = :dropped_at,
                         updated = :updated
@@ -189,6 +197,7 @@ public class R2DbcFieldRepositoryAdapterImpl implements FieldRepositoryAdapter {
                 .bind("trino_type", fromOrEmpty(field.getTrinoType(), String.class))
                 .bind("nullable", field.getNullable() == null ? Boolean.TRUE : field.getNullable())
                 .bind("position", fromOrEmpty(field.getPosition(), Integer.class))
+                .bind("engine_field_id", fromOrEmpty(field.getEngineFieldId(), Integer.class))
                 .bind("status", field.getStatus() == null ? "active" : field.getStatus())
                 .bind("dropped_at", fromOrEmpty(field.getDroppedAt(), Instant.class))
                 .bind("updated", field.getUpdated())
@@ -197,6 +206,47 @@ public class R2DbcFieldRepositoryAdapterImpl implements FieldRepositoryAdapter {
                 .bind("id", field.getId())
                 .fetch().rowsUpdated()
                 .flatMap(rows -> rows > 0 ? Mono.just(field) : Mono.empty());
+    }
+
+    @Override
+    public Mono<Void> renameTechnical(Tenant tenant, Table table, Field field, String technicalName,
+                                      String formerName, Instant renamedAt) {
+        return this.databaseClient
+                .sql("""
+                        update s_meta.field set
+                        name = case when name = technical_name then :technical_name else name end,
+                        technical_name = :technical_name,
+                        engine_former_name = :former_name,
+                        engine_renamed_at = :renamed_at
+                        where tenant_id = :tenant_id and table_id = :table_id and id = :id
+                        """)
+                .bind("technical_name", technicalName)
+                .bind("former_name", fromOrEmpty(formerName, String.class))
+                .bind("renamed_at", fromOrEmpty(renamedAt, Instant.class))
+                .bind("tenant_id", tenant.getId())
+                .bind("table_id", table.getId())
+                .bind("id", field.getId())
+                .fetch().rowsUpdated()
+                .then();
+    }
+
+    @Override
+    public Mono<Void> raiseClassification(Tenant tenant, Table table, Field field, String classification, Set<String> lower, Instant now) {
+        // Conditional: a classification a person set at this very moment is replaced only if it is lower.
+        return this.databaseClient
+                .sql("""
+                        update s_meta.field set classification = :classification, updated = :updated
+                        where tenant_id = :tenant_id and table_id = :table_id and id = :id
+                        and (classification is null or classification = any(:lower))
+                        """)
+                .bind("classification", classification)
+                .bind("updated", now)
+                .bind("tenant_id", tenant.getId())
+                .bind("table_id", table.getId())
+                .bind("id", field.getId())
+                .bind("lower", lower.toArray(new String[0]))
+                .fetch().rowsUpdated()
+                .then();
     }
 
     @Override

@@ -177,6 +177,7 @@ final class CatalogGovernance {
                 table.setDroppedAt(old.getDroppedAt());
                 table.setProperties(old.getProperties());
                 table.setEngineMetadataLocation(old.getEngineMetadataLocation());
+                table.setEngineUuid(old.getEngineUuid());
             } else {
                 // a manual creation has no engine reference: only the synchronization sets one
                 table.setEngine(null);
@@ -185,6 +186,7 @@ final class CatalogGovernance {
                 table.setDroppedAt(null);
                 table.setProperties(null);
                 table.setEngineMetadataLocation(null);
+                table.setEngineUuid(null);
             }
             return actor().defaultIfEmpty("").flatMap(actor -> {
                 table.setCertification(certification(old == null ? null : old.getCertification(), table.getCertification(),

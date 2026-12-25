@@ -351,4 +351,41 @@
         </createView>
     </changeSet>
 
+    <!-- 9. The Iceberg identities, by which a renamed table or column keeps its row and its governance,
+         and the name it was renamed from. No index nor uniqueness: a table registered twice carries the same UUID under two names. -->
+    <changeSet author="graal" id="meta-0.1-engine-identity">
+        <addColumn tableName="table">
+            <column name="engine_uuid" type="VARCHAR(64)"/>
+            <column name="engine_former_name" type="VARCHAR(255)"/>
+            <column name="engine_renamed_at" type="timestamptz"/>
+        </addColumn>
+        <addColumn tableName="field">
+            <column name="engine_field_id" type="INT"/>
+            <column name="engine_former_name" type="VARCHAR(100)"/>
+            <column name="engine_renamed_at" type="timestamptz"/>
+        </addColumn>
+    </changeSet>
+
+    <!-- 10. The policy view (8.) with the identities, added at the end: whoever keeps something about a column
+         can follow it through a rename without walking the catalog. -->
+    <changeSet author="graal" id="meta-0.1-engine-column-policy-identity" dbms="postgresql">
+        <createView viewName="engine_column_policy" replaceIfExists="true">
+            select t.tenant_id,
+                   t.engine_catalog as catalog,
+                   t.engine_namespace as schema,
+                   t.engine_name as "table",
+                   f.technical_name as "column",
+                   f.classification,
+                   coalesce((select string_agg(g.tag, ',' order by g.tag) from ${database.defaultSchemaName}.field_tag g where g.field_id = f.id), '') as tags,
+                   t.owner_type,
+                   t.owner_id,
+                   t.id as table_id,
+                   t.engine_uuid,
+                   f.engine_field_id
+            from ${database.defaultSchemaName}."table" t
+            join ${database.defaultSchemaName}.field f on f.table_id = t.id
+            where t.engine_name is not null and t.status = 'active' and f.status = 'active'
+        </createView>
+    </changeSet>
+
 </databaseChangeLog>

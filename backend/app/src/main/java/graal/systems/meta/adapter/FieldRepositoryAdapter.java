@@ -33,4 +33,12 @@ public interface FieldRepositoryAdapter {
 
     /** Writes ONLY the technical columns (type, Trino type, nullability, position, state): see TableRepositoryAdapter#updateTechnical. */
     Mono<Field> updateTechnical(Tenant tenant, Table table, Field field);
+
+    /** The engine renamed the column: same rule as {@code TableRepositoryAdapter#renameTechnical}. */
+    Mono<Void> renameTechnical(Tenant tenant, Table table, Field field, String technicalName,
+                               String formerName, java.time.Instant renamedAt);
+
+    /** Writes the classification only where the column has none or one of {@code lower}. */
+    Mono<Void> raiseClassification(Tenant tenant, Table table, Field field, String classification,
+                                   java.util.Set<String> lower, java.time.Instant now);
 }
