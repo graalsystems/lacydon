@@ -12,8 +12,7 @@ package graal.systems.system;
  */
 
 import graal.systems.core.Tenant;
-
-import java.util.Locale;
+import graal.systems.core.TenantIdentifiers;
 
 /**
  * The schema (Trino) / namespace (Iceberg) of a tenant in the platform's Iceberg catalog:
@@ -31,7 +30,6 @@ public final class TenantSchemas {
     }
 
     public static String of(String tenantId) {
-        String schema = "t_" + tenantId.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_]", "_");
-        return schema.length() > 63 ? schema.substring(0, 63) : schema;
+        return TenantIdentifiers.lakeSchema(tenantId);
     }
 }
