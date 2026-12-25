@@ -916,6 +916,13 @@ api:
   # admission rule; outside the list: 501). Empty: no constraint.
   managedImageRegistries: []
 
+  # ── Settings this chart has no value for: variable → value ─────────────────────
+  # The names are those of `backend/ENV.md`, or those an add-on module documents; the values are strings, between quotes.
+  # They win over the chart's ConfigMap: when the chart has a value for a setting, use that value. Never a secret here
+  # (rendering fails on a name that looks like one): `secretEnv` below. For example, the private ranges connections may reach:
+  #   extraEnv: { GRAAL_CONNECTIONS_ALLOWED_CIDRS: "10.20.0.0/16" }
+  extraEnv: {}
+
   # ── Secrets: INFISICAL name → name READ by the application ─────────────────────
   # `envFrom: secretRef` injects the keys under the name the Secret carries and cannot
   # rename. The vault follows `backend/ENV.md`, the application reads
