@@ -44,7 +44,7 @@ public class IcebergPurgeWorker implements DisposableBean {
     private final AtomicBoolean running = new AtomicBoolean();
     private volatile Disposable loop;
 
-    /** {@code armed}: Polaris armed in {@code rest} mode and an S3 access configured; false, the loop does not start. */
+    /** {@code armed}: there is a lake (Polaris or the JDBC catalog); false, or without S3 access, the loop does not start. */
     public IcebergPurgeWorker(IcebergPurgeStore store, IcebergTablePurger purgeTables, IcebergPurgeSettings settings, BooleanSupplier armed) {
         this.store = store;
         this.purgeTables = purgeTables;
@@ -55,7 +55,7 @@ public class IcebergPurgeWorker implements DisposableBean {
     @EventListener(ApplicationReadyEvent.class)
     public void start() {
         if (this.loop != null || !this.settings.enabled() || this.purgeTables == null || !this.armed.getAsBoolean()) {
-            log.info("Iceberg purge: loop not started (graal.iceberg.purge.enabled={}, S3 access {}, Polaris in rest mode: {})",
+            log.info("Iceberg purge: loop not started (graal.iceberg.purge.enabled={}, S3 access {}, lake catalog: {})",
                     this.settings.enabled(), this.purgeTables == null ? "absent" : "present", this.armed.getAsBoolean());
             return;
         }
@@ -75,11 +75,15 @@ public class IcebergPurgeWorker implements DisposableBean {
             return Mono.empty();
         }
         return this.store.claim(Instant.now(), this.settings.lease())
-                .flatMap(p -> Blocking.call(() -> this.purgeTables.purge(p.tenantId(), p.metadataLocation(), p.location(),
-                                total -> this.store.renew(p.id(), Instant.now(), this.settings.lease(), total).block(Duration.ofSeconds(30))))
+                .flatMap(p -> Blocking.call(() -> purge(p))
                         .flatMap(r -> {
-                            log.info("Iceberg purge: {} of tenant {} erased ({} objects deleted, {} left, attempt {})",
-                                    p.table(), p.tenantId(), r.deleted(), r.skipped(), p.attempts());
+                            if (wholeTenant(p)) {
+                                log.info("Iceberg purge: the files of deleted tenant {} under {} are erased ({} objects deleted, {} left, attempt {})",
+                                        p.tenantId(), p.location(), r.deleted(), r.skipped(), p.attempts());
+                            } else {
+                                log.info("Iceberg purge: {} of tenant {} erased ({} objects deleted, {} left, attempt {})",
+                                        p.table(), p.tenantId(), r.deleted(), r.skipped(), p.attempts());
+                            }
                             return this.store.complete(p.id(), Instant.now(), r.deleted(), r.skipped());
                         })
                         .onErrorResume(e -> fail(p, e))
@@ -90,7 +94,19 @@ public class IcebergPurgeWorker implements DisposableBean {
                 .doOnCancel(() -> this.running.set(false));
     }
 
+    private IcebergTablePurger.Result purge(IcebergPurgeStore.Purge p) {
+        IcebergTablePurger.Progress progress =
+                total -> this.store.renew(p.id(), Instant.now(), this.settings.lease(), total).block(Duration.ofSeconds(30));
+        return wholeTenant(p) ? this.purgeTables.purgeTenant(p.tenantId(), p.location(), p.requestedAt(), progress)
+                : this.purgeTables.purge(p.tenantId(), p.metadataLocation(), p.location(), progress);
+    }
+
+    private static boolean wholeTenant(IcebergPurgeStore.Purge p) {
+        return IcebergPurgeStore.WHOLE_TENANT.equals(p.table());
+    }
+
     private Mono<Void> fail(IcebergPurgeStore.Purge p, Throwable e) {
+        String what = wholeTenant(p) ? "the files of the deleted tenant" : p.table();
         boolean terminal = e instanceof IcebergTablePurger.Refused || p.attempts() >= this.settings.maxAttempts();
         Instant now = Instant.now();
         Duration backoff = Duration.ofMinutes(1L << Math.min(6, Math.max(0, p.attempts() - 1)));
@@ -99,9 +115,9 @@ public class IcebergPurgeWorker implements DisposableBean {
         }
         if (terminal) {
             log.error("Iceberg purge: {} of tenant {} ABANDONED after {} attempt(s) — its files remain under {} ({})",
-                    p.table(), p.tenantId(), p.attempts(), p.location(), e.toString());
+                    what, p.tenantId(), p.attempts(), p.location(), e.toString());
         } else {
-            log.warn("Iceberg purge: {} of tenant {} failed (attempt {}), retried in {} ({})", p.table(), p.tenantId(),
+            log.warn("Iceberg purge: {} of tenant {} failed (attempt {}), retried in {} ({})", what, p.tenantId(),
                     p.attempts(), backoff, e.toString());
         }
         return this.store.fail(p.id(), now, now.plus(backoff), e.toString(), terminal);

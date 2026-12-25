@@ -24,11 +24,22 @@ Un administrateur de la plateforme supprime un locataire avec `DELETE /tenants/{
   de stockage, puis, comme si chaque objet était supprimé à la main, déclencheurs, workflows, jobs, endpoints, flux,
   espaces de travail, devices, bases et entrepôts managés **avec leurs volumes**, modèles et expériences, buckets
   managés, connexions, projets (verrouillés compris), Kerberos, secrets et infrastructures privées.
+- **Le lac du locataire part aussi**, une fois que plus rien n'y écrit : dans le catalogue, les principaux du
+  locataire, ses tables, vues et espaces de noms, et ses rôles ; dans le stockage objet, tous les fichiers sous
+  `t_<locataire>/`, y compris ceux qu'aucune table ne désigne. Un locataire sans lac n'a rien à retirer.
 - **Ensuite, toutes les lignes du locataire** sont effacées de la base de la plateforme, et son domaine
   d'authentification est supprimé.
 - **Ce qui est conservé** : le journal d'audit, en ajout seul ; la comptabilité (consommation, factures,
-  abonnements, paiements et leurs mandats, consommation de la passerelle de modèles) ; et la file des tables
-  supprimées dont les fichiers restent à effacer.
+  abonnements, paiements et leurs mandats, consommation de la passerelle de modèles) ; et la file des fichiers qui
+  restent à effacer.
+
+**Les fichiers du lac sont effacés en tâche de fond**, après la disparition du locataire, à un débit plafonné
+(`graal.iceberg.purge.objects-per-second`, 500 par défaut) : un grand lac demande des heures. Seuls les fichiers
+écrits avant la suppression sont effacés : un locataire recréé avec le même identifiant ne perd rien. C'est terminé
+quand le journal du serveur dit `Iceberg purge: the files of deleted tenant <locataire> under s3://... are erased`,
+avec le nombre d'objets effacés et laissés ; la même chose est gardée dans la table
+`s_system.iceberg_table_purge` de la base de la plateforme (la ligne dont `table_name` vaut `*` : `status` `done`,
+`deleted_objects`, `skipped_objects`).
 
 Ce qui reste à faire à la main :
 
@@ -36,7 +47,15 @@ Ce qui reste à faire à la main :
 - ce que le journal du serveur signale comme non retiré (_not removed_), par exemple sur un cluster injoignable.
   Sa ligne est effacée avec les autres : relevez-le dans le journal, les objets Kubernetes portent l'identifiant du
   locataire dans leurs labels ;
-- les tables que les modules complémentaires gardent dans leurs propres schémas, sauf si le module les efface.
+- les tables que les modules complémentaires gardent dans leurs propres schémas, sauf si le module les efface ;
+- les fichiers du lac, si la ligne est `failed` (le journal dit `ABANDONED` et pourquoi) ou reste `pending` faute de
+  compte de stockage : effacez tout ce qui est sous le `table_location` de la ligne, ou remettez la ligne à
+  `pending` avec `next_attempt_at = now()` une fois la cause corrigée ;
+- ce que le journal signale comme non retiré du catalogue du lac, quand le catalogue n'a pas répondu : les principaux
+  `<locataire>~*`, l'espace de noms `t_<locataire>` et les rôles `t_<locataire>__read`, `__edit`, `__delete`,
+  `__engine-*` ;
+- les anciennes versions des fichiers, si le bucket garde les versions, et les envois jamais terminés : une règle de
+  cycle de vie du bucket s'occupe des deux.
 
 La suppression continue si l'appelant se déconnecte. Si elle a été interrompue (redémarrage du serveur),
 relancez-la tant que le locataire existe.

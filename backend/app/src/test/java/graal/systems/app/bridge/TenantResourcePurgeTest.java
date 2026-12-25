@@ -84,6 +84,7 @@ class TenantResourcePurgeTest {
     private DataConnectionManagerInputPort connections;
     private ProjectManagerInputPort projects;
     private SecretManagerInputPort secrets;
+    private graal.systems.system.port.TenantLakeInputPort lake;
     private InfrastructureManagerInputPort infrastructures;
     private graal.systems.system.port.ManagedKdcManagerInputPort kdcs;
     private graal.systems.system.port.KerberosIdentityManagerInputPort realms;
@@ -108,7 +109,7 @@ class TenantResourcePurgeTest {
     private TenantResourcePurge purge() {
         return new TenantResourcePurge(provider(this.triggers), provider(this.workflows), provider(this.jobs),
                 provider(this.runtimes), provider(this.endpoints), provider(this.streams), provider(this.workspaces),
-                provider(this.devices), provider(this.dataStores), provider(this.warehouses), provider(this.models),
+                provider(this.devices), provider(this.dataStores), provider(this.warehouses), provider(this.lake), provider(this.models),
                 provider(this.experiments), provider(this.buckets), provider(this.connections), provider(this.projects),
                 provider(this.secrets), provider(this.infrastructures), provider(this.kdcs), provider(this.realms));
     }
@@ -161,6 +162,8 @@ class TenantResourcePurgeTest {
         Mockito.when(this.secrets.findSecrets(this.tenant)).thenReturn(Flux.just(with(new Secret(), "s-1")));
         Mockito.when(this.secrets.deleteSecretById(eq(this.tenant), any())).thenReturn(Mono.empty());
         Mockito.when(this.infrastructures.deletePrivateInfrastructuresOfTenant(this.tenant)).thenReturn(Mono.just(1L));
+        this.lake = Mockito.mock(graal.systems.system.port.TenantLakeInputPort.class);
+        Mockito.when(this.lake.forgetTenantLake(this.tenant)).thenReturn(Mono.empty());
         setUpTheOthers();
     }
 
@@ -401,8 +404,34 @@ class TenantResourcePurgeTest {
                 (ObjectProvider) none, (ObjectProvider) none, (ObjectProvider) none, (ObjectProvider) none, (ObjectProvider) none,
                 (ObjectProvider) none, (ObjectProvider) none, (ObjectProvider) none, (ObjectProvider) none, (ObjectProvider) none,
                 (ObjectProvider) none, (ObjectProvider) none, (ObjectProvider) none, (ObjectProvider) none, (ObjectProvider) none,
-                (ObjectProvider) none);
+                (ObjectProvider) none, (ObjectProvider) none);
 
         StepVerifier.create(purge.purge(this.tenant)).verifyComplete();
     }
+
+    @Test
+    @DisplayName("the lake goes once nothing writes to it any more, and before the projects")
+    void lakeAfterTheWritersAndBeforeTheProjects() {
+        StepVerifier.create(purge().purge(this.tenant)).verifyComplete();
+
+        InOrder order = Mockito.inOrder(this.jobs, this.streams, this.workspaces, this.warehouses, this.lake, this.projects);
+        order.verify(this.jobs).deleteJobByJobId(this.tenant, "j-1");
+        order.verify(this.streams).deleteStreamById(this.tenant, "st-1");
+        order.verify(this.workspaces).deleteWorkspaceById(this.tenant, "ws-1");
+        order.verify(this.warehouses).deleteDataWarehouseById(eq(this.tenant), eq("dw-1"), Mockito.anyBoolean());
+        order.verify(this.lake).forgetTenantLake(this.tenant);
+        order.verify(this.projects).deleteProjectById(this.tenant, "p-1");
+    }
+
+    @Test
+    @DisplayName("a lake that cannot be removed does not stop the rest of the deletion")
+    void lakeFailureDoesNotStopTheRest() {
+        Mockito.when(this.lake.forgetTenantLake(this.tenant)).thenReturn(Mono.error(new IllegalStateException("boom")));
+
+        StepVerifier.create(purge().purge(this.tenant)).verifyComplete();
+
+        Mockito.verify(this.projects).deleteProjectById(this.tenant, "p-1");
+        Mockito.verify(this.secrets).deleteSecretById(this.tenant, "s-1");
+    }
+
 }
