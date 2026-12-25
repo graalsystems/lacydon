@@ -12,6 +12,11 @@ import {
   connectionDestination,
   HOST_LABEL,
   isDatabaseType,
+  isModuleType,
+  kindPort,
+  MODULE_TYPE,
+  moduleChoice,
+  type ConnectionKind,
   KEYTAB_LABEL,
   OAUTH_AUTH_TYPES,
   PROJECT_LABEL,
@@ -20,6 +25,7 @@ import {
   type ConnectionType,
   type ContractConnection,
 } from './connection-api';
+import { described, kindFields, kindNote, kindPortHelp, kindSslOptions } from './kind-fields';
 
 /**
  * Forms of data connections (lot L07): creation (fields that change with the type),
@@ -49,6 +55,8 @@ export type ConnectionCatalogs = {
   identitiesUnavailable?: boolean;
   /** ADR 0114, K3b: the identities with delegation tokens (`cluster-secret`, `delegation-token`) — `hdfs` only. */
   tokenIdentities?: readonly string[];
+  /** ADR 0140: the database kinds of the add-on modules. */
+  kinds?: readonly ConnectionKind[];
 };
 
 export const SECRET_MODES = ['none', 'existing', 'new'] as const;
@@ -80,7 +88,13 @@ const MAX_DATANODES = 64;
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 const raw = (value: unknown) => (typeof value === 'string' ? value : '');
 const typeOf = (values: Record<string, unknown>): ConnectionType | undefined =>
-  CONNECTION_TYPES.find((type) => type === values['type']);
+  isModuleType(values['type']) ? MODULE_TYPE : CONNECTION_TYPES.find((type) => type === values['type']);
+
+/** The declared kind the form designates: `module:<id>` at creation, `kind` on a connection being edited. */
+export const declaredKind = (
+  values: Record<string, unknown>,
+  kinds: readonly ConnectionKind[] = [],
+): ConnectionKind | undefined => kinds.find((kind) => moduleChoice(kind.id) === values['type']);
 /** A list typed as text (commas, spaces or line breaks), without duplicates. */
 export const hostList = (value: unknown): string[] => [
   ...new Set(
@@ -143,11 +157,15 @@ export const usesSecret = (values: Record<string, unknown>) => {
 };
 
 /** The destination (`host:port`) of the form values: the expected `lowcode-host` label. */
-export function formDestination(values: Record<string, unknown>): string | undefined {
+export function formDestination(
+  values: Record<string, unknown>,
+  kinds: readonly ConnectionKind[] = [],
+): string | undefined {
+  const port = typeof values['port'] === 'number' ? values['port'] : undefined;
   return connectionDestination({
     type: typeOf(values),
     host: text(values['host']) || undefined,
-    port: typeof values['port'] === 'number' ? values['port'] : undefined,
+    port: port ?? kindPort(declaredKind(values, kinds), values['sslMode']),
     base_url: text(values['baseUrl']) || undefined,
   });
 }
@@ -215,6 +233,14 @@ export function connectionSchema(t: TFunction, catalogs: ConnectionCatalogs, mod
       const issue = (path: string, message: string) =>
         context.addIssue({ code: 'custom', path: [path], message });
       if (usesHost(type) && !text(values['host'])) issue('host', 'required');
+      const kind = declaredKind(values, catalogs.kinds);
+      if (kind) {
+        if (kind.database === 'required' && !text(values['database'])) issue('database', 'required');
+        const mode = values['sslMode'];
+        const modes = (kind.ssl_modes ?? []).map((entry) => entry.mode);
+        if (mode !== SSL_DEFAULT && !modes.some((known) => known === mode))
+          issue('sslMode', t('connections.errors.kindSslMode', { modes: modes.join(', ') }));
+      }
       if (type === 'http') {
         if (!text(values['baseUrl'])) issue('baseUrl', 'required');
         else if (!BASE_URL.test(text(values['baseUrl']))) issue('baseUrl', t('connections.errors.baseUrl'));
@@ -257,7 +283,7 @@ export function connectionSchema(t: TFunction, catalogs: ConnectionCatalogs, mod
       const oauth = isOAuth(values);
       const destinations = oauthDestinations(values);
       // An OAuth mode binds the secret to the token endpoint's host; `lowcode-api-host` carries that of the API.
-      const destination = oauth ? destinations.token : formDestination(values);
+      const destination = oauth ? destinations.token : formDestination(values, catalogs.kinds);
       if (secretMode === 'existing') {
         const chosen = catalogs.secrets.find((secret) => secret.id === values['secretId']);
         if (!chosen) issue('secretId', 'required');
@@ -406,6 +432,7 @@ export function connectionDefaults(type: ConnectionType = 'postgresql'): FormVal
 export function connectionValues(connection: ContractConnection): FormValues {
   return {
     ...connectionDefaults(typeOf({ type: connection.type }) ?? 'postgresql'),
+    ...(connection.type === MODULE_TYPE ? { type: moduleChoice(connection.kind ?? '') } : {}),
     name: connection.name ?? '',
     description: connection.description ?? '',
     host: connection.host ?? '',
@@ -446,7 +473,29 @@ export function connectionFields(
   mode: 'create' | 'edit',
 ): FieldSpec[] {
   const type = (values: Record<string, unknown>) => typeOf(values);
-  const db = (values: Record<string, unknown>) => isDatabaseType(values['type']);
+  const kinds = catalogs.kinds ?? [];
+  /** ADR 0140: a declared kind brings its own version of these fields. */
+  const ofKinds = (describe: (kind: ConnectionKind) => FieldSpec | undefined) =>
+    kindFields(kinds, 'type', describe);
+  const isDeclared = (values: Record<string, unknown>) => declaredKind(values, kinds) !== undefined;
+  const db = (values: Record<string, unknown>) => isDatabaseType(values['type']) && !isDeclared(values);
+  const typeField: FieldSpec = {
+    name: 'type',
+    kind: 'select',
+    label: t('connections.fields.type'),
+    required: true,
+    options: [
+      ...CONNECTION_TYPES.map((value) => ({ value, label: t(`connections.types.${value}`) })),
+      ...kinds.map((kind) => ({ value: moduleChoice(kind.id), label: kind.label })),
+    ],
+  };
+  const portField: FieldSpec = {
+    name: 'port',
+    kind: 'number',
+    label: t('connections.fields.port'),
+    min: 1,
+    max: PORT_MAX,
+  };
   const fields: FieldSpec[] = [
     {
       name: 'name',
@@ -456,13 +505,8 @@ export function connectionFields(
       required: true,
       placeholder: 'pg-conso',
     },
-    {
-      name: 'type',
-      kind: 'select',
-      label: t('connections.fields.type'),
-      required: true,
-      options: CONNECTION_TYPES.map((value) => ({ value, label: t(`connections.types.${value}`) })),
-    },
+    { ...typeField, visibleWhen: (values) => !isDeclared(values) },
+    ...ofKinds((kind) => described(typeField, kindNote(t, kind))),
     {
       name: 'host',
       kind: 'text',
@@ -472,14 +516,11 @@ export function connectionFields(
       visibleWhen: (values) => usesHost(values['type']),
     },
     {
-      name: 'port',
-      kind: 'number',
-      label: t('connections.fields.port'),
+      ...portField,
       description: t('connections.fields.portHelp'),
-      min: 1,
-      max: PORT_MAX,
-      visibleWhen: (values) => usesHost(values['type']),
+      visibleWhen: (values) => usesHost(values['type']) && !isDeclared(values),
     },
+    ...ofKinds((kind) => described(portField, kindPortHelp(t, kind))),
     {
       name: 'database',
       kind: 'text',
@@ -487,6 +528,16 @@ export function connectionFields(
       description: t('connections.fields.databaseHelp'),
       visibleWhen: db,
     },
+    ...ofKinds((kind) =>
+      kind.database === 'none'
+        ? undefined
+        : {
+            name: 'database',
+            kind: 'text',
+            label: t('connections.fields.database'),
+            required: kind.database === 'required',
+          },
+    ),
     {
       name: 'schema',
       kind: 'text',
@@ -494,6 +545,7 @@ export function connectionFields(
       placeholder: 'public',
       visibleWhen: db,
     },
+    ...ofKinds(() => ({ name: 'schema', kind: 'text', label: t('connections.fields.schema') })),
     {
       name: 'username',
       kind: 'text',
@@ -512,6 +564,12 @@ export function connectionFields(
       ],
       visibleWhen: db,
     },
+    ...ofKinds((kind) => ({
+      name: 'sslMode',
+      kind: 'select',
+      label: t('connections.fields.sslMode'),
+      options: kindSslOptions(t, kind),
+    })),
     {
       name: 'rpcPort',
       kind: 'number',
@@ -692,7 +750,9 @@ export function connectionFields(
       description: t('connections.fields.pathHelp'),
       wide: true,
       visibleWhen: (values) =>
-        type(values) !== undefined && !db(values) && !NO_PATH_TYPES.includes(type(values) ?? ''),
+        type(values) !== undefined &&
+        !isDatabaseType(values['type']) &&
+        !NO_PATH_TYPES.includes(type(values) ?? ''),
     },
     {
       name: 'secretMode',
@@ -820,14 +880,24 @@ export type ConnectionCreatePayload = {
   secret?: { name: string; data: string; description?: string; labels: Record<string, string> };
 };
 
-export function toConnectionPayload(values: FormValues, projectId: string): ConnectionCreatePayload {
+export function toConnectionPayload(
+  values: FormValues,
+  projectId: string,
+  kinds: readonly ConnectionKind[] = [],
+): ConnectionCreatePayload {
   const type = typeOf(values) ?? 'postgresql';
   const connection: ConnectionInput = { name: text(values['name']), type, ...contractFields(values) };
+  const kind = declaredKind(values, kinds);
+  if (kind) {
+    connection.kind = kind.id;
+    // A value left over from another type choice: the field is hidden for this kind.
+    if (kind.database === 'none') delete connection.database;
+  }
   const oauth = isOAuth(values);
   const destinations = oauthDestinations(values);
   // OAuth: the secret goes to the token endpoint (`lowcode-host`), the obtained token to the API
   // (`lowcode-api-host`).
-  const destination = oauth ? destinations.token : formDestination(values);
+  const destination = oauth ? destinations.token : formDestination(values, kinds);
   if (!usesSecret(values) || values['secretMode'] !== 'new' || !destination) return { connection };
   return {
     connection,

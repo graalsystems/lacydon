@@ -45,6 +45,15 @@ export const connectionsEn: DeepStrings<typeof connectionsFr> = {
     trino: 'Trino',
     kafka: 'Kafka',
     pulsar: 'Pulsar',
+    module: 'Database (add-on module)',
+  },
+  kinds: {
+    driverMissing: 'The JDBC driver is not installed.',
+    notVerified: 'Not verified on a real system.',
+    portHelp: 'Empty: {{ports}}.',
+    sslDefault: 'Default: {{mode}}',
+    unknown:
+      'No installed module declares the kind of database “{{kind}}”: this connection can only be read or deleted.',
   },
   sslModes: {
     default: 'Driver default',
@@ -144,6 +153,7 @@ export const connectionsEn: DeepStrings<typeof connectionsFr> = {
   errors: {
     name: 'Lowercase letters, digits, “-” and “_”, 63 characters at most.',
     baseUrl: 'An http(s)://host[:port] URL, without a path.',
+    kindSslMode: 'This kind of database offers: {{modes}}.',
     secretHost: 'This secret is bound to {{host}}, the connection targets {{destination}}.',
     secretName: 'A secret name: letters, digits, “_”, “.” and “-”.',
     noDestination: 'Fill in the host (or URL) first: the secret is bound to that destination.',

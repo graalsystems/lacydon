@@ -8,7 +8,7 @@ import { formatRelative } from '@/lib/format';
 import { WorkloadIcon } from '@/components/ui/tech-icon';
 import { WAREHOUSES_PAGE_SIZE, warehousesQuery, type ContractDataWarehouse } from './warehouse-api';
 import { warehouseCreateGuard } from './warehouse-forms';
-import { WAREHOUSE_STATUSES, warehouseEngine, warehouseStatus } from './warehouse-model';
+import { WAREHOUSE_STATUSES, warehouseEngine, warehouseStatus, declaredEngine } from './warehouse-model';
 import { WarehouseStatusBadge } from './warehouse-status';
 import { EntityRef } from '@/features/references/entity-ref';
 
@@ -40,7 +40,8 @@ export function WarehousesPage({ tenantId }: { tenantId: string }) {
       cell: (warehouse) => (
         <span className="inline-flex items-center gap-2 whitespace-nowrap text-muted-foreground">
           <WorkloadIcon kind="warehouse" type={warehouse.options?.type} className="size-3.5" />
-          {t(`data.warehouses.engines.${warehouseEngine(warehouse.options?.type)}`)}
+          {declaredEngine(warehouse.options) ??
+            t(`data.warehouses.engines.${warehouseEngine(warehouse.options?.type)}`)}
         </span>
       ),
     },

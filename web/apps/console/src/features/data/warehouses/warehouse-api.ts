@@ -29,6 +29,8 @@ import type { ManagedEngine } from './managed-warehouse';
  */
 export type ContractWarehouseOptions = {
   type?: string;
+  /** ADR 0140: with `type: module`, the identifier of the declared kind. */
+  kind?: string;
   instance_type?: string;
   number_workers?: number;
   env?: Record<string, string>;
@@ -208,6 +210,24 @@ export type WarehouseInput =
         warehouse?: string;
         role?: string;
         authentication?: SnowflakeAuthentication;
+      };
+    }
+  | {
+      /** ADR 0140: a database whose kind an add-on module declares. */
+      name: string;
+      description?: string;
+      labels?: Record<string, string>;
+      type: 'external';
+      username: string;
+      password: string;
+      options: {
+        type: 'module';
+        kind: string;
+        host: string;
+        port?: number;
+        database?: string;
+        schema?: string;
+        ssl_mode?: 'disable' | 'require' | 'verify';
       };
     };
 

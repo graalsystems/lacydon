@@ -50,7 +50,7 @@ import {
   statusPollInterval,
 } from './managed-warehouse';
 import { ManagedWarehouseDeleteAction, WarehousePowerActions } from './managed-warehouse-actions';
-import { warehouseEngine, warehouseKind } from './warehouse-model';
+import { warehouseEngine, warehouseKind, declaredEngine } from './warehouse-model';
 import { WarehouseStatusBadge } from './warehouse-status';
 import { isWarehouseTab, type WarehouseTab } from './warehouse-tabs';
 import { EntityRef } from '@/features/references/entity-ref';
@@ -163,7 +163,9 @@ export function WarehouseDetailPage({
     <ResourceDetailPage
       title={name}
       description={t('data.warehouses.detail.subtitle', {
-        engine: t(`data.warehouses.engines.${warehouseEngine(data?.options?.type)}`),
+        engine:
+          declaredEngine(data?.options) ??
+          t(`data.warehouses.engines.${warehouseEngine(data?.options?.type)}`),
         version: data?.version ?? '',
         kind: t(`data.warehouses.kinds.${warehouseKind(data?.type)}`),
       })}
@@ -238,7 +240,7 @@ function SummaryTab({
         <DefinitionRow label={t('data.warehouses.detail.engine')}>
           <span className="inline-flex items-center gap-2">
             <WorkloadIcon kind="warehouse" type={options?.type} className="size-3.5 text-muted-foreground" />
-            {t(`data.warehouses.engines.${warehouseEngine(options?.type)}`)}
+            {declaredEngine(options) ?? t(`data.warehouses.engines.${warehouseEngine(options?.type)}`)}
           </span>
         </DefinitionRow>
         <DefinitionRow label={t('data.warehouses.detail.kind')}>

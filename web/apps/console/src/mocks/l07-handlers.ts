@@ -258,6 +258,9 @@ export function l07Handlers() {
   const base = '/projects/:projectId/connections';
   return [
     // --- connections ------------------------------------------------------------------------
+    // ADR 0140: the kinds that add-on modules declare; the mocks have no module.
+    http.get(route('/connections/kinds'), () => json([], 'connection')),
+
     http.get(route(base), ({ params }) => {
       const projectId = String(params['projectId']);
       if (!project(projectId)) return error(404, 'PROJECT_NOT_FOUND', `Project ${projectId} doesn't exist`);

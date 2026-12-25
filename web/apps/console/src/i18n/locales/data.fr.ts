@@ -45,6 +45,15 @@ export const connectionsFr = {
     trino: 'Trino',
     kafka: 'Kafka',
     pulsar: 'Pulsar',
+    module: 'Base de données (module complémentaire)',
+  },
+  kinds: {
+    driverMissing: 'Le pilote JDBC n’est pas installé.',
+    notVerified: 'Non vérifié sur un système réel.',
+    portHelp: 'Vide : {{ports}}.',
+    sslDefault: 'Par défaut : {{mode}}',
+    unknown:
+      'Aucun module installé ne déclare le type de base « {{kind}} » : cette connexion ne peut plus qu’être lue ou supprimée.',
   },
   sslModes: {
     default: 'Défaut du pilote',
@@ -145,6 +154,7 @@ export const connectionsFr = {
   errors: {
     name: 'Minuscules, chiffres, « - » et « _ », 63 caractères au plus.',
     baseUrl: 'Une URL http(s)://hôte[:port], sans chemin.',
+    kindSslMode: 'Ce type de base propose : {{modes}}.',
     secretHost: 'Ce secret est lié à {{host}}, la connexion vise {{destination}}.',
     secretName: 'Un nom de secret : lettres, chiffres, « _ », « . » et « - ».',
     noDestination: 'Renseignez d’abord l’hôte (ou l’URL) : le secret est lié à cette destination.',

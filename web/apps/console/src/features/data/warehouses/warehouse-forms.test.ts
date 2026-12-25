@@ -8,10 +8,12 @@ import type { ContractDataWarehouse } from './warehouse-api';
 import {
   toWarehouseEditPayload,
   toWarehousePayload,
+  warehouseFields,
   warehouseDefaults,
   warehouseEditValues,
   warehouseSchema,
 } from './warehouse-forms';
+import { WAREHOUSE_ENGINES } from './warehouse-model';
 
 const t = ((key: string) => key) as unknown as TFunction;
 const schema = warehouseSchema(t);
@@ -222,5 +224,62 @@ describe('definition of a warehouse', () => {
       ]),
     );
     expect(operations.some((operation) => operation.path.startsWith('/options'))).toBe(false);
+  });
+});
+
+describe('database kinds of add-on modules (ADR 0140)', () => {
+  const kinds = [
+    {
+      id: 'sample-db',
+      label: 'Sample database',
+      database: 'optional' as const,
+      default_port: 7001,
+      uses: ['warehouse' as const],
+      ssl_modes: [{ mode: 'verify' as const, default_port: 7001 }],
+    },
+    { id: 'jobs-only', label: 'Jobs only', uses: ['jobs' as const] },
+  ];
+
+  it('shows each field once, as the kind describes it', () => {
+    const shown = (engine: string) =>
+      warehouseFields(((key: string) => key) as never, undefined, kinds).filter(
+        (field) => !field.visibleWhen || field.visibleWhen({ ...warehouseDefaults(), engine }),
+      );
+    const fields = Object.fromEntries(shown('module:sample-db').map((field) => [field.name, field]));
+    expect(fields['port']?.description).toBe('connections.kinds.portHelp');
+    // Optional for this kind, required by the platform's own engines.
+    expect(fields['database']?.required).toBe(false);
+    expect(fields['sslMode']?.options?.map((option) => option.value)).toEqual(['default', 'verify']);
+    for (const engine of ['module:sample-db', ...WAREHOUSE_ENGINES]) {
+      const names = shown(engine).map((field) => field.name);
+      expect(names, engine).toEqual([...new Set(names)]);
+      expect(names, engine).toContain('engine');
+    }
+    expect(shown('postgresql').find((field) => field.name === 'database')?.required).toBe(true);
+  });
+
+  it('offers the kinds usable as a warehouse and sends type module with the kind', () => {
+    const engine = warehouseFields(((key: string) => key) as never, undefined, kinds).find(
+      (field) => field.name === 'engine',
+    );
+    const offered = engine?.options?.map((option) => option.value) ?? [];
+    expect(offered).toContain('module:sample-db');
+    expect(offered).not.toContain('module:jobs-only');
+    const payload = toWarehousePayload(
+      {
+        ...warehouseDefaults(),
+        name: 'sales',
+        engine: 'module:sample-db',
+        host: 'db.example.com',
+        username: 'reader',
+        password: 'xxxxxxxx',
+      },
+      undefined,
+      kinds,
+    );
+    expect(payload).toMatchObject({
+      type: 'external',
+      options: { type: 'module', kind: 'sample-db', host: 'db.example.com', port: 7001 },
+    });
   });
 });
