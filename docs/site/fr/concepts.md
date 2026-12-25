@@ -20,11 +20,12 @@ Si vous ne deviez retenir qu'une phrase : **le locataire isole, le projet gouver
 
 Un administrateur de la plateforme supprime un locataire avec `DELETE /tenants/{id}`. L'opération est définitive.
 
-- **Ce qui tourne ou vit hors de la base est retiré d'abord**, comme si chaque objet était supprimé à la main :
-  déclencheurs, workflows, jobs, endpoints, flux, espaces de travail, devices, bases et entrepôts managés **avec
-  leurs volumes**, modèles et expériences, buckets managés, connexions, projets (verrouillés compris), Kerberos,
-  secrets et infrastructures privées. Puis les buckets propres au locataire et son domaine d'authentification.
-- **Ensuite, toutes les lignes du locataire** sont effacées de la base de la plateforme.
+- **Ce qui tourne ou vit hors de la base est retiré d'abord** : les buckets propres au locataire et leurs comptes
+  de stockage, puis, comme si chaque objet était supprimé à la main, déclencheurs, workflows, jobs, endpoints, flux,
+  espaces de travail, devices, bases et entrepôts managés **avec leurs volumes**, modèles et expériences, buckets
+  managés, connexions, projets (verrouillés compris), Kerberos, secrets et infrastructures privées.
+- **Ensuite, toutes les lignes du locataire** sont effacées de la base de la plateforme, et son domaine
+  d'authentification est supprimé.
 - **Ce qui est conservé** : le journal d'audit, en ajout seul ; la comptabilité (consommation, factures,
   abonnements, paiements et leurs mandats, consommation de la passerelle de modèles) ; et la file des tables
   supprimées dont les fichiers restent à effacer.

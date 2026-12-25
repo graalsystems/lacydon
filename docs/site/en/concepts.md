@@ -20,11 +20,11 @@ If you only remember one sentence: **the tenant isolates, the project governs.**
 
 A platform administrator deletes a tenant with `DELETE /tenants/{id}`. It cannot be undone.
 
-- **What runs or lives outside the database is removed first**, as if each object were deleted by hand: triggers,
-  workflows, jobs, endpoints, streams, workspaces, devices, managed data stores and warehouses **with their
-  volumes**, models and experiments, managed buckets, connections, projects (locked ones included), Kerberos,
-  secrets and private infrastructures. Then the tenant's own buckets and its authentication realm.
-- **Then every row of the tenant** is erased from the platform's database.
+- **What runs or lives outside the database is removed first**: the tenant's own buckets with their storage
+  accounts, then, as if each object were deleted by hand, triggers, workflows, jobs, endpoints, streams, workspaces,
+  devices, managed data stores and warehouses **with their volumes**, models and experiments, managed buckets,
+  connections, projects (locked ones included), Kerberos, secrets and private infrastructures.
+- **Then every row of the tenant** is erased from the platform's database, and its authentication realm deleted.
 - **What is kept**: the audit log, which is append-only; the accounting (usage, invoices, subscriptions,
   payments and their mandates, consumption of the model gateway); and the queue of dropped tables whose files are
   still to be erased.
