@@ -17,7 +17,7 @@ vérifiés par des tests dédiés côté plateforme (`RbacIT`).
 Le serveur MCP expose des outils de lecture (lister les projets, les jobs, le catalogue, les
 coûts…) et des outils d'écriture (déposer du code, créer, lancer et planifier un job). **Aucun
 outil de suppression n'est activé par défaut.** Chaque agent agit sous un **compte de service**
-aux droits limités, et chaque action est notifiée en direct dans la console (fil « Agents »).
+aux droits limités, et chaque écriture est notifiée en direct dans la console (fil « Agents »).
 
 Le LLM qui pilote les agents reste votre choix : les résultats des outils transitent par lui,
 c'est un paramètre à régler selon la sensibilité de vos données. MCP est un protocole ouvert, confié

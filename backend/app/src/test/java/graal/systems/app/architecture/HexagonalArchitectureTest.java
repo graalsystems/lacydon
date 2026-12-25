@@ -61,8 +61,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  *   <li>no class under the old {@code fr.layer} prefix (successor of the antrun guard of C5,
  *       which only reads the sources).</li>
  * </ol>
- * <p>Today's deviations are frozen in {@value #GAPS} ({@link Ratchet}): the list can
- * only go down.</p>
+ * <p>Today's deviations are frozen in {@value #DISCREPANCIES} ({@link Ratchet}): the list can
+ * only go down. {@code theRulesBite} runs rules 1 to 3 on fixtures that break them, so that none
+ * of them can fall silent. ArchUnit reads bytecode: a {@code static final} constant of another
+ * adapter is inlined by the compiler and leaves no dependency to see.</p>
  */
 @Guard
 class HexagonalArchitectureTest {
@@ -71,6 +73,15 @@ class HexagonalArchitectureTest {
 
     static final Set<String> CONTEXTS = Set.of(
             "ai", "billing", "code", "firewall", "iam", "meta", "notification", "support", "system", "tenant");
+
+    private static final String ROOT = "graal.systems.";
+    /** Test classes that break the rules on purpose, laid out like {@code graal.systems} itself. */
+    private static final String FIXTURES = "graal.systems.app.architecture.fixtures.";
+
+    enum Layer { API, DOMAIN, ADAPTER }
+
+    record Place(String context, Layer layer) {
+    }
 
     private static final Set<String> API_PACKAGES = Set.of("adapter", "port", "json");
     private static final Pattern LINE = Pattern.compile("\\((\\w+\\.java):\\d+\\)");
@@ -88,80 +99,97 @@ class HexagonalArchitectureTest {
     @DisplayName("the imported classes cover the ten contexts (the test does not run empty)")
     void theImportIsNotEmpty() {
         for (String context : CONTEXTS) {
-            assertThat(classes.stream().filter(c -> layer(c).filter(l -> l.startsWith(context + " ")).isPresent()).count())
+            assertThat(classes.stream().filter(c -> place(c, ROOT).filter(p -> p.context().equals(context)).isPresent()).count())
                     .as("classes of context %s", context)
                     .isPositive();
         }
-        assertThat(classes.stream().filter(c -> layer(c).filter(l -> l.endsWith(" domain")).isPresent()).count())
+        assertThat(classes.stream().filter(c -> place(c, ROOT).filter(p -> p.layer() == Layer.DOMAIN).isPresent()).count())
                 .as("domain classes").isGreaterThan(50);
     }
 
     @Test
     @DisplayName("hexagon: domain -/-> adapter, API -/-> domain or adapter, adapter -/-> other adapter")
     void theHexagonHolds() {
+        TreeSet<String> observed = violations(classes, ROOT);
+        collect(observed, classes, "R4 package fr.layer", noClasses().should().resideInAPackage("fr.layer.."));
+        Ratchet.check("Hexagonal architecture", Path.of(DISCREPANCIES), observed);
+    }
+
+    @Test
+    @DisplayName("each rule of the hexagon reports the fixture that breaks it, and nothing else")
+    void theRulesBite() {
+        JavaClasses fixtures = new ClassFileImporter().importPackages(FIXTURES + "system");
+
+        assertThat(violations(fixtures, FIXTURES))
+                .hasSize(3)
+                .anySatisfy(v -> assertThat(v).startsWith("[R1 ").contains("DomainOnAdapter", "JdbcStore"))
+                .anySatisfy(v -> assertThat(v).startsWith("[R2 ").contains("PortOnDomain", "DomainOnAdapter"))
+                .anySatisfy(v -> assertThat(v).startsWith("[R3 ").contains("StorageOnJdbc", "JdbcStore"));
+    }
+
+    private static TreeSet<String> violations(JavaClasses classes, String root) {
         TreeSet<String> observed = new TreeSet<>();
-        collect(observed, "R1 domain -> adapter", noClasses().that(inLayer("domain"))
-                .should().dependOnClassesThat(inLayer("adapter"))
+        collect(observed, classes, "R1 domain -> adapter", noClasses().that(inLayer(root, Layer.DOMAIN))
+                .should().dependOnClassesThat(inLayer(root, Layer.ADAPTER))
                 .because("the domain only knows its ports"));
-        collect(observed, "R2 API -> domain or adapter", noClasses().that(inLayer("api"))
-                .should().dependOnClassesThat(inLayer("domain").or(inLayer("adapter")))
+        collect(observed, classes, "R2 API -> domain or adapter", noClasses().that(inLayer(root, Layer.API))
+                .should().dependOnClassesThat(inLayer(root, Layer.DOMAIN).or(inLayer(root, Layer.ADAPTER)))
                 .because("the model and the ports do not depend on what implements them"));
-        collect(observed, "R3 adapter -> other adapter", classes().that(inLayer("adapter"))
-                .should(notDependOnAnotherAdapter())
+        collect(observed, classes, "R3 adapter -> other adapter", classes().that(inLayer(root, Layer.ADAPTER))
+                .should(notDependOnAnotherAdapter(root))
                 .because("two adapters talk to each other through the domain ports"));
-        collect(observed, "R4 package fr.layer", noClasses().should().resideInAPackage("fr.layer.."));
-        Ratchet.check("Architecture hexagonale", Path.of(DISCREPANCIES), observed);
+        return observed;
     }
 
     // --- layers ------------------------------------------------------------------------------
 
-    /** {@code "<context> api|domain|adapter"} for a class of a context, empty otherwise. */
-    static Optional<String> layer(JavaClass type) {
+    /** The context and layer of a class of a context under {@code root}, empty otherwise. */
+    static Optional<Place> place(JavaClass type, String root) {
         String name = type.getPackageName();
-        if (!name.startsWith("graal.systems.")) {
+        if (!name.startsWith(root)) {
             return Optional.empty();
         }
-        String[] segments = name.substring("graal.systems.".length()).split("\\.");
+        String[] segments = name.substring(root.length()).split("\\.");
         if (!CONTEXTS.contains(segments[0])) {
             return Optional.empty();
         }
         String context = segments[0];
         if (segments.length == 1 || (segments.length == 2 && API_PACKAGES.contains(segments[1]))) {
-            return Optional.of(context + " api");
+            return Optional.of(new Place(context, Layer.API));
         }
         if (segments[1].equals("domain")) {
-            return Optional.of(context + " domain");
+            return Optional.of(new Place(context, Layer.DOMAIN));
         }
-        return Optional.of(context + " adapter");
+        return Optional.of(new Place(context, Layer.ADAPTER));
     }
 
     /** The adapter of a class: {@code system.scheduler}, {@code tenant.adapter.kubernetes}… */
-    static String adapter(JavaClass type) {
-        String[] segments = type.getPackageName().substring("graal.systems.".length()).split("\\.");
+    static String adapter(JavaClass type, String root) {
+        String[] segments = type.getPackageName().substring(root.length()).split("\\.");
         if (segments.length >= 3 && segments[1].equals("adapter")) {
             return segments[0] + ".adapter." + segments[2];
         }
         return segments[0] + "." + segments[1];
     }
 
-    private static DescribedPredicate<JavaClass> inLayer(String layer) {
+    private static DescribedPredicate<JavaClass> inLayer(String root, Layer layer) {
         return new DescribedPredicate<>("in the " + layer + " layer of a context") {
             @Override
             public boolean test(JavaClass input) {
-                return layer(input).filter(l -> l.endsWith(" " + layer)).isPresent();
+                return place(input, root).filter(p -> p.layer() == layer).isPresent();
             }
         };
     }
 
     /** Rule 3: a dependency on a class of ANOTHER adapter (same context or not). */
-    private static ArchCondition<JavaClass> notDependOnAnotherAdapter() {
+    private static ArchCondition<JavaClass> notDependOnAnotherAdapter(String root) {
         return new ArchCondition<>("depend on no other adapter") {
             @Override
             public void check(JavaClass item, ConditionEvents events) {
-                String own = adapter(item);
+                String own = adapter(item, root);
                 for (Dependency dependency : item.getDirectDependenciesFromSelf()) {
                     JavaClass target = dependency.getTargetClass();
-                    if (layer(target).filter(l -> l.endsWith(" adaptateur")).isPresent() && !adapter(target).equals(own)) {
+                    if (inLayer(root, Layer.ADAPTER).test(target) && !adapter(target, root).equals(own)) {
                         events.add(SimpleConditionEvent.violated(dependency, dependency.getDescription()));
                     }
                 }
@@ -169,7 +197,7 @@ class HexagonalArchitectureTest {
         };
     }
 
-    private static void collect(TreeSet<String> observed, String rule, ArchRule archRule) {
+    private static void collect(TreeSet<String> observed, JavaClasses classes, String rule, ArchRule archRule) {
         List<String> details = archRule.allowEmptyShould(true).evaluate(classes).getFailureReport().getDetails();
         for (String detail : details) {
             observed.add("[" + rule + "] " + LINE.matcher(detail.replace('\n', ' ').strip()).replaceAll("($1)"));

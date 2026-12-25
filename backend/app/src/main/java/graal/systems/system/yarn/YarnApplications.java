@@ -72,8 +72,8 @@ public class YarnApplications implements graal.systems.system.port.YarnBridgeCli
     public static final String META_BUCKET = graal.systems.system.YarnBridgeMetadata.BUCKET;
     public static final String META_INSTANCE_TYPE = graal.systems.system.YarnBridgeMetadata.INSTANCE_TYPE;
     /** Labels of the bridge's job: the bridge, and the bucket whose keys the run receives. */
-    public static final String LABEL_BRIDGE = "graal.systems/yarn-bridge";
-    public static final String LABEL_BUCKET = "graal.systems/yarn-bucket";
+    public static final String LABEL_BRIDGE = graal.systems.system.YarnBridgeMetadata.LABEL_BRIDGE;
+    public static final String LABEL_BUCKET = graal.systems.system.YarnBridgeMetadata.LABEL_BUCKET;
     static final String RUN_META = "yarn";
     private static final Pattern APP_ID = Pattern.compile("application_\\d{1,19}_\\d{1,10}");
     private static final Set<String> SUPPORTED_TYPES = Set.of("MAPREDUCE", "SPARK");

@@ -55,14 +55,15 @@ Tous les pods, y compris ceux des utilisateurs, respectent le profil **PSA restr
 
 Ni pendant l'installation, ni à l'exécution, ni dans l'interface :
 
-- **aucune police depuis un CDN** : les polices sont auto-hébergées dans les paquets de la console et
-  du site — c'est vérifié automatiquement sur le résultat du build, pas seulement écrit dans une
-  règle ;
+- **aucune police depuis un CDN** : les polices sont auto-hébergées, et la
+  `Content-Security-Policy` de la console ne laisse le navigateur charger de police que depuis la
+  console elle-même ;
 - **aucun script tiers** : pas d'analytics, pas de pixel, pas de captcha externe ;
 - **aucune télémétrie** : la plateforme n'appelle pas son éditeur. Il n'y a pas de « désactiver la
   télémétrie » à cocher, parce qu'il n'y a rien à désactiver ;
-- **aucune image tirée d'un registre public à notre nom** : les images viennent du registre que vous
-  contrôlez.
+- **les images viennent du registre que vous désignez** (`global.imageRegistry`) : le chart publié
+  avec une version pointe par défaut vers le registre public du projet, `ghcr.io/graalsystems` ;
+  recopiez ses images pour ne tirer que de votre registre.
 
 Conséquence : une instance coupée d'Internet continue de fonctionner. Pour un environnement isolé
 dès l'installation, voir la page [Déploiement](/deployment).

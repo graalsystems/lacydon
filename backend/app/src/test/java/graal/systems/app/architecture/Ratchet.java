@@ -31,6 +31,8 @@ import static org.assertj.core.api.Assertions.fail;
  *       remains — so that the list really goes down. {@code GAPS_UPDATE=true} removes those lines;
  *       it NEVER adds any (a new deviation remains a failure in this mode).</li>
  * </ul>
+ * <p>The file must exist, even empty: a missing one (renamed, moved) would read as "no deviation" and
+ * silently drop the list it was meant to hold.</p>
  * <p>Adding a deviation therefore requires editing the file by hand: this is intended, and it shows in
  * review.</p>
  */
@@ -45,14 +47,15 @@ final class Ratchet {
     static void check(String what, Path file, Collection<String> observed) {
         List<String> header = new ArrayList<>();
         TreeSet<String> expected = new TreeSet<>();
+        if (!Files.exists(file)) {
+            fail(String.format("%s: the list of violations (%s) does not exist.", what, file));
+        }
         try {
-            if (Files.exists(file)) {
-                for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
-                    if (line.startsWith("#")) {
-                        header.add(line);
-                    } else if (!line.isBlank()) {
-                        expected.add(line.strip());
-                    }
+            for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+                if (line.startsWith("#")) {
+                    header.add(line);
+                } else if (!line.isBlank()) {
+                    expected.add(line.strip());
                 }
             }
         } catch (IOException e) {

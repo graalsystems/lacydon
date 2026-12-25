@@ -63,6 +63,9 @@ control is the enrollment signature, the body is bounded (`DeviceRegistrationBod
 replica, like the rest of `graal-api` (debt 23). With two replicas, a replay within the window to
 the other replica would get through: a table with a unique key `(device_id, nonce)` will be needed.
 
+**Note of 2026-12-24**: this limit is lifted. The nonces are now in the database
+(`DeviceNonceRepositoryAdapter`), shared by the replicas.
+
 ## Decision
 
 1. **Option a, confirmed**: `POST /devices` stays public; the control is the enrollment

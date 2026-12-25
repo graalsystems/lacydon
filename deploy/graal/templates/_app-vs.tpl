@@ -15,8 +15,8 @@ upstreams:
     # here, the application decides.
     client-max-body-size: "0"
     # ⚠️ DELIBERATELY NO `next-upstream` ON NON-IDEMPOTENT METHODS,
-    # and useless anyway: there is only one replica (see
-    # api-deployment.yaml). Replaying a POST "launch this job" would create two runs.
+    # even with several replicas (see api-deployment.yaml):
+    # replaying a POST "launch this job" would create two runs.
     next-upstream: "error timeout"
     next-upstream-tries: 1
     keepalive: 32

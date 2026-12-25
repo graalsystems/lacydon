@@ -14,8 +14,9 @@ La Data Platform s'installe dans **deux namespaces** de votre Kubernetes :
   tournent les jobs et les espaces de travail des utilisateurs.
 
 L'installation ne crée **aucune CRD**, ne demande **aucun droit d'administrateur du cluster**, et
-ne crée ni namespace, ni `ServiceAccount`, ni `RoleBinding` : ces objets sont fournis par votre
-équipe plateforme (un `ServiceAccount` d'exécution, une `Role` namespacée).
+ne crée ni namespace, ni `Role`, ni `RoleBinding` : votre équipe plateforme les fournit, avec le
+`ServiceAccount` d'exécution. Les seuls comptes que le chart crée sont ceux de ses propres pods, dans
+le namespace applicatif.
 
 ## Pods
 

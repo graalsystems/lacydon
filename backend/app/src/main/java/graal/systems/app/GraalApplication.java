@@ -45,9 +45,10 @@ import java.util.stream.StreamSupport;
  * explicitly</strong> by one of the six {@code *Module} of {@code graal.systems.app.modules},
  * which carry the flag table ({@code backend/FLAGS.md}).</p>
  *
- * <p><strong>A single replica.</strong> The websocket, the Kubernetes watcher and the cron are in
- * memory: the chart deploys in {@code Recreate}, with one replica. Write nothing here that assumes
- * several replicas.</p>
+ * <p><strong>Several replicas may run.</strong> The chart installs one by default (RollingUpdate,
+ * {@code maxSurge: 0}). Whatever must be seen by all goes through PostgreSQL ({@code ReplicaBus}),
+ * whatever must run once goes through {@code LeaderElection} or a row lock: keep nothing in memory
+ * that another replica would need.</p>
  */
 @Slf4j
 @SpringBootApplication(

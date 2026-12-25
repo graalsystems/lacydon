@@ -37,6 +37,8 @@ redirect, not a `fetch` call, so `connect-src` does not have to name it.
   on the console side would be "the logs stop", not an error).
 - The `api` upstream **replays nothing** (`next-upstream-tries: 1`): there is
   only one replica, and replaying a `POST /jobs/…/run` would create two runs.
+  **Note of 2026-12-24**: `graal-api` may now run with several replicas (chart default: one). The
+  upstream still replays nothing, for the second reason alone.
 - If one day the console has to live elsewhere (CDN, customer domain), CORS will have
   to be opened and the CSP widened **in the same change**: both together,
   never one without the other.

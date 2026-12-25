@@ -53,13 +53,14 @@ Linux capabilities dropped, seccomp profile `RuntimeDefault`.
 
 Not during installation, not at runtime, not in the interface:
 
-- **no font from a CDN**: fonts are self-hosted in the console and site packages — this is checked
-  automatically on the build output, not just written in a rule;
+- **no font from a CDN**: fonts are self-hosted, and the console's `Content-Security-Policy` only
+  lets the browser load fonts from the console itself;
 - **no third-party script**: no analytics, no pixel, no external captcha;
 - **no telemetry**: the platform does not call its publisher. There is no "disable telemetry" box
   to tick, because there is nothing to disable;
-- **no image pulled from a public registry in our name**: images come from the registry you
-  control.
+- **images come from the registry you name** (`global.imageRegistry`): the chart published with a
+  release defaults to the project's public registry, `ghcr.io/graalsystems`; mirror its images to
+  pull from your own registry only.
 
 Consequence: an instance cut off from the Internet keeps working. For an environment isolated from
 installation onwards, see the [Deployment](/en/deployment) page.
