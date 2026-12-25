@@ -1066,6 +1066,8 @@ TenantBasedReactiveAuthenticationManagerResolver <- GraalSecurityConfig#multiTen
 TenantBillingAdapter <- BillingBridges#supportTenantBillingBridge
 TenantDataPurge
 TenantHandler
+TenantLakeAdapter <- IcebergRestConfig#icebergTenantLake
+TenantLakeManager
 TenantManager
 TenantManager
 TenantManager

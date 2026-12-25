@@ -34,9 +34,12 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3Configuration;
 import software.amazon.awssdk.services.s3.model.Delete;
 import software.amazon.awssdk.services.s3.model.DeleteObjectsResponse;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.ObjectIdentifier;
 import software.amazon.awssdk.services.s3.model.S3Error;
 import software.amazon.awssdk.services.s3.model.S3Exception;
+import software.amazon.awssdk.services.s3.model.S3Object;
 import software.amazon.awssdk.services.sts.StsClient;
 import software.amazon.awssdk.services.sts.auth.StsAssumeRoleCredentialsProvider;
 import tools.jackson.databind.json.JsonMapper;
@@ -45,6 +48,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -54,7 +58,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Erases the files of a DROPPED Iceberg table, in place of Polaris (ADR 0117, #446). BLOCKING.
+ * Erases the files of a DROPPED Iceberg table, in place of Polaris (ADR 0117, #446), and every file of a DELETED tenant
+ * ({@link #purgeTenant}). BLOCKING.
  *
  * <h2>Why not Polaris</h2>
  * <p>Polaris 1.8.0 purges with a task that starts ONE virtual thread per file
@@ -97,6 +102,11 @@ public class IcebergTablePurger {
     @FunctionalInterface
     public interface S3Access {
         Session open(String bucket, String readPrefix, String deletePrefix);
+
+        /** The client of the purge of a whole tenant: lists and deletes under its prefix. */
+        default Session openTenant(String bucket, String prefix) {
+            return open(bucket, prefix, prefix);
+        }
     }
 
     /** The client of ONE purge, and what must be closed with it (the STS client). */
@@ -165,6 +175,63 @@ public class IcebergTablePurger {
     /** A tenant's key prefix: {@code [<prefix>/]t_<tenant>/}. */
     String tenantPrefix(String tenantId) {
         return this.rootPrefix + TenantSchemas.of(tenantId) + "/";
+    }
+
+    /** Whether the storage holds at least one object of the tenant. */
+    boolean hasFiles(String tenantId) {
+        String prefix = wholeTenantPrefix(tenantId);
+        try (Session session = this.access.openTenant(this.bucket, prefix)) {
+            return !session.s3().listObjectsV2(ListObjectsV2Request.builder().bucket(this.bucket).prefix(prefix).maxKeys(1).build())
+                    .contents().isEmpty();
+        }
+    }
+
+    /**
+     * Erases every file of a DELETED tenant: the objects under its prefix last modified before {@code before}, so that a
+     * tenant created again with the same id loses nothing it wrote since. {@code location}, read from the queue, must be
+     * exactly the prefix computed from the id, slash included; otherwise {@link Refused}.
+     */
+    public Result purgeTenant(String tenantId, String location, Instant before, Progress progress) {
+        String prefix = wholeTenantPrefix(tenantId);
+        String expected = "s3://" + this.bucket + "/" + prefix;
+        if (!expected.equals(location)) {
+            throw new Refused("location " + location + " is not the prefix of tenant " + tenantId + " (" + expected + ")");
+        }
+        try (Session session = this.access.openTenant(this.bucket, prefix);
+             Deleter deleter = new Deleter(session.s3(), this.bucket, prefix, progress)) {
+            long newer = 0;
+            String token = null;
+            do {
+                ListObjectsV2Response page = session.s3().listObjectsV2(ListObjectsV2Request.builder().bucket(this.bucket)
+                        .prefix(prefix).continuationToken(token).build());
+                for (S3Object object : page.contents()) {
+                    if (object.lastModified() == null || !object.lastModified().isBefore(before)) {
+                        newer++;
+                    } else {
+                        deleter.addKey(object.key());
+                    }
+                }
+                deleter.flush();
+                // A page with nothing to delete still renews the lease.
+                if (progress != null) {
+                    progress.deleted(deleter.deleted);
+                }
+                token = Boolean.TRUE.equals(page.isTruncated()) ? page.nextContinuationToken() : null;
+            } while (token != null);
+            if (newer > 0) {
+                log.info("Iceberg purge: {} object(s) under {} written after the deletion of tenant {} was asked, left", newer,
+                        expected, tenantId);
+            }
+            return new Result(deleter.deleted, deleter.skipped + newer);
+        }
+    }
+
+    /** {@link #tenantPrefix} of a real id: never an empty prefix, never the bucket. */
+    private String wholeTenantPrefix(String tenantId) {
+        if (StringUtils.isBlank(tenantId)) {
+            throw new Refused("no tenant: nothing is listed nor deleted");
+        }
+        return tenantPrefix(tenantId);
     }
 
     /** A table's location, verified: {@code [bucket, prefix/]} strictly under the tenant. Otherwise {@link Refused}. */
@@ -269,12 +336,22 @@ public class IcebergTablePurger {
 
         void add(String location) {
             String[] loc = parse(location);
-            if (loc == null || !this.tableBucket.equals(loc[0]) || !loc[1].startsWith(this.tablePrefix) || dotSegment(loc[1])) {
+            if (loc == null || !this.tableBucket.equals(loc[0])) {
                 this.skipped++;
                 this.skippedOutside++;
                 return;
             }
-            this.batch.add(loc[1]);
+            addKey(loc[1]);
+        }
+
+        /** A key as the storage lists it, taken as it is. */
+        void addKey(String key) {
+            if (!key.startsWith(this.tablePrefix) || dotSegment(key)) {
+                this.skipped++;
+                this.skippedOutside++;
+                return;
+            }
+            this.batch.add(key);
             if (this.batch.size() >= IcebergTablePurger.this.settings.batchSize()) {
                 flush();
             }
@@ -368,7 +445,7 @@ public class IcebergTablePurger {
         @Override
         public void close() {
             if (this.skippedOutside > 0) {
-                log.warn("Iceberg purge: {} referenced file(s) outside s3://{}/{} left in place", this.skippedOutside,
+                log.warn("Iceberg purge: {} file(s) outside s3://{}/{}, or with a . or .. segment, left in place", this.skippedOutside,
                         this.tableBucket, this.tablePrefix);
             }
         }
@@ -411,40 +488,51 @@ public class IcebergTablePurger {
      * loop), the account keys directly: graal-api's bound ({@link Deleter#add}) remains the only one.
      */
     public static S3Access stsScoped(PolarisSettings.Storage storage) {
-        return (bucket, readPrefix, deletePrefix) -> {
-            AwsCredentialsProvider account = StaticCredentialsProvider.create(
-                    AwsBasicCredentials.create(storage.accessKey(), storage.secretKey()));
-            Region region = Region.of(StringUtils.defaultIfBlank(storage.region(), "us-east-1"));
-            AwsCredentialsProvider credentials = account;
-            StsClient sts = null;
-            if (StringUtils.isNotBlank(storage.stsRoleArn())) {
-                sts = StsClient.builder()
-                        .endpointOverride(URI.create(StringUtils.defaultIfBlank(storage.stsEndpoint(), storage.internalEndpoint())))
-                        .region(region)
-                        .credentialsProvider(account)
-                        .httpClient(UrlConnectionHttpClient.create())
-                        .build();
-                String policy = sessionPolicy(bucket, readPrefix, deletePrefix);
-                credentials = StsAssumeRoleCredentialsProvider.builder()
-                        .stsClient(sts)
-                        .refreshRequest(r -> r.roleArn(storage.stsRoleArn())
-                                .roleSessionName(TenantS3Isolation.sessionName("purge-" + deletePrefix))
-                                .durationSeconds((int) Duration.ofHours(1).toSeconds())
-                                .policy(policy))
-                        .build();
+        return new S3Access() {
+            @Override
+            public Session open(String bucket, String readPrefix, String deletePrefix) {
+                return session(storage, bucket, sessionPolicy(bucket, readPrefix, deletePrefix), "purge-" + deletePrefix);
             }
-            S3Client s3 = S3Client.builder()
-                    .endpointOverride(URI.create(storage.internalEndpoint()))
-                    .region(region)
-                    .credentialsProvider(credentials)
-                    .serviceConfiguration(S3Configuration.builder().pathStyleAccessEnabled(true).checksumValidationEnabled(false).build())
-                    .httpClient(UrlConnectionHttpClient.builder()
-                            .connectionTimeout(Duration.ofSeconds(5))
-                            .socketTimeout(Duration.ofSeconds(60))
-                            .build())
-                    .build();
-            return new Session(s3, sts);
+
+            @Override
+            public Session openTenant(String bucket, String prefix) {
+                return session(storage, bucket, tenantSessionPolicy(bucket, prefix), "purge-" + prefix);
+            }
         };
+    }
+
+    private static Session session(PolarisSettings.Storage storage, String bucket, String policy, String name) {
+        AwsCredentialsProvider account = StaticCredentialsProvider.create(
+                AwsBasicCredentials.create(storage.accessKey(), storage.secretKey()));
+        Region region = Region.of(StringUtils.defaultIfBlank(storage.region(), "us-east-1"));
+        AwsCredentialsProvider credentials = account;
+        StsClient sts = null;
+        if (StringUtils.isNotBlank(storage.stsRoleArn())) {
+            sts = StsClient.builder()
+                    .endpointOverride(URI.create(StringUtils.defaultIfBlank(storage.stsEndpoint(), storage.internalEndpoint())))
+                    .region(region)
+                    .credentialsProvider(account)
+                    .httpClient(UrlConnectionHttpClient.create())
+                    .build();
+            credentials = StsAssumeRoleCredentialsProvider.builder()
+                    .stsClient(sts)
+                    .refreshRequest(r -> r.roleArn(storage.stsRoleArn())
+                            .roleSessionName(TenantS3Isolation.sessionName(name))
+                            .durationSeconds((int) Duration.ofHours(1).toSeconds())
+                            .policy(policy))
+                    .build();
+        }
+        S3Client s3 = S3Client.builder()
+                .endpointOverride(URI.create(storage.internalEndpoint()))
+                .region(region)
+                .credentialsProvider(credentials)
+                .serviceConfiguration(S3Configuration.builder().pathStyleAccessEnabled(true).checksumValidationEnabled(false).build())
+                .httpClient(UrlConnectionHttpClient.builder()
+                        .connectionTimeout(Duration.ofSeconds(5))
+                        .socketTimeout(Duration.ofSeconds(60))
+                        .build())
+                .build();
+        return new Session(s3, sts);
     }
 
     /** Read under the tenant, delete under the table: nothing else (no write, no list, no ACL). */
@@ -452,6 +540,19 @@ public class IcebergTablePurger {
         List<Object> st = new ArrayList<>();
         st.add(Map.of("Effect", "Allow", "Action", "s3:GetObject", "Resource", "arn:aws:s3:::" + bucket + "/" + readPrefix + "*"));
         st.add(Map.of("Effect", "Allow", "Action", "s3:DeleteObject", "Resource", "arn:aws:s3:::" + bucket + "/" + deletePrefix + "*"));
+        return policy(st);
+    }
+
+    /** The purge of a whole tenant: list its prefix and delete under it: nothing else. */
+    static String tenantSessionPolicy(String bucket, String prefix) {
+        List<Object> st = new ArrayList<>();
+        st.add(Map.of("Effect", "Allow", "Action", "s3:ListBucket", "Resource", "arn:aws:s3:::" + bucket,
+                "Condition", Map.of("StringLike", Map.of("s3:prefix", prefix + "*"))));
+        st.add(Map.of("Effect", "Allow", "Action", "s3:DeleteObject", "Resource", "arn:aws:s3:::" + bucket + "/" + prefix + "*"));
+        return policy(st);
+    }
+
+    private static String policy(List<Object> st) {
         Map<String, Object> p = new LinkedHashMap<>();
         p.put("Version", "2012-10-17");
         p.put("Statement", st);

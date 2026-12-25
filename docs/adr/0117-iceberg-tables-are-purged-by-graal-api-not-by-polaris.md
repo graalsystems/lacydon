@@ -151,3 +151,29 @@ loop (slot freed after the completion signal: a tick chained right away found it
   (graal-api's bound remains), or delete with the account without a session.
 - **A need for synchronous purge** (compliance: "the data is deleted when the response arrives"): wait for the `done` row
   on the client side, do not change the queue.
+
+## Addition of 2026-12-25: the purge of a whole tenant
+
+Deleting a tenant removed its objects and rows and left its lake: namespace, tables, principals and roles in Polaris,
+rows of the JDBC catalog, and every file under `t_<tenant>/`. It now goes with the tenant, after its warehouses, jobs,
+workspaces and streams and before its projects (`TenantLakeInputPort`, `IcebergTenantLake`).
+
+- **One row of the same queue** stands for all the files: `table_name` is `*`, `table_location` the tenant's prefix. The
+  same worker, rate, lease, retries and states apply. It is queued first, so that an interrupted removal never leaves
+  files that nothing remembers.
+- **Bounds**: the prefix is computed from the tenant's identifier and the row must hold exactly that, slash included,
+  otherwise it is refused (terminal); only objects last modified before `requested_at` are deleted; a key with a `.` or
+  `..` segment is left and counted. With STS, the session of this purge only lists and deletes under the prefix
+  (`s3:ListBucket` conditioned on `s3:prefix`); the session of a table purge does not change.
+- **In both catalog modes**: the worker now also runs in `jdbc` mode, on the `warehouse` with the account of the JDBC
+  catalog; in `rest` mode on the storage profile of Polaris with its account; failing its own, each takes the other's.
+- **Catalog**: in Polaris the principals go first, then tables without purge, views and namespaces, deepest first, then
+  the roles by their exact names (the prefix `t_ab__` would also match the namespace of a tenant `ab--cd`). In the JDBC
+  catalog, the rows of the namespace and of its children, compared with `=` and `starts_with`, never `LIKE`. In `rest`
+  mode without an account for the JDBC catalog, there is none and nothing is asked of it.
+- **A failure does not stop the deletion of the tenant**: it is logged as ERROR with what remains. A Polaris that does not
+  answer leaves its entries behind, to be removed by hand: the tenant no longer exists to call the deletion again.
+- **Limits**: versions of a versioned bucket and unfinished multipart uploads are not erased; Polaris 1.8.0 keeps in its own
+  database one task row per role dropped, which names the role (`entityCleanup_*`, no API removes it); the other replicas keep in
+  memory that the namespace of the tenant exists until they restart, which matters only for a tenant created again with
+  the same identifier.

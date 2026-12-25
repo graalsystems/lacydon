@@ -151,18 +151,27 @@ public class IcebergRestConfig {
     }
 
     /**
-     * The purge loop: armed if Polaris is in {@code rest} mode and graal-api has the S3 access of the catalog
-     * (Polaris's RGW account, {@code POLARIS_S3_*}, and its STS role). Without access, purges stay queued.
+     * The purge loop: armed if there is a lake and graal-api has an S3 access to it ({@link LakeStorage}: Polaris's RGW
+     * account, {@code POLARIS_S3_*}, or that of the JDBC catalog). Without access, purges stay queued.
      */
     @Bean
-    public IcebergPurgeWorker icebergPurgeWorker(PolarisCatalog polarisCatalog, R2dbcIcebergPurgeStore icebergPurgeStore,
-                                                 IcebergPurgeSettings icebergPurgeSettings) {
-        PolarisSettings.Storage st = polarisCatalog.settings().storage();
-        IcebergTablePurger purgeTables = st.credentialsPresent() && org.apache.commons.lang3.StringUtils.isNoneBlank(st.bucket(), st.internalEndpoint())
-                ? new IcebergTablePurger(icebergPurgeSettings, st.bucket(), st.keyPrefix(), IcebergTablePurger.stsScoped(st))
-                : null;
-        return new IcebergPurgeWorker(icebergPurgeStore, purgeTables, icebergPurgeSettings,
-                () -> polarisCatalog.enabled() && polarisCatalog.rest());
+    public IcebergPurgeWorker icebergPurgeWorker(PolarisCatalog polarisCatalog, IcebergCatalogs catalogs,
+                                                 R2dbcIcebergPurgeStore icebergPurgeStore, IcebergPurgeSettings icebergPurgeSettings,
+                                                 @Value("${graal.iceberg.sts-role-arn:}") String stsRoleArn) {
+        LakeStorage storage = LakeStorage.of(polarisCatalog.settings(), catalogs.settings, stsRoleArn);
+        return new IcebergPurgeWorker(icebergPurgeStore, storage.purger(icebergPurgeSettings), icebergPurgeSettings,
+                () -> polarisCatalog.enabled() || catalogs.enabled());
+    }
+
+    /** What a deleted tenant leaves in the lake. */
+    @Bean
+    public graal.systems.system.adapter.TenantLakeAdapter icebergTenantLake(PolarisCatalog polarisCatalog, IcebergCatalogs catalogs,
+                                                                           R2dbcIcebergPurgeStore icebergPurgeStore,
+                                                                           IcebergPurgeSettings icebergPurgeSettings,
+                                                                           @Value("${graal.iceberg.sts-role-arn:}") String stsRoleArn) {
+        LakeStorage storage = LakeStorage.of(polarisCatalog.settings(), catalogs.settings, stsRoleArn);
+        return new IcebergTenantLake(polarisCatalog, catalogs, icebergPurgeStore, storage.purger(icebergPurgeSettings), storage,
+                icebergPurgeSettings.enabled());
     }
 
     // ── ADR 0135: maintenance of lake tables, on the tenant's dedicated Trino ──────

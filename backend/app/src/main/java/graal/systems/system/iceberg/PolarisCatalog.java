@@ -751,6 +751,141 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
                 .then();
     }
 
+    // ── Removal of a deleted tenant ────────────────────────────────────────────────────────────
+
+    /** What {@link #removeTenant} removed, and how many objects Polaris refused to remove (each named in the log). */
+    record TenantRemoval(int principals, int tables, int views, int namespaces, int roles, int refused) {
+        boolean empty() {
+            return principals + tables + views + namespaces + roles + refused == 0;
+        }
+    }
+
+    /** Whether Polaris holds anything of the tenant: its namespace, a principal or a role. BLOCKING. */
+    boolean holdsTenant(String tenantId) {
+        requireEnabled();
+        String ns = TenantSchemas.of(tenantId);
+        return this.client.loadNamespace(ns).isPresent() || !principalsOfTenant(tenantId).isEmpty()
+                || !catalogRolesOfNamespace(ns).isEmpty()
+                || this.client.principalRoles().stream().anyMatch(r -> roleOf(ns, r));
+    }
+
+    /**
+     * Removes what a DELETED tenant has in Polaris: its principals first (a token already issued stops being accepted),
+     * then the tables (WITHOUT purge: graal-api erases the files), views and namespaces, deepest first, and the roles.
+     * An object that Polaris refuses is tried once, named in an ERROR, and the rest carries on; a Polaris that does not
+     * answer stops the removal with its exception. BLOCKING.
+     */
+    TenantRemoval removeTenant(String tenantId) {
+        requireEnabled();
+        String ns = TenantSchemas.of(tenantId);
+        Removal removal = new Removal(tenantId);
+        try {
+            for (String principal : principalsOfTenant(tenantId)) {
+                removal.principals += removal.remove("principal " + principal, () -> this.client.deletePrincipal(principal));
+            }
+            if (this.client.loadNamespace(ns).isPresent()) {
+                removeNamespace(ns, removal);
+            }
+            // Never a bare prefix: t_ab__ also starts the namespace of a tenant ab--cd (t_ab__cd).
+            for (String role : this.client.principalRoles().stream().filter(r -> roleOf(ns, r)).toList()) {
+                removal.roles += removal.remove("principal role " + role, () -> this.client.deletePrincipalRole(role));
+            }
+            for (String role : catalogRolesOfNamespace(ns)) {
+                removal.roles += removal.remove("catalog role " + role, () -> this.client.deleteCatalogRole(role));
+            }
+        } finally {
+            forgetTenant(tenantId);
+        }
+        return new TenantRemoval(removal.principals, removal.tables, removal.views, removal.namespaces, removal.roles, removal.refused);
+    }
+
+    private List<String> principalsOfTenant(String tenantId) {
+        String prefix = tenantId + IcebergOidcIssuer.SEP;
+        return this.client.principals().stream().filter(p -> p.startsWith(prefix)).toList();
+    }
+
+    /** The catalog can be missing altogether (never created): it then holds no role. */
+    private List<String> catalogRolesOfNamespace(String ns) {
+        try {
+            return this.client.catalogRoles().stream().filter(r -> roleOf(ns, r)).toList();
+        } catch (PolarisClient.PolarisException e) {
+            if (e.status() == 404) {
+                return List.of();
+            }
+            throw e;
+        }
+    }
+
+    /** A role of the namespace {@code ns}, by its exact name (an engine's infix has a {@code -}, no namespace does). */
+    private static boolean roleOf(String ns, String role) {
+        for (Right r : Right.values()) {
+            if (r.role(ns).equals(role)) {
+                return true;
+            }
+        }
+        return role.startsWith(ns + ENGINE_ROLE_INFIX);
+    }
+
+    private void removeNamespace(String namespace, Removal removal) {
+        String name = namespace.replace(PolarisClient.NS_SEP, ".");
+        try {
+            for (String child : this.client.listChildNamespaces(namespace)) {
+                removeNamespace(child, removal);
+            }
+            for (String table : this.client.listTables(namespace)) {
+                removal.tables += removal.remove("table " + name + "." + table, () -> this.client.dropTable(namespace, table));
+            }
+            for (String view : this.client.listViews(namespace)) {
+                removal.views += removal.remove("view " + name + "." + view, () -> this.client.dropView(namespace, view));
+            }
+        } catch (PolarisClient.PolarisException e) {
+            removal.refused("content of namespace " + name, e);
+        }
+        removal.namespaces += removal.remove("namespace " + name, () -> this.client.dropNamespace(namespace));
+    }
+
+    /** What this process remembers of the tenant: one created again with the same id gets its namespace and grants. */
+    private void forgetTenant(String tenantId) {
+        this.namespacesReady.remove(tenantId);
+        String prefix = tenantId + "/";
+        this.grantsFresh.keySet().removeIf(k -> k.startsWith(prefix));
+        this.enginesFresh.keySet().removeIf(k -> k.startsWith(prefix));
+    }
+
+    /** The counts of one removal in progress. */
+    private static final class Removal {
+        private final String tenantId;
+        private int principals;
+        private int tables;
+        private int views;
+        private int namespaces;
+        private int roles;
+        private int refused;
+
+        Removal(String tenantId) {
+            this.tenantId = tenantId;
+        }
+
+        int remove(String what, Runnable call) {
+            try {
+                call.run();
+                return 1;
+            } catch (PolarisClient.PolarisException e) {
+                refused(what, e);
+                return 0;
+            }
+        }
+
+        /** 503: Polaris does not answer, every later call would wait for nothing. */
+        private void refused(String what, PolarisClient.PolarisException e) {
+            if (e.status() == 503) {
+                throw e;
+            }
+            this.refused++;
+            log.error("Tenant {}: lake {} not removed, it remains ({})", this.tenantId, what, e.getMessage());
+        }
+    }
+
     // ── Reconciliation ─────────────────────────────────────────────────────────────────────────
 
     /** Outcome of a reconciliation or registration pass. */

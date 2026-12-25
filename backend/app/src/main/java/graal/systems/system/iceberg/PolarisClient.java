@@ -173,6 +173,17 @@ public class PolarisClient {
                 + "?purgeRequested=false", null, "deletion of " + namespace + "." + table));
     }
 
+    /** Drops the view; absent: nothing. */
+    public void dropView(String namespace, String view) {
+        absentIsFine(() -> call("DELETE", catalogPath() + "/namespaces/" + enc(namespace) + "/views/" + enc(view), null,
+                "deletion of view " + namespace + "." + view));
+    }
+
+    /** Drops an EMPTY namespace (Polaris refuses one that holds anything); absent: nothing. */
+    public void dropNamespace(String namespace) {
+        absentIsFine(() -> call("DELETE", catalogPath() + "/namespaces/" + enc(namespace), null, "deletion of namespace " + namespace));
+    }
+
     /** {@code register} (ADR 0084 §5, step 2): the table points to its EXISTING metadata, nothing is copied. */
     public void registerTable(String namespace, String table, String metadataLocation, boolean overwrite) {
         ObjectNode body = JSON.createObjectNode();

@@ -27,6 +27,9 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.Mockito;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.utility.DockerImageName;
@@ -37,15 +40,22 @@ import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3Configuration;
+import software.amazon.awssdk.services.s3.model.DeleteObjectsRequest;
+import software.amazon.awssdk.services.s3.model.DeleteObjectsResponse;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
+import software.amazon.awssdk.services.s3.model.S3Object;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 
 import java.net.URI;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -253,6 +263,129 @@ class IcebergTablePurgerMinioTest {
                 .isInstanceOf(IcebergTablePurger.Refused.class);
         assertThatThrownBy(() -> purgeTables.purge("acme", "s3://lake/t_other/x/v1.metadata.json", "s3://lake/t_acme/x", null))
                 .isInstanceOf(IcebergTablePurger.Refused.class);
+    }
+
+    // ── Every file of a deleted tenant ─────────────────────────────────────────────────────────
+
+    private static void put(String key) {
+        root.putObject(r -> r.bucket(BUCKET).key(key), RequestBody.fromString("x"));
+    }
+
+    private static IcebergTablePurger purger(String rootPrefix, String roleArn) {
+        IcebergPurgeSettings settings = new IcebergPurgeSettings(true, Duration.ofSeconds(5), 10, 100_000, Duration.ofMinutes(10), 5,
+                IcebergPurgeSettings.Policy.ALLOWED);
+        return new IcebergTablePurger(settings, BUCKET, rootPrefix, IcebergTablePurger.stsScoped(storage(roleArn)));
+    }
+
+    /** The storage dates an object by its own clock: a pause on each side keeps the cutoff unambiguous. */
+    private static Instant cutoff() {
+        try {
+            Thread.sleep(1_100);
+            Instant now = Instant.now();
+            Thread.sleep(1_100);
+            return now;
+        } catch (InterruptedException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @ParameterizedTest(name = "STS role: \"{0}\"")
+    @ValueSource(strings = {"", "arn:aws:iam:::role/graal-iceberg-tenant"})
+    @DisplayName("a deleted tenant: tables and orphans erased page after page; newer files and the longer neighbour kept")
+    void purgesEveryFileOfTheTenant(String role) {
+        String root = role.isEmpty() ? "wh-plain/" : "wh-sts/";
+        String own = root + "t_gone/";
+        table(own + "sales", 4, List.of());
+        put(own + "orphan.parquet");
+        put(own + "raw/deep/orphan.parquet");
+        for (int i = 0; i < 1_050; i++) {
+            put(own + "many/" + i);
+        }
+        List<String> kept = List.of(root + "t_gonex/a.parquet", root + "t_gone_bis/a.parquet", root + "t_gone.bak", root + "t_gone");
+        kept.stream().filter(k -> !k.equals(root + "t_gone")).forEach(IcebergTablePurgerMinioTest::put);
+        int before = keys(own).size();
+        Instant requested = cutoff();
+        put(own + "written-after.parquet");
+
+        AtomicLong progress = new AtomicLong();
+        IcebergTablePurger.Result r = purger(root, role).purgeTenant("gone", "s3://lake/" + own, requested, progress::set);
+
+        assertThat(keys(own)).containsExactly(own + "written-after.parquet");
+        assertThat(r.deleted()).isEqualTo(before);
+        assertThat(r.skipped()).isEqualTo(1);
+        assertThat(progress.get()).isEqualTo(before);
+        assertThat(keys(root + "t_gone")).containsAll(kept.subList(0, 3));
+        assertThat(purger(root, role).purgeTenant("gone", "s3://lake/" + own, requested, null).deleted()).isZero();
+    }
+
+    @Test
+    @DisplayName("is there any file of the tenant? the longer neighbour's are not its own")
+    void hasFiles() {
+        put("t_solox/a.parquet");
+        IcebergTablePurger purger = purger("", "arn:aws:iam:::role/graal-iceberg-tenant");
+        assertThat(purger.hasFiles("solo")).isFalse();
+        put("t_solo/a.parquet");
+        assertThat(purger.hasFiles("solo")).isTrue();
+    }
+
+    @Test
+    @DisplayName("STS: the session of a tenant's purge lists and deletes under its prefix, and nowhere else")
+    void theTenantSessionIsBoundedByTheStorage() {
+        put("t_delta/a.parquet");
+        put("t_deltax/a.parquet");
+        try (IcebergTablePurger.Session session = IcebergTablePurger.stsScoped(storage("arn:aws:iam:::role/graal-iceberg-tenant"))
+                .openTenant(BUCKET, "t_delta/")) {
+            S3Client s3 = session.s3();
+            assertThat(s3.listObjectsV2(r -> r.bucket(BUCKET).prefix("t_delta/")).contents()).hasSize(1);
+            assertThat(status(() -> s3.listObjectsV2(r -> r.bucket(BUCKET).prefix("t_delta")))).isEqualTo(403);
+            assertThat(status(() -> s3.listObjectsV2(r -> r.bucket(BUCKET)))).isEqualTo(403);
+            assertThat(status(() -> s3.deleteObject(r -> r.bucket(BUCKET).key("t_deltax/a.parquet")))).isEqualTo(403);
+        }
+        // The session of a TABLE purge still lists nothing.
+        assertThat(IcebergTablePurger.sessionPolicy(BUCKET, "t_delta/", "t_delta/orders/")).doesNotContain("ListBucket");
+    }
+
+    @Test
+    @DisplayName("a key with a . or .. segment is left and counted")
+    void dotSegmentsAreLeft() {
+        S3Client s3 = Mockito.mock(S3Client.class);
+        Instant old = Instant.now().minusSeconds(60);
+        Mockito.when(s3.listObjectsV2(Mockito.any(ListObjectsV2Request.class))).thenReturn(ListObjectsV2Response.builder()
+                .contents(S3Object.builder().key("t_acme/../t_b/x").lastModified(old).build(),
+                        S3Object.builder().key("t_acme//x").lastModified(old).build(),
+                        S3Object.builder().key("t_b/x").lastModified(old).build(),
+                        S3Object.builder().key("t_acme/x ").lastModified(old).build())
+                .isTruncated(false).build());
+        List<String> asked = new ArrayList<>();
+        Mockito.when(s3.deleteObjects(Mockito.<Consumer<DeleteObjectsRequest.Builder>>any())).thenAnswer(call -> {
+            DeleteObjectsRequest.Builder b = DeleteObjectsRequest.builder();
+            call.<Consumer<DeleteObjectsRequest.Builder>>getArgument(0).accept(b);
+            b.build().delete().objects().forEach(o -> asked.add(o.key()));
+            return DeleteObjectsResponse.builder().build();
+        });
+        IcebergTablePurger.Result r = new IcebergTablePurger(IcebergPurgeSettings.defaults(), BUCKET, "",
+                (b, read, delete) -> new IcebergTablePurger.Session(s3, null))
+                .purgeTenant("acme", "s3://lake/t_acme/", Instant.now(), null);
+
+        assertThat(asked).as("the key as the storage gave it, trailing space included").containsExactly("t_acme/x ");
+        assertThat(r).isEqualTo(new IcebergTablePurger.Result(1, 3));
+    }
+
+    @Test
+    @DisplayName("terminal refusal: a location that is not exactly the tenant's prefix, never the bucket")
+    void refusesAnotherPrefix() {
+        IcebergTablePurger purger = new IcebergTablePurger(IcebergPurgeSettings.defaults(), BUCKET, "", (b, r, d) -> {
+            throw new AssertionError("no S3 access must be opened");
+        });
+        for (String location : List.of("s3://lake/", "s3://lake/t_acme", "s3://lake/t_acmex/", "s3://lake/t_other/",
+                "s3://lake/t_acme/sales/", "s3://elsewhere/t_acme/", "s3://lake/wh/t_acme/", "")) {
+            assertThatThrownBy(() -> purger.purgeTenant("acme", location, Instant.now(), null)).as(location)
+                    .isInstanceOf(IcebergTablePurger.Refused.class);
+        }
+        for (String id : List.of("", " ")) {
+            assertThatThrownBy(() -> purger.purgeTenant(id, "s3://lake/t_/", Instant.now(), null))
+                    .isInstanceOf(IcebergTablePurger.Refused.class);
+        }
     }
 
     private static int status(Runnable r) {

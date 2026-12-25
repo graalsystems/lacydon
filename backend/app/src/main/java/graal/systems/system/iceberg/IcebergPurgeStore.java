@@ -15,11 +15,14 @@ import java.time.Duration;
 import java.time.Instant;
 
 /**
- * The queue of table purges (ADR 0117, #446): {@code s_system.iceberg_table_purge}. One row per dropped table
- * whose files remain to be erased. Taken under a lease by ONE replica; a single purge in progress
+ * The queue of table purges (ADR 0117, #446): {@code s_system.iceberg_table_purge}. One row per dropped table, and one per
+ * deleted tenant ({@link #WHOLE_TENANT}), whose files remain to be erased. Taken under a lease by ONE replica; a single purge in progress
  * per tenant.
  */
 public interface IcebergPurgeStore {
+
+    /** The table name of a row that stands for every file of a deleted tenant. */
+    String WHOLE_TENANT = "*";
 
     /** A table to purge: what graal-api read back from Polaris BEFORE dropping it. */
     record Purge(String id, String tenantId, String table, String metadataLocation, String location, String requestedBy,

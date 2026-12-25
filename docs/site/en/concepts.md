@@ -24,17 +24,33 @@ A platform administrator deletes a tenant with `DELETE /tenants/{id}`. It cannot
   accounts, then, as if each object were deleted by hand, triggers, workflows, jobs, endpoints, streams, workspaces,
   devices, managed data stores and warehouses **with their volumes**, models and experiments, managed buckets,
   connections, projects (locked ones included), Kerberos, secrets and private infrastructures.
+- **The lake of the tenant leaves too**, once nothing writes to it any more: in the catalog, the principals of the
+  tenant, its tables, views and namespaces, and its roles; in the object storage, every file under `t_<tenant>/`,
+  including files that no table points to. A tenant without a lake has nothing to remove.
 - **Then every row of the tenant** is erased from the platform's database, and its authentication realm deleted.
 - **What is kept**: the audit log, which is append-only; the accounting (usage, invoices, subscriptions,
-  payments and their mandates, consumption of the model gateway); and the queue of dropped tables whose files are
-  still to be erased.
+  payments and their mandates, consumption of the model gateway); and the queue of the files still to be erased.
+
+**The files of the lake are erased in the background**, after the tenant is gone, at a capped rate
+(`graal.iceberg.purge.objects-per-second`, 500 by default): a large lake takes hours. Only files written before the
+deletion are erased, so a tenant created again with the same identifier loses nothing. It is finished when the
+server log says `Iceberg purge: the files of deleted tenant <tenant> under s3://... are erased`, with the number of
+objects deleted and left; the same is kept in the table `s_system.iceberg_table_purge` of the platform's database
+(the row whose `table_name` is `*`: `status` `done`, `deleted_objects`, `skipped_objects`).
 
 What remains to do by hand:
 
 - the tenant's buckets that the object storage refuses to delete because they are not empty;
 - anything the server log reports as _not removed_ (an unreachable cluster, for instance). Its row is erased with
   the others, so note it from the log: the Kubernetes objects carry the tenant's identifier in their labels;
-- the tables that add-on modules keep in their own schemas, unless the module erases them.
+- the tables that add-on modules keep in their own schemas, unless the module erases them;
+- the files of the lake, if the row is `failed` (the log says `ABANDONED` and why) or stays `pending` because no
+  storage account is configured: erase everything under the `table_location` of the row, or set the row back to
+  `pending` with `next_attempt_at = now()` once the cause is fixed;
+- what the log reports as not removed from the lake's catalog, when the catalog did not answer: the principals
+  `<tenant>~*`, the namespace `t_<tenant>` and the roles `t_<tenant>__read`, `__edit`, `__delete`, `__engine-*`;
+- older versions of the files, if the bucket keeps versions, and uploads that were never completed: a lifecycle rule
+  of the bucket takes care of both.
 
 The deletion goes on if the caller disconnects. If it was interrupted (a server restart), call it again while the
 tenant still exists.

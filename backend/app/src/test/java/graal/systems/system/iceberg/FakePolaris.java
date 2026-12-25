@@ -56,6 +56,10 @@ final class FakePolaris implements AutoCloseable {
     final Map<String, ObjectNode> namespaces = new LinkedHashMap<>();
     /** "ns.table" → metadata-location. */
     final Map<String, String> tables = new LinkedHashMap<>();
+    /** "ns.view": the views. */
+    final Set<String> views = new LinkedHashSet<>();
+    /** Tables ("ns.table") whose deletion is refused. */
+    final Set<String> refused = new LinkedHashSet<>();
     final List<String> calls = new CopyOnWriteArrayList<>();
 
     FakePolaris(IcebergOidcIssuer issuer) throws IOException {
@@ -354,7 +358,18 @@ final class FakePolaris implements AutoCloseable {
             send(ex, 404, JSON.createObjectNode().put("error", "NoSuchNamespace"));
             return;
         }
-        if (seg.length == 3) {
+        if (seg.length == 3 && method.equals("DELETE")) {
+            // 1.8.0: a namespace that still holds a table, a view or a namespace is refused.
+            boolean empty = this.tables.keySet().stream().noneMatch(k -> k.startsWith(ns + "."))
+                    && this.views.stream().noneMatch(k -> k.startsWith(ns + "."))
+                    && this.namespaces.keySet().stream().noneMatch(k -> k.startsWith(ns + "\u001F"));
+            if (!empty) {
+                send(ex, 409, JSON.createObjectNode().put("error", "NamespaceNotEmpty"));
+                return;
+            }
+            this.namespaces.remove(ns);
+            send(ex, 204, null);
+        } else if (seg.length == 3) {
             send(ex, 200, n);
         } else if (seg[3].equals("properties")) {
             body.path("updates").properties().forEach(e -> ((ObjectNode) n.path("properties")).put(e.getKey(), e.getValue().asString("")));
@@ -367,8 +382,13 @@ final class FakePolaris implements AutoCloseable {
             }
             this.tables.put(key, body.path("metadata-location").asString(""));
             send(ex, 200, JSON.createObjectNode().put("metadata-location", this.tables.get(key)));
+        } else if (seg[3].equals("views") && seg.length == 5) {
+            send(ex, this.views.remove(ns + "." + dec(seg[4])) ? 204 : 404, null);
         } else if (seg[3].equals("views")) {
-            send(ex, 200, JSON.createObjectNode().set("identifiers", JSON.createArrayNode()));
+            ObjectNode r = JSON.createObjectNode();
+            ArrayNode ids = r.putArray("identifiers");
+            this.views.stream().filter(k -> k.startsWith(ns + ".")).forEach(k -> ids.addObject().put("name", k.substring(ns.length() + 1)));
+            send(ex, 200, r);
         } else if (seg[3].equals("tables") && seg.length == 4) {
             ObjectNode r = JSON.createObjectNode();
             ArrayNode ids = r.putArray("identifiers");
@@ -378,6 +398,13 @@ final class FakePolaris implements AutoCloseable {
                 id.put("name", k.substring(ns.length() + 1));
             });
             send(ex, 200, r);
+        } else if (method.equals("DELETE")) {
+            String key = ns + "." + dec(seg[4]);
+            if (this.refused.contains(key)) {
+                send(ex, 403, JSON.createObjectNode().put("error", "Forbidden"));
+            } else {
+                send(ex, this.tables.remove(key) == null ? 404 : 204, null);
+            }
         } else {
             if (query != null && query.contains("snapshots=refs")) {
                 // Polaris 1.8.0, measured: 400 on a table with snapshots outside any ref (POC k3d, D1).

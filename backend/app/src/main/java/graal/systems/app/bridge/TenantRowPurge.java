@@ -53,7 +53,7 @@ public class TenantRowPurge {
             Map.entry("s_billing.payment_method", "accounting: what the payments were made with"),
             Map.entry("s_billing.sepa_mandate", "accounting: the authority under which direct debits were collected"),
             Map.entry("s_ai.llm_usage", "accounting: what was consumed through the model gateway"),
-            Map.entry("s_system.iceberg_table_purge", "pending work: the files of dropped tables that remain to be erased"));
+            Map.entry("s_system.iceberg_table_purge", "pending work: the files of dropped tables and deleted tenants that remain to be erased"));
 
     // Not here: the anti-replay nonces of a device, which hold its id and a random value and expire on their own.
 

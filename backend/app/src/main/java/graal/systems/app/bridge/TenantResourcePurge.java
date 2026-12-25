@@ -28,6 +28,7 @@ import graal.systems.system.port.ProjectManagerInputPort;
 import graal.systems.system.port.RuntimeManagerInputPort;
 import graal.systems.system.port.SecretManagerInputPort;
 import graal.systems.system.port.StreamManagerInputPort;
+import graal.systems.system.port.TenantLakeInputPort;
 import graal.systems.system.port.TriggerManagerInputPort;
 import graal.systems.system.port.WorkflowManagerInputPort;
 import graal.systems.system.port.WorkspaceManagerInputPort;
@@ -90,6 +91,7 @@ public class TenantResourcePurge {
     private final ObjectProvider<DeviceManagerInputPort> devices;
     private final ObjectProvider<DataStoreManagerInputPort> dataStores;
     private final ObjectProvider<DataWarehouseManagerInputPort> warehouses;
+    private final ObjectProvider<TenantLakeInputPort> lake;
     private final ObjectProvider<ModelManagerInputPort> models;
     private final ObjectProvider<ExperimentManagerInputPort> experiments;
     private final ObjectProvider<BucketManagerInputPort> buckets;
@@ -107,6 +109,7 @@ public class TenantResourcePurge {
 
     public Mono<Void> purge(Tenant tenant) {
         return projectsOf(tenant).flatMap(list -> running(tenant, list)
+                .then(lake(tenant))
                 .then(used(tenant, list)));
     }
 
@@ -157,6 +160,19 @@ public class TenantResourcePurge {
                 .then(with(this.warehouses, port -> forEachResource(tenant, "warehouse",
                         allPages(page -> port.findDataWarehouses(tenant, page), w -> w.getId()),
                         id -> port.deleteDataWarehouseById(tenant, id, true))));
+    }
+
+    /** The tables and files of the lake, once nothing of the tenant writes to them any more. */
+    private Mono<Void> lake(Tenant tenant) {
+        return with(this.lake, port -> port.forgetTenantLake(tenant)
+                .onErrorResume(error -> {
+                    if (error instanceof FeatureDisabledException) {
+                        log.debug("Tenant {}: no lake to remove, the feature is off", tenant.getId());
+                    } else {
+                        log.error("Tenant {}: lake not removed, its tables and files remain", tenant.getId(), error);
+                    }
+                    return Mono.empty();
+                }));
     }
 
     /** What the workloads used, and what contained them. */

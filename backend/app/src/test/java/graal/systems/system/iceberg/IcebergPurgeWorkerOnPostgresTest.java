@@ -77,6 +77,12 @@ class IcebergPurgeWorkerOnPostgresTest {
             this.purged.add(tenantId + " " + tableLocation);
             return new Result(7, 1);
         }
+
+        @Override
+        public Result purgeTenant(String tenantId, String location, Instant before, Progress progress) {
+            this.purged.add("all " + tenantId + " " + location + " " + before);
+            return new Result(7, 1);
+        }
     }
 
     private static IcebergPurgeSettings settings(int maxAttempts) {
@@ -102,6 +108,23 @@ class IcebergPurgeWorkerOnPostgresTest {
         assertThat(r.get("requested_by")).isEqualTo("run j/r (u)");
         assertThat(purgeTables.purged).containsExactly("acme s3://lake/t_acme/ventes");
         assertThat(worker.once().block()).isNull();
+    }
+
+    @Test
+    @DisplayName("the row of a deleted tenant erases its whole prefix, as of the time it was asked")
+    void wholeTenant() {
+        R2dbcIcebergPurgeStore store = new R2dbcIcebergPurgeStore(client);
+        Instant requested = Instant.parse("2026-10-05T10:11:12.345Z");
+        String id = store.enqueue("acme", IcebergPurgeStore.WHOLE_TENANT, "s3://lake/t_acme/", "s3://lake/t_acme/", "tenant deletion",
+                requested).block();
+        ScriptedPurger purgeTables = new ScriptedPurger();
+        IcebergPurgeWorker worker = new IcebergPurgeWorker(store, purgeTables, settings(5), () -> true);
+
+        worker.once().block();
+
+        assertThat(purgeTables.purged).containsExactly("all acme s3://lake/t_acme/ " + requested);
+        assertThat(row(id).get("status")).isEqualTo("done");
+        assertThat(row(id).get("deleted_objects")).isEqualTo(7L);
     }
 
     @Test
