@@ -70,6 +70,36 @@ quota and network policy, an execution `ServiceAccount` in the execution namespa
 for each run, its jobs and pods, services, configmaps, ephemeral secrets and `NetworkPolicy`, then
 delete them with it. The API creates no `ServiceAccount` and no `RoleBinding`.
 
+### A namespace for databases and dedicated SQL engines
+
+A managed database, or the SQL engine dedicated to an organization, runs for months next to its data. It
+never runs in the execution namespace, where users run their code: the API refuses it there. Give each
+organization that needs one its own namespace, prepared with the same chart and two more options (and
+`platformNamespace` when the API does not live in `graal`):
+
+```bash
+helm upgrade --install graal-runtime-acme deploy/graal-runtime --namespace acme \
+  --set runNamespace=acme \
+  --set managedDatabases=true \
+  --set managedSqlEngines=true
+```
+
+- `managedDatabases` adds the StatefulSets and their volumes;
+- `managedSqlEngines` adds `patch` on Secrets: a dedicated engine that was stopped **cannot start again**
+  without it, because its credentials are renewed at each start.
+
+These workloads pass the `restricted` Pod Security level: you can enforce it on the namespace. The images of the
+databases come from your registry (`api.managedDatabaseImages.postgresql`, `.mysql`, `.mariadb` in the values of the
+platform); there is no default, and an engine without an image answers 501.
+
+Then, as the platform administrator, declare an infrastructure that targets the namespace and is **private** to the
+organization (`POST /infrastructures?private_tenant_id=<organization>`). Without that parameter it is shared by every
+organization, and the API refuses to put a database or a dedicated engine on it.
+
+Finish with `POST /infrastructures/{id}/check`. It asks the cluster, one right at a time, what the API may do in that
+namespace. The rights marked `required: false` are the ones a namespace for runs does without: here, `patch secrets` and
+the `statefulsets` must be allowed too.
+
 Practical consequence: **the Data Platform cannot be installed with a cluster-admin account by accident**, and an
 audit of your permissions does not have to trust our documentation — the rendered chart can be read.
 
