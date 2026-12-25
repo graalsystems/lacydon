@@ -232,6 +232,15 @@ When installing from source, the tags are **mandatory** (there is no fallback to
 provides the SHAs of the delivered version. An internal mirror is declared with `<component>.image.repository`
 (and `keycloakx.image.repository`).
 
+**Databases on a private address.** graal-api refuses to connect to a private address until you open its range. The chart has no
+value of its own for this: like any setting of `backend/ENV.md` in that case, it goes through `api.extraEnv`.
+
+```yaml
+api:
+  extraEnv:
+    GRAAL_CONNECTIONS_ALLOWED_CIDRS: "10.20.0.0/16,192.168.10.0/24"
+```
+
 Keep the two files aligned: `domain` (graal) ↔ `hostname`, `urls.*`,
 `global.graal.identityUrl` (keycloak). Keycloak bakes the scheme and host of its public URL into
 the token issuer; a mismatch yields a 401 with no visible cause on the API side.

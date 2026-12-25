@@ -176,6 +176,19 @@ spec:
             # The Infisical vault, key by key, renamed to what the
             # application reads. See `api.secretEnv` in values.yaml.
             {{- include "graal.appSecretEnv" . | nindent 12 }}
+            {{- with .Values.api.extraEnv }}
+            # `api.extraEnv`: settings of graal-api this chart has no value for.
+            {{- range $name, $value := . }}
+            {{- if regexMatch "(PASSWORD|SECRET|TOKEN|KEY|KEYS)$" $name }}
+            {{- fail (printf "graal: api.extraEnv.%s looks like a secret: put it in the application Secret and name it in api.secretEnv" $name) }}
+            {{- end }}
+            {{- if not (kindIs "string" $value) }}
+            {{- fail (printf "graal: api.extraEnv.%s must be a string, between quotes: Helm would write 1000000 as 1e+06" $name) }}
+            {{- end }}
+            - name: {{ $name }}
+              value: {{ $value | quote }}
+            {{- end }}
+            {{- end }}
             {{- if .Values.trino.enabled }}
             # Signing key of the tokens graal-api presents to the platform
             # Trino (ADR 0020 §3). `optional`: without it, the API starts and SQL

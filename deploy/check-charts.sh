@@ -921,6 +921,20 @@ print(data[0].get("GRAAL_RUN_NETWORK_POLICY_EGRESS_CIDRS", "absent") if data els
   done
   seen="$(egress_of)"; [[ "${seen}" == absent ]] || fail "graal: without api.runEgressCidrs, graal-api receives '${seen}'"
   echo "  rendered with and without the low-code engine; absent when empty"
+
+  # A setting the chart has no value for reaches the container; a secret does not go through a values file.
+  echo "══ graal: settings the chart has no value for (api.extraEnv)"
+  extra_env() { helm template graal deploy/graal --namespace graal -f deploy/graal/values-vanilla.example.yaml "${sets[@]}" "$@"; }
+  seen="$(extra_env --set-string "api.extraEnv.GRAAL_CONNECTIONS_ALLOWED_CIDRS=10.20.0.0/16\\,192.168.10.0/24" | python3 -c '
+import sys, yaml
+api = [d for d in yaml.safe_load_all(sys.stdin) if d and d["kind"] == "Deployment" and d["metadata"]["name"] == "graal-api"][0]
+print(*(e["value"] for c in api["spec"]["template"]["spec"]["containers"] for e in c["env"] if e["name"] == "GRAAL_CONNECTIONS_ALLOWED_CIDRS"))')"
+  [[ "${seen}" == "10.20.0.0/16,192.168.10.0/24" ]] || fail "graal: api.extraEnv reaches graal-api as '${seen}'"
+  seen="$(extra_env --set-string api.extraEnv.GRAAL_X_PASSWORD=xxxxxxxx 2>&1 >/dev/null)" && fail "graal: api.extraEnv accepts a password"
+  [[ "${seen}" == *"looks like a secret"* ]] || fail "graal: api.extraEnv, a password: ${seen}"
+  seen="$(extra_env --set api.extraEnv.GRAAL_X_LIMIT=1000000 2>&1 >/dev/null)" && fail "graal: api.extraEnv accepts a number"
+  [[ "${seen}" == *"must be a string"* ]] || fail "graal: api.extraEnv, a number: ${seen}"
+  echo "  reaches the container; a number and a name that looks like a secret are refused"
 fi
 if [[ " ${CHARTS[*]} " == *" keycloak "* ]]; then
   echo "══ keycloak: additional console URLs of the admin realm (urls.consoleAliases)"
