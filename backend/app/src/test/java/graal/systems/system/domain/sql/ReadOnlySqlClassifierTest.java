@@ -59,6 +59,10 @@ class ReadOnlySqlClassifierTest {
             "EXPLAIN (TYPE IO) DELETE FROM conso",
             "SELECT * FROM TABLE(iceberg.system.table_changes('t_other', 'x'))",
             "GRANT SELECT ON conso TO alice",
+            // ADR 0133: the statistics of a table are computed on all its rows, the engine cannot tell them apart from a read
+            "SHOW STATS FOR conso",
+            "SHOW STATS FOR (SELECT * FROM conso)",
+            "EXPLAIN SHOW STATS FOR conso",
             "USE iceberg.t_other",
     })
     @DisplayName("anything that is not ONE read of the schema is refused (400, not 500)")

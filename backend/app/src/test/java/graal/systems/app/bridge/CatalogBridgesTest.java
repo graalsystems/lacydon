@@ -107,4 +107,24 @@ class CatalogBridgesTest {
         assertThat(allows("reader-warehouse")).isFalse();
         verify(this.rbac, never()).hasPermission(any(Tenant.class), anyString(), anyString(), anyString());
     }
+
+    @Test
+    @DisplayName("ADR 0133: a preview and a query of the assistant read as the caller, never as the platform")
+    void theReaderIsTheCaller() {
+        warehouses(trino("dw-1"));
+        List<Authentication> readAs = new ArrayList<>();
+        when(this.warehouses.queryDataWarehouse(any(), any(), any())).thenAnswer(inv -> currentAuthentication().doOnNext(readAs::add)
+                .then(reactor.core.publisher.Mono.empty()));
+        var caller = ReactiveSecurityContextHolder.withAuthentication(new TestingAuthenticationToken("reader-warehouse", null));
+
+        this.bridge.preview(this.tenant, new graal.systems.core.catalog.TableEngine("iceberg", "ns", "t"), 5)
+                .contextWrite(caller).block(Duration.ofSeconds(5));
+        new AiBridges(this.warehouses, mock(graal.systems.meta.port.MetaManagerInputPort.class),
+                mock(graal.systems.code.port.LowCodeManagerInputPort.class), tools.jackson.databind.json.JsonMapper.builder().build())
+                .aiDataQueryBridge().query(this.tenant, null, "SELECT 1", 5)
+                .contextWrite(caller).block(Duration.ofSeconds(5));
+
+        assertThat(readAs).extracting(Authentication::getName).containsExactly("reader-warehouse", "reader-warehouse");
+        assertThat(readAs).noneMatch(InternalAuthentication.class::isInstance);
+    }
 }

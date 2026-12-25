@@ -18,6 +18,7 @@ import graal.systems.security.rbac.GrantedResources;
 import graal.systems.core.*;
 import graal.systems.core.date.InstantFactory;
 import graal.systems.meta.StandardErrorCodes;
+import graal.systems.meta.TablePlace;
 import graal.systems.meta.adapter.DatabaseRepositoryAdapter;
 import graal.systems.meta.adapter.FieldRepositoryAdapter;
 import graal.systems.meta.adapter.LayerRepositoryAdapter;
@@ -146,6 +147,11 @@ public class MetaManager implements MetaManagerInputPort, TableAccessInputPort {
     }
 
     @Override
+    public Mono<graal.systems.core.extension.LakeTable> knownTable(Tenant tenant, TableEngine table) {
+        return this.tableRepositoryAdapter.findKnownTable(tenant, table);
+    }
+
+    @Override
     public Flux<Table> findTables(Tenant tenant, Layer layer, Database database) {
         return granted(tenant, CommonActions.CATALOG_READ).flatMapMany(granted -> {
             if (granted.covers(layer.getId(), database.getId())) {
@@ -168,6 +174,18 @@ public class MetaManager implements MetaManagerInputPort, TableAccessInputPort {
                     .next()
                     .switchIfEmpty(refuse(tenant, layer, CommonActions.CATALOG_READ));
         });
+    }
+
+    @Override
+    public Mono<TablePlace> findTableById(Tenant tenant, String tableId) {
+        return granted(tenant, CommonActions.CATALOG_READ).flatMap(granted ->
+                // Nearest first: a table has two ancestors, its database then its layer; a database one, a layer none.
+                this.layerRepositoryAdapter.findCatalogAncestors(tenant, tableId)
+                        .filter(above -> above.size() == 2 && granted.covers(tableId, above.get(0), above.get(1)))
+                        .flatMap(above -> this.layerRepositoryAdapter.findLayerByIdOrName(tenant, above.get(1))
+                                .flatMap(layer -> this.databaseRepositoryAdapter.findDatabaseByIdOrName(tenant, layer, above.get(0))
+                                        .flatMap(database -> this.tableRepositoryAdapter.findTableById(tenant, database, tableId)
+                                                .map(table -> new TablePlace(layer, database, table))))));
     }
 
     @Override

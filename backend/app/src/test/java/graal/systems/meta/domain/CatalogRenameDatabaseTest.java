@@ -14,6 +14,9 @@ import graal.systems.core.Table;
 import graal.systems.core.Tenant;
 import graal.systems.core.catalog.EngineColumn;
 import graal.systems.core.catalog.EngineTable;
+import graal.systems.core.catalog.TableEngine;
+import graal.systems.core.extension.LakeTable;
+import graal.systems.core.extension.LakeColumn;
 import graal.systems.meta.CatalogSynchronization;
 import graal.systems.meta.adapter.FieldRepositoryAdapter;
 import graal.systems.meta.adapter.TableRepositoryAdapter;
@@ -257,6 +260,23 @@ class CatalogRenameDatabaseTest {
         assertThat(row("a").getId()).isEqualTo(a);
         assertThat(column(row("a"), "email").getClassification()).isEqualTo("pii");
         assertThat(row("b").getStatus()).isEqualTo("dropped");
+    }
+
+    @Test
+    @DisplayName("the rules of the lake see the identity of a table and of its columns, a dropped one included")
+    void identitiesReachTheRules() {
+        String uuid = uuid();
+        pass(table("customers", uuid, "m1", column(7, "email", "string")));
+        govern("customers", "email");
+        TableEngine engine = row("customers").getEngine();
+        LakeTable known = block(tables.findKnownTable(this.tenant, engine));
+        assertThat(known).isEqualTo(new LakeTable(row("customers").getId(), engine,
+                List.of(new LakeColumn("email", "string", "pii", true, 7)), uuid));
+
+        pass(email("other", uuid()));
+
+        assertThat(row("customers").getStatus()).isEqualTo("dropped");
+        assertThat(block(tables.findKnownTable(this.tenant, engine))).isEqualTo(known);
     }
 
     @Test

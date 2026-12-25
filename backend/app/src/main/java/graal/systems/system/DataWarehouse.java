@@ -90,6 +90,13 @@ public class DataWarehouse implements Serializable, Persistable<String> {
     @Transient
     private String connectionId;
 
+    /**
+     * Whether the dedicated engine was last configured to ask graal-api before each read (ADR 0133): written by what
+     * renders its configuration, never by the user.
+     */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private boolean engineDecisions;
+
     @Transient
     public boolean isNew() {
         return true;

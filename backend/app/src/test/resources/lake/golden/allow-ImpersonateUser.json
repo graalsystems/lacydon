@@ -1,0 +1,24 @@
+{
+ "input": {
+  "context": {
+   "identity": {
+    "user": "graal_writer",
+    "groups": []
+   },
+   "softwareStack": {
+    "trinoVersion": "483"
+   },
+   "properties": {
+    "graal.key": "spike-engine-key"
+   }
+  },
+  "action": {
+   "operation": "ImpersonateUser",
+   "resource": {
+    "user": {
+     "user": "lakew~user~w"
+    }
+   }
+  }
+ }
+}

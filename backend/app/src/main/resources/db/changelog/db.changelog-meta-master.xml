@@ -45,5 +45,6 @@
     <include file="db.changelog-meta-init-data.xml" relativeToChangelogFile="true"/>
     <!-- 2026-10-19: the governance layer (FK, engine reference, tags, glossary, synchronization). -->
     <include file="db.changelog-meta-updates-0.1-gouvernance.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-meta-updates-2026-12-25-engine-name.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>

@@ -18,8 +18,10 @@ import graal.systems.core.InternalException;
 import graal.systems.core.Secret;
 import graal.systems.core.Tenant;
 import graal.systems.core.reactive.Blocking;
+import graal.systems.security.rbac.RbacService;
 import graal.systems.system.*;
 import graal.systems.system.adapter.DataWarehouseSqlAdapter;
+import graal.systems.system.port.LakeAccessInputPort;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Value;
@@ -194,6 +196,17 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
         this.writerCredentials = writerCredentials;
     }
 
+    /** ADR 0133: what modules govern the lake, and who is asking. Absent from tests that build the adapter. */
+    private org.springframework.beans.factory.ObjectProvider<LakeAccessInputPort> lakeAccess;
+    private org.springframework.beans.factory.ObjectProvider<RbacService> rbac;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setLakeAccess(org.springframework.beans.factory.ObjectProvider<LakeAccessInputPort> lakeAccess,
+                       org.springframework.beans.factory.ObjectProvider<RbacService> rbac) {
+        this.lakeAccess = lakeAccess;
+        this.rbac = rbac;
+    }
+
     /**
      * The {@code EXPLAIN (TYPE IO)} check (ADR 0029 §7): ALWAYS active. {@code graal-query} reads the whole
      * catalog, in {@code jdbc} mode as in {@code rest} mode (Trino talks to Polaris under a platform
@@ -275,11 +288,14 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
                                                 SqlStatement statement, int page, int size) {
         if (DataWarehouseEngines.isDedicatedSqlEngine(dataWarehouse)) {
             // The generation of the read account is re-read BEFORE connecting (ADR 0113, follow-up 2).
+            LakeSession.Use use = statement.kind() == SqlStatement.Kind.EXPLAIN ? LakeSession.Use.PLAN : LakeSession.Use.READ;
             return lakeReaders(tenant, dataWarehouse)
-                    .flatMap(readers -> Blocking.call(() -> queryDedicated(tenant, dataWarehouse, password, statement, page, size, readers)));
+                    .flatMap(readers -> sessionUser(dataWarehouse, readers, () -> callerSession(use))
+                            .flatMap(session -> Blocking.call(() -> queryDedicated(tenant, dataWarehouse, password, statement, page, size,
+                                    readers, session.orElse(null)))));
         }
         if (dataWarehouse.getOptions() instanceof TrinoOptions) {
-            return Blocking.call(() -> queryTrino(tenant, dataWarehouse, statement, page, size, QUERY_USER));
+            return onPlatformTrino().then(Blocking.call(() -> queryTrino(tenant, dataWarehouse, statement, page, size, QUERY_USER)));
         }
         return Blocking.call(() -> queryExternal(dataWarehouse, password, statement, page, size));
     }
@@ -303,20 +319,38 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
                 yield statement.sql();
             }
             case SHOW_COLUMNS, SHOW_TABLES -> showColumnsOf(statement.table(), readable);
-        }).flatMap(sql -> lakeReaders(tenant, dataWarehouse).flatMap(readers -> Blocking.call(() -> {
-            long start = System.nanoTime();
-            try {
-                return onLake(dataWarehouse, password, this.timeoutSeconds, readers, c -> {
-                    if (statement.kind() != SqlStatement.Kind.SHOW_COLUMNS) {
-                        // Second barrier: what the engine really reads, views unfolded.
-                        checkReadPlan(c, statement.kind() == SqlStatement.Kind.EXPLAIN ? statement.inner() : statement.sql(), readable);
+        }).flatMap(sql -> lakeReaders(tenant, dataWarehouse).flatMap(readers -> {
+            LakeSession.Use use = statement.kind() == SqlStatement.Kind.EXPLAIN ? LakeSession.Use.PLAN : LakeSession.Use.READ;
+            return sessionUser(dataWarehouse, readers, () -> callerSession(use))
+                    .flatMap(session -> Blocking.call(() -> restricted(tenant, dataWarehouse, password, statement, page, size,
+                            readable, sql, readers, session.orElse(null))));
+        }));
+    }
+
+    private DataWarehouseQueryResult restricted(Tenant tenant, DataWarehouse dataWarehouse, Secret password, SqlStatement statement,
+                                                int page, int size, Set<TableEngine> readable, String sql, List<String> readers,
+                                                String session) {
+        long start = System.nanoTime();
+        try {
+            // Second barrier: what the engine really reads, views unfolded.
+            if (statement.kind() != SqlStatement.Kind.SHOW_COLUMNS) {
+                String read = statement.kind() == SqlStatement.Kind.EXPLAIN ? statement.inner() : statement.sql();
+                // Its own connection when the engine asks: looking at a plan is not reading, and is not recorded as such.
+                onLake(dataWarehouse, password, this.timeoutSeconds, readers, asPlan(session), c -> {
+                    if (session == null) {
+                        checkReadPlan(c, read, readable);
+                    } else {
+                        // The engine decides what may be read, and a mask can empty the plan of its tables: all the
+                        // plan still holds is the schema of the organization.
+                        checkTablesRead(c, read, tenantSchema(tenant));
                     }
-                    return page(c, sql, page, size, start);
+                    return null;
                 });
-            } catch (SQLException e) {
-                throw dedicatedFailure(dataWarehouse, e);
             }
-        })));
+            return onLake(dataWarehouse, password, this.timeoutSeconds, readers, session, c -> page(c, sql, page, size, start));
+        } catch (SQLException e) {
+            throw dedicatedFailure(dataWarehouse, e, session);
+        }
     }
 
     /** Every table named by the statement is a readable table of the lake, written {@code catalog.schema.table}. */
@@ -388,26 +422,27 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
 
     @Override
     public Mono<DataWarehouseQueryResult> queryForJob(Tenant tenant, DataWarehouse dataWarehouse, Secret password,
-                                                      SqlStatement statement, int maxRows, int timeoutSeconds) {
+                                                      SqlStatement statement, int maxRows, int timeoutSeconds, String jobId) {
         if (statement.kind() != SqlStatement.Kind.SELECT) {
             return Mono.error(StandardErrorCodes.DATAWAREHOUSE_QUERY_FORBIDDEN.wrapAsException("a SQL job runs a SELECT"));
         }
         int timeout = Math.max(1, timeoutSeconds);
         if (DataWarehouseEngines.isDedicatedSqlEngine(dataWarehouse)) {
-            return lakeReaders(tenant, dataWarehouse).flatMap(readers -> Blocking.call(() -> {
+            return lakeReaders(tenant, dataWarehouse).flatMap(readers -> sessionUser(dataWarehouse, readers,
+                    () -> jobSession(LakeSession.Use.READ, jobId)).flatMap(session -> Blocking.call(() -> {
                 long start = System.nanoTime();
                 try {
-                    return onLake(dataWarehouse, password, timeout, readers, c -> {
+                    return onLake(dataWarehouse, password, timeout, readers, session.orElse(null), c -> {
                         startInLake(c, tenant, readers);
                         return page(c, statement.sql(), 0, maxRows, start, MAX_CELL_CHARS, JOB_MAX_CHARS, timeout);
                     });
                 } catch (SQLException e) {
-                    throw dedicatedFailure(dataWarehouse, e);
+                    throw dedicatedFailure(dataWarehouse, e, session.orElse(null));
                 }
-            }));
+            })));
         }
         if (dataWarehouse.getOptions() instanceof TrinoOptions) {
-            return Blocking.call(() -> {
+            return onPlatformTrino().then(Blocking.call(() -> {
                 long start = System.nanoTime();
                 String schema = tenantSchema(tenant);
                 try (Connection c = trinoConnection(schema, QUERY_USER, timeout)) {
@@ -418,7 +453,7 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
                 } catch (SQLException e) {
                     throw failure(dataWarehouse, e, schema);
                 }
-            });
+            }));
         }
         return Blocking.call(() -> {
             long start = System.nanoTime();
@@ -451,7 +486,7 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
 
     @Override
     public Mono<Long> createTableAs(Tenant tenant, DataWarehouse dataWarehouse, SqlStatement statement,
-                                    String table, boolean replace, int timeoutSeconds) {
+                                    String table, boolean replace, int timeoutSeconds, String jobId) {
         boolean dedicated = DataWarehouseEngines.isDedicatedTrino(dataWarehouse);
         if (!dedicated && !DataWarehouseEngines.isPlatformTrino(dataWarehouse)) {
             return Mono.error(StandardErrorCodes.INVALID_DEFINITION.wrapAsException("a table output needs the tenant's Trino"));
@@ -472,7 +507,9 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
             // The generation of the write account is re-read BEFORE connecting (ADR 0113, follow-up 2).
             return writer.writerPasswords(tenant, dataWarehouse.getId())
                     .flatMap(passwords -> passwords.isEmpty() ? Mono.<Long>error(new FeatureDisabledException("datawarehouse.trino-iceberg"))
-                            : Blocking.call(() -> createTableAsOnDedicated(tenant, dataWarehouse, statement, table, replace, timeout, writer, passwords)));
+                            : sessionUser(dataWarehouse, passwords, () -> jobSession(LakeSession.Use.WRITE, jobId))
+                                    .flatMap(session -> Blocking.call(() -> createTableAsOnDedicated(tenant, dataWarehouse, statement,
+                                            table, replace, timeout, writer, passwords, session.orElse(null)))));
         }
         String schema = tenantSchema(tenant);
         // ADR 0117 (#446): in rest mode, Polaris refuses any purge, and Trino's DROP TABLE always purges on a
@@ -491,7 +528,7 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
             }
         });
         Mono<Void> drop = dropByGraal ? Mono.defer(() -> drops.dropTable(tenant, table, "SQL job, replace output")) : Mono.empty();
-        return check.then(drop).then(Blocking.call(() -> {
+        return onPlatformTrino().then(check).then(drop).then(Blocking.call(() -> {
             // 2. The write, into ONE table of THIS schema whose name is validated (graal-api composes
             //    the statement, never the user), under graal-api, owner of the tenants'
             //    schemas (graal-query is read-only). Rest mode: Polaris additionally bounds
@@ -519,12 +556,12 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
      */
     private long createTableAsOnDedicated(Tenant tenant, DataWarehouse dataWarehouse, SqlStatement statement, String table,
                                           boolean replace, int timeout, graal.systems.system.adapter.EngineWriterCredentialsAdapter writer,
-                                          List<String> passwords) {
+                                          List<String> passwords, String session) {
         String schema = tenantSchema(tenant);
         try {
             // The first statement (USE) carries authentication: a refusal wrote nothing, the next candidate is safe.
             return withCandidates(passwords, password -> {
-                try (Connection w = dedicatedConnection(dataWarehouse, writer.writerUser(), secretOf(password), timeout);
+                try (Connection w = as(dedicatedConnection(dataWarehouse, writer.writerUser(), secretOf(password), timeout), session);
                      Statement s = w.createStatement()) {
                     s.setQueryTimeout(timeout);
                     s.execute("USE " + quote(writer.catalog()) + "." + quote(schema));
@@ -535,7 +572,8 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
                 }
             });
         } catch (SQLException e) {
-            throw failure(dataWarehouse, e, schema);
+            throw session == null ? failure(dataWarehouse, e, schema) : decidedFailure(dataWarehouse, e, session)
+                    .orElseGet(() -> failure(dataWarehouse, e, schema));
         }
     }
 
@@ -847,10 +885,10 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
      * PASSWORD authentication under the NON-administrator account, certificate PINNED (chain and host name).
      */
     private DataWarehouseQueryResult queryDedicated(Tenant tenant, DataWarehouse dataWarehouse, Secret password, SqlStatement statement,
-                                                    int page, int size, List<String> readers) {
+                                                    int page, int size, List<String> readers, String session) {
         long start = System.nanoTime();
         try {
-            return onLake(dataWarehouse, password, this.timeoutSeconds, readers, c -> {
+            return onLake(dataWarehouse, password, this.timeoutSeconds, readers, session, c -> {
                 boolean lake = startInLake(c, tenant, readers);
                 // The account that reads the lake has no right on the "system" catalog, where the driver's own
                 // metadata calls look ("Cannot access catalog system"): the lake is listed by statements.
@@ -863,7 +901,7 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
                 };
             });
         } catch (SQLException e) {
-            throw dedicatedFailure(dataWarehouse, e);
+            throw dedicatedFailure(dataWarehouse, e, session);
         }
     }
 
@@ -910,8 +948,8 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
      * checked the user's {@code /catalog/read} BEFORE getting here (editor: {@code queryDataWarehouse}; jobs:
      * {@code prepare}). Without a read account (no REST catalog) or another engine: the usual account.
      */
-    private <T> T onLake(DataWarehouse dataWarehouse, Secret password, int timeout, List<String> readers, OnConnection<T> work)
-            throws SQLException {
+    private <T> T onLake(DataWarehouse dataWarehouse, Secret password, int timeout, List<String> readers, String session,
+                         OnConnection<T> work) throws SQLException {
         if (readers.isEmpty()) {
             try (Connection c = dedicatedConnection(dataWarehouse, password, timeout)) {
                 return work.run(c);
@@ -920,10 +958,127 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
         graal.systems.system.adapter.EngineWriterCredentialsAdapter creds = this.writerCredentials.getIfAvailable();
         String user = creds == null ? graal.systems.system.adapter.DedicatedEngineCatalogAdapter.READER_USER : creds.readerUser();
         return withCandidates(readers, reader -> {
-            try (Connection c = dedicatedConnection(dataWarehouse, user, secretOf(reader), timeout)) {
+            try (Connection c = as(dedicatedConnection(dataWarehouse, user, secretOf(reader), timeout), session)) {
                 return work.run(c);
             }
         });
+    }
+
+    // ── The engine asks before it reads (ADR 0133) ─────────────────────────────────────────────
+
+    /**
+     * The name under which the session of the engine is opened, so that it can say who reads; empty when this engine
+     * does not ask. An engine that does not ask reads nothing of a lake that a module governs.
+     *
+     * @param candidates the passwords of the account of the lake; empty when the engine does not serve the lake
+     */
+    Mono<Optional<String>> sessionUser(DataWarehouse dataWarehouse, List<String> candidates,
+                                       java.util.function.Supplier<Mono<LakeSession>> who) {
+        if (candidates.isEmpty()) {
+            return Mono.just(Optional.empty());
+        }
+        // What the engine was configured with, whether or not a module is installed today.
+        if (dataWarehouse.isEngineDecisions()) {
+            return who.get()
+                    .switchIfEmpty(Mono.error(JdbcDataWarehouseSqlAdapter::unreadableTable))
+                    .map(session -> Optional.of(session.user()));
+        }
+        if (isGoverned()) {
+            return Mono.error(() -> restartNeeded());
+        }
+        return Mono.just(Optional.empty());
+    }
+
+    private boolean isGoverned() {
+        LakeAccessInputPort access = this.lakeAccess == null ? null : this.lakeAccess.getIfAvailable();
+        return access != null && access.isGoverned();
+    }
+
+    /** The platform's Trino reads under one principal and asks nobody: nothing of a governed lake goes through it. */
+    private Mono<Void> onPlatformTrino() {
+        return Mono.defer(() -> isGoverned()
+                ? Mono.error(StandardErrorCodes.DATAWAREHOUSE_INVALID.wrapAsException(
+                "the access rules of the lake need a dedicated engine: use a data warehouse with its own infrastructure"))
+                : Mono.empty());
+    }
+
+    private static InternalException restartNeeded() {
+        return StandardErrorCodes.DATAWAREHOUSE_INVALID.wrapAsException(
+                "this data warehouse was started before the access rules were installed: restart it");
+    }
+
+    /** The session of the caller of the request; an identifier the engine cannot carry reads nothing. */
+    private Mono<LakeSession> callerSession(LakeSession.Use use) {
+        RbacService identities = this.rbac == null ? null : this.rbac.getIfAvailable();
+        if (identities == null) {
+            return Mono.empty();
+        }
+        return identities.callerIdentity().flatMap(caller -> {
+            LakeSession.Principal principal = caller.administrator() ? LakeSession.Principal.ADMIN
+                    : caller.platform() ? LakeSession.Principal.SYSTEM
+                    : "user".equals(caller.type()) ? LakeSession.Principal.USER
+                    : "client".equals(caller.type()) ? LakeSession.Principal.CLIENT : null;
+            // An in-memory bridge of the platform has no subject.
+            String id = caller.id() == null && principal == LakeSession.Principal.SYSTEM ? "graal-internal" : caller.id();
+            return principal == null ? Mono.empty() : session(use, principal, id);
+        });
+    }
+
+    private static Mono<LakeSession> jobSession(LakeSession.Use use, String jobId) {
+        return session(use, LakeSession.Principal.JOB, jobId);
+    }
+
+    private static Mono<LakeSession> session(LakeSession.Use use, LakeSession.Principal principal, String id) {
+        try {
+            return Mono.just(new LakeSession(use, principal, id));
+        } catch (IllegalArgumentException refused) {
+            return Mono.empty();
+        }
+    }
+
+    /** The same reader, only looking at a plan. */
+    private static String asPlan(String session) {
+        return session == null ? null : LakeSession.parse(session).orElseThrow().forUse(LakeSession.Use.PLAN).user();
+    }
+
+    /** The connection under this session user; {@code null}: the account itself. */
+    static Connection as(Connection connection, String session) throws SQLException {
+        if (session != null) {
+            try {
+                connection.unwrap(io.trino.jdbc.TrinoConnection.class).setSessionUser(session);
+            } catch (SQLException | RuntimeException e) {
+                connection.close();
+                throw e;
+            }
+        }
+        return connection;
+    }
+
+    private RuntimeException dedicatedFailure(DataWarehouse dataWarehouse, SQLException e, String session) {
+        return session == null ? dedicatedFailure(dataWarehouse, e)
+                : decidedFailure(dataWarehouse, e, session).orElseGet(() -> dedicatedFailure(dataWarehouse, e));
+    }
+
+    /**
+     * What an engine that asks refused, or could not ask. Its own words are never relayed: they name tables and columns
+     * the caller did not write, and the address it asks at. Empty for any other failure.
+     */
+    static Optional<RuntimeException> decidedFailure(DataWarehouse dataWarehouse, SQLException e, String session) {
+        String message = StringUtils.defaultString(e.getMessage());
+        if (message.contains("cannot impersonate")) {
+            return Optional.of(restartNeeded());
+        }
+        if (message.contains("Access Denied")) {
+            return Optional.of(LakeSession.parse(session).filter(s -> s.principal() == LakeSession.Principal.JOB).isPresent()
+                    ? forbidden("the access rules refuse this job a table or a column it reads")
+                    : unreadableTable());
+        }
+        if (StringUtils.containsAny(message, "OPA ", "policy server", "column mask", "row filter", "Column mask", "Row filter")) {
+            log.warn("Data warehouse {}: the engine got no usable answer about a read: {}", dataWarehouse.getId(), message);
+            return Optional.of(new graal.systems.core.ServiceUnavailableException(
+                    StandardErrorCodes.DATAWAREHOUSE_UNAVAILABLE.getError(dataWarehouse.getId(), "the access rules did not answer, retry"), 5));
+        }
+        return Optional.empty();
     }
 
     /**

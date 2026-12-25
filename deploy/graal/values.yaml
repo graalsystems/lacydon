@@ -1972,6 +1972,9 @@ polaris:
   # Step 4.1 (ADR 0084 §5): the JDBC façade refuses writes (explicit 503), reads are still served;
   # with shadowRegister, each pass overwrites Polaris with JDBC. Removed at step 4.2 (rest mode).
   facadeFrozen: false
+  # ADR 0133: which dedicated SQL engines ask graal-api before each read of the lake. auto: those started while an
+  # add-on module governs the lake; always: every one. A running engine changes when it is restarted.
+  engineDecisions: auto
   # Rollback (ADR 0084 §5): reverse reconciliation Polaris → JDBC at each pass of the leader
   # replica. Requires `trino.catalog.type: jdbc` (graal-api refuses to start otherwise); takes precedence over
   # shadowRegister. No administration route: the gesture goes through git and ArgoCD.

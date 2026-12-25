@@ -1,0 +1,112 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dw-13c0b1b32c0b0188d7edd63b74964d712f9c1da1-config
+  namespace: team-data
+  labels:
+    tenant_id: "energie-demo"
+    datawarehouse_id: "5c4d3e2f-1a0b-4c9d-8e7f-6a5b4c3d2e1f"
+    type: trino
+data:
+  config-coordinator.properties: |
+    coordinator=true
+    node-scheduler.include-coordinator=false
+    http-server.http.port=8080
+    discovery.uri=http://localhost:8080
+    http-server.https.enabled=true
+    http-server.https.port=8443
+    http-server.https.keystore.path=/etc/graal-auth/keystore.pem
+    internal-communication.shared-secret=${ENV:TRINO_SHARED_SECRET}
+    http-server.authentication.type=PASSWORD
+    http-server.authentication.allow-insecure-over-http=false
+    web-ui.enabled=false
+  config-worker.properties: |
+    coordinator=false
+    http-server.http.port=8080
+    discovery.uri=http://dw-13c0b1b32c0b0188d7edd63b74964d712f9c1da1:8080
+    internal-communication.shared-secret=${ENV:TRINO_SHARED_SECRET}
+  node.properties: |
+    node.environment=graal
+    node.data-dir=/data/engine
+  password-authenticator.properties: |
+    password-authenticator.name=file
+    file.password-file=/etc/graal-auth/password.db
+  access-control.properties: |
+    access-control.name=file
+    security.config-file=/etc/trino/rules.json
+  rules.json: |
+    {
+      "catalogs": [
+        {"user": "graal_ro", "catalog": "(tpch|system)", "allow": "read-only"},
+        {"user": "graal_writer", "catalog": "iceberg", "allow": "all"},
+        {"user": "graal_reader", "catalog": "iceberg", "allow": "read-only"},
+        {"catalog": ".*", "allow": "none"}
+      ],
+      "schemas": [
+        {"owner": false}
+      ],
+      "tables": [
+        {"catalog": "system", "schema": "(runtime|information_schema)", "privileges": []},
+        {"user": "graal_ro", "catalog": "system", "schema": "(jdbc|metadata)", "privileges": ["SELECT"]},
+        {"user": "graal_ro", "catalog": "tpch", "privileges": ["SELECT"]},
+        {"user": "graal_writer", "catalog": "iceberg", "schema": "t_acme", "privileges": ["SELECT", "INSERT", "OWNERSHIP"]},
+        {"user": "graal_writer", "catalog": "iceberg", "privileges": []},
+        {"user": "graal_reader", "catalog": "iceberg", "schema": "t_acme", "privileges": ["SELECT"]},
+        {"user": "graal_reader", "catalog": "iceberg", "privileges": []},
+        {"privileges": []}
+      ],
+      "procedures": [
+        {"privileges": []}
+      ],
+      "catalog_session_properties": [
+        {"catalog": "iceberg", "property": "(expire_snapshots_min_retention|remove_orphan_files_min_retention)", "allow": false},
+        {"allow": true}
+      ],
+      "system_information": [
+        {"allow": []}
+      ],
+      "queries": [
+        {"user": "graal_writer", "allow": ["execute"]},
+        {"user": "graal_reader", "allow": ["execute"]},
+        {"user": "graal_ro", "allow": ["execute"]}
+      ],
+      "impersonation": [
+        {"original_user": ".*", "new_user": ".*", "allow": false}
+      ]
+    }
+  tpch.properties: |
+    connector.name=tpch
+  iceberg.properties: |
+    connector.name=iceberg
+    iceberg.catalog.type=rest
+    iceberg.rest-catalog.uri=https://api.example.org/iceberg/t/polaris
+    iceberg.rest-catalog.warehouse=graal
+    iceberg.rest-catalog.security=OAUTH2
+    iceberg.rest-catalog.oauth2.credential=${ENV:ICEBERG_CREDENTIAL}
+    iceberg.rest-catalog.oauth2.server-uri=https://api.example.org/iceberg/t/v1/oauth/tokens
+    iceberg.rest-catalog.oauth2.scope=polaris
+    iceberg.rest-catalog.oauth2.token-exchange-enabled=false
+    iceberg.rest-catalog.vended-credentials-enabled=true
+    iceberg.rest-catalog.nested-namespace-enabled=true
+    iceberg.rest-catalog.view-endpoints-enabled=false
+    fs.s3.enabled=true
+    s3.endpoint=https://rgw.example.org
+    s3.region=us-east-1
+    s3.path-style-access=true
+  jvm.config: |
+    -server
+    -XX:InitialRAMPercentage=70
+    -XX:MaxRAMPercentage=70
+    -XX:G1HeapRegionSize=32M
+    -XX:+ExplicitGCInvokesConcurrent
+    -XX:+ExitOnOutOfMemoryError
+    -XX:-OmitStackTraceInFastThrow
+    -XX:ReservedCodeCacheSize=256M
+    -XX:PerMethodRecompilationCutoff=10000
+    -XX:PerBytecodeRecompilationCutoff=10000
+    -XX:-UsePerfData
+    -Djava.io.tmpdir=/tmp
+    -Djdk.attach.allowAttachSelf=true
+    -Djdk.nio.maxCachedBufferSize=2000000
+  log.properties: |
+    io.trino=INFO

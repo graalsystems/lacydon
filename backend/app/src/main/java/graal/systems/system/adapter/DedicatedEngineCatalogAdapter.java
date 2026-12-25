@@ -30,12 +30,34 @@ public interface DedicatedEngineCatalogAdapter {
     /** The internal READ account of graal-api (SELECT only on {@code t_<tenant>}), never handed to a user. */
     String READER_USER = "graal_reader";
 
+    /** The key of the engine Secret that carries the {@code opa.context-file} (base64), ADR 0133. */
+    String DECISIONS_KEY = "opa-context.properties";
+
+    /** Where an engine asks before each read, and the key that proves it is the one asking (ADR 0133). */
+    record Decisions(String url, String key) {
+        @Override
+        public String toString() {
+            return "Decisions[url=" + this.url + "]";
+        }
+    }
+
     /**
      * What the engine receives: the template model, {@code client_id:client_secret}, the password of the write
-     * account and the {@code host:port} destinations (the RGW; the relay is opened per pod).
+     * account and the {@code host:port} destinations (the RGW; the relay is opened per pod). {@code decisions}:
+     * {@code null} when the engine is not to ask graal-api before reading.
      */
     record Resolved(Map<String, Object> model, String credential, String writerPassword, String readerPassword,
-                    Set<String> destinations) {
+                    Set<String> destinations, Decisions decisions) {
+
+        public Resolved(Map<String, Object> model, String credential, String writerPassword, String readerPassword,
+                        Set<String> destinations) {
+            this(model, credential, writerPassword, readerPassword, destinations, null);
+        }
+
+        public Resolved withoutDecisions() {
+            return new Resolved(this.model, this.credential, this.writerPassword, this.readerPassword, this.destinations, null);
+        }
+
         @Override
         public String toString() {
             return "Resolved[model=" + this.model + ", destinations=" + this.destinations + "]";

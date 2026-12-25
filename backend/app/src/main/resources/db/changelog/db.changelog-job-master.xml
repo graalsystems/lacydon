@@ -128,5 +128,6 @@
     <include file="db.changelog-job-updates-2026-12-12-ecphoria.xml" relativeToChangelogFile="true"/>
     <include file="db.changelog-job-updates-2026-12-24-platform-module.xml" relativeToChangelogFile="true"/>
     <include file="db.changelog-job-updates-2026-12-24-iceberg-table-maintenance.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-12-24-engine-decisions.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>

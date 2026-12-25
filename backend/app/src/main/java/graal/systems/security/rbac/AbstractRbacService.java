@@ -58,6 +58,19 @@ public abstract class AbstractRbacService implements RbacService {
         return Flux.empty();
     }
 
+    @Override
+    public Flux<String> groupsOfUser(Tenant tenant, String userId) {
+        return groupsOf(tenant, userId);
+    }
+
+    /**
+     * Every permission a principal holds on the resources of one type, or on the tenant itself. None by default;
+     * {@code LocalRbacServiceImpl} reads {@code s_iam.role_assignment}.
+     */
+    protected Flux<ResourceGrant> grantsOf(Tenant tenant, String principalType, String principalId, String resourceType) {
+        return Flux.empty();
+    }
+
     /**
      * The permission patterns of the assignments of ONE principal that apply to a resource: those on the resource
      * and those on the tenant. None by default; {@code LocalRbacServiceImpl} reads them from {@code s_iam}.
@@ -80,14 +93,6 @@ public abstract class AbstractRbacService implements RbacService {
                         .flatMapIterable(groups -> groups)
                         .concatMap(groupId -> assignedPermissions(tenant, PRINCIPAL_TYPE_GROUP, groupId, resourceType, resourceId)))
                 .distinct();
-    }
-
-    /**
-     * Every permission a principal holds on the resources of one type, or on the tenant itself. None by default;
-     * {@code LocalRbacServiceImpl} reads {@code s_iam.role_assignment}.
-     */
-    protected Flux<ResourceGrant> grantsOf(Tenant tenant, String principalType, String principalId, String resourceType) {
-        return Flux.empty();
     }
 
     /**
@@ -350,6 +355,20 @@ public abstract class AbstractRbacService implements RbacService {
                         && (authentication.isAdmin()
                         || (AuthenticationType.CLIENT.equals(authentication.getType()) && isInternalPlatformToken(authentication))))
                 .defaultIfEmpty(false);
+    }
+
+    @Override
+    public Mono<CallerIdentity> callerIdentity() {
+        return ReactiveSecurityContextHolder.getContext()
+                .map(SecurityContext::getAuthentication)
+                .filter(InternalAuthentication.class::isInstance)
+                .map(InternalAuthentication.class::cast)
+                .map(authentication -> {
+                    boolean administrator = isHumanPlatformAdministrator(authentication);
+                    boolean platform = !administrator && (authentication.isAdmin()
+                            || (AuthenticationType.CLIENT.equals(authentication.getType()) && isInternalPlatformToken(authentication)));
+                    return new CallerIdentity(principalType(authentication), principalId(authentication), administrator, platform);
+                });
     }
 
     @Override

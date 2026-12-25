@@ -272,7 +272,7 @@ class SqlJobRunnerTest {
                 .contains("object storage 'datalake'")
                 .contains("datalake-blob-storage-type")
                 .contains("output=table");
-        verify(this.sql, never()).queryForJob(any(), any(), any(), any(), anyInt(), anyInt());
+        verify(this.sql, never()).queryForJob(any(), any(), any(), any(), anyInt(), anyInt(), any());
         verify(data, never()).uploadFile(any(), any(), any());
     }
 

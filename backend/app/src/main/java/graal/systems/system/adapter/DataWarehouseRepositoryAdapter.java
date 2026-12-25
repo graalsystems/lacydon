@@ -102,4 +102,9 @@ public interface DataWarehouseRepositoryAdapter {
     default Mono<Void> restoreEngineSecretGeneration(Tenant tenant, String id, int from, int to) {
         return Mono.empty();
     }
+
+    /** Records whether the dedicated engine now asks graal-api before each read (ADR 0133). */
+    default Mono<Void> setEngineDecisions(Tenant tenant, String id, boolean decisions) {
+        return Mono.empty();
+    }
 }

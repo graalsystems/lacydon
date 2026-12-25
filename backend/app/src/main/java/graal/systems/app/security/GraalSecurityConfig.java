@@ -119,6 +119,11 @@ public class GraalSecurityConfig {
      * the same SCIM 401 to every refusal. All methods.
      */
     public static final String SCIM_SERVER = "/api/v1/scim/v2/{tenantId}/**";
+    /**
+     * The questions of a tenant's SQL engine (ADR 0133): it has no graal token; LakeDecisionHandler requires the key of THIS
+     * warehouse, carried in the body, and refuses (404) whatever arrives through the Ingress.
+     */
+    public static final String LAKE_DECISIONS = "/api/v1/lake-decisions/{tenantId}/{datawarehouseId}/{question}";
     /** The API documentation page ({@code ApiDocConfiguration}, D3 of 2026-10-27). */
     public static final String API_DOCS_PAGE = "/api/v1/docs";
     /** True: the documentation contract can be read without a token (chart {@code api.docs.public}, false by default). */
@@ -167,6 +172,7 @@ public class GraalSecurityConfig {
             // The rabbitmq_auth_backend_http hook (protocol §5), INTERNAL: called by the broker only, without a
             // token. EdgeHandler refuses it (404) as soon as it arrives through the Ingress (relay headers).
             new PathPatternParserServerWebExchangeMatcher("/internal/edge/broker/{kind}", HttpMethod.POST),
+            new PathPatternParserServerWebExchangeMatcher(LAKE_DECISIONS, HttpMethod.POST),
             // The interactive documentation of the contract (D3, 2026-10-27): the page and its static files
             // (closed list, ApiDocAssets) say nothing about the installation. The CONTRACT it displays
             // (/api/v1/docs/openapi.json) is NOT here: token required, unless published (apiDocsContractMatcher).
@@ -205,6 +211,7 @@ public class GraalSecurityConfig {
             new PathPatternParserServerWebExchangeMatcher("/api/v1/edge/keys", HttpMethod.GET),
             new PathPatternParserServerWebExchangeMatcher("/api/v1/edge/install.sh", HttpMethod.GET),
             new PathPatternParserServerWebExchangeMatcher("/internal/edge/broker/{kind}", HttpMethod.POST),
+            new PathPatternParserServerWebExchangeMatcher(LAKE_DECISIONS, HttpMethod.POST),
             // ADR 0121: the SCIM token is not a JWT; it goes through as is, to the handler (see also bearerTokenConverter).
             new PathPatternParserServerWebExchangeMatcher(SCIM_SERVER),
             new AttributeRealmLookupMatcher()

@@ -110,4 +110,14 @@ public interface RbacService {
     default Mono<Boolean> isHumanPlatformAdministrator() {
         return Mono.just(false);
     }
+
+    /** The groups a user is a member of, for those who must tell a module who reads. */
+    default reactor.core.publisher.Flux<String> groupsOfUser(Tenant tenant, String userId) {
+        return reactor.core.publisher.Flux.empty();
+    }
+
+    /** Who the current request acts as; empty without a request. Nobody by default. */
+    default Mono<CallerIdentity> callerIdentity() {
+        return Mono.empty();
+    }
 }

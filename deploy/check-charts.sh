@@ -867,9 +867,12 @@ if list(rc) != list(ra):
 for path in rc:
     if path != "/" and rc[path] != ra[path]:
         sys.exit(f"route {path} : alias {ra[path]} ≠ canonical {rc[path]}")
-for path in ("/api", "/mlflow", "=/push", "=/mqtt", "/v2/", "/iceberg", "/internal"):
+for path in ("/api", "/mlflow", "=/push", "=/mqtt", "/v2/", "/iceberg", "/internal", "/api/v1/lake-decisions"):
     if path not in ra:
         sys.exit(f"the alias does not serve {path}")
+for path in ("/iceberg", "/internal", "/api/v1/lake-decisions"):
+    if rc[path].get("return", {}).get("code") != 404:
+        sys.exit(f"{path} is served by a public host: {rc[path]}")
 root_c, root_a = rc["/"], ra["/"]
 if root_c != {"pass": "console"} or root_a != {"redirect": {"url": "https://data.client.example${request_uri}", "code": 301}}:
     sys.exit(f"route / : canonique {root_c}, alias {root_a}")
