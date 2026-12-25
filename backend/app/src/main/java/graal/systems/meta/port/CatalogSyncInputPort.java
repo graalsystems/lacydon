@@ -8,6 +8,7 @@ package graal.systems.meta.port;
  */
 
 import graal.systems.core.Tenant;
+import graal.systems.core.catalog.EngineTable;
 import graal.systems.meta.CatalogSynchronization;
 import reactor.core.publisher.Mono;
 
@@ -40,6 +41,10 @@ public interface CatalogSyncInputPort {
     /**
      * A technical catalog event on ONE table (creation, commit, deletion, schema
      * evolution): the table is re-read and carried over, or marked {@code dropped} if it no longer exists.
+     * When another table has taken the name, a pass is requested and not awaited: only the whole list tells
+     * whether the former one lives on under a new name.
+     *
+     * @return the table as the engine has it now, which the catalog may then not say yet; empty if it does not exist
      */
-    Mono<Void> onTableChanged(Tenant tenant, String namespace, String name);
+    Mono<EngineTable> onTableChanged(Tenant tenant, String namespace, String name);
 }
