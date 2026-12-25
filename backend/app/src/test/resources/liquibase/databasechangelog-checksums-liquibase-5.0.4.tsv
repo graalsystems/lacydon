@@ -116,6 +116,7 @@ s_iam	updates-0.9-tenant-member-without-catalog-read	graal	db/changelog/db.chang
 s_iam	updates-1.10-user-description	graal	db/changelog/db.changelog-iam-updates-1.10-user-description.xml	9:e70174d4f1fac762078878f86df5e747	EXECUTED
 s_iam	updates-1.12-scim_configuration-1-table	graal	db/changelog/db.changelog-iam-updates-1.12-scim.xml	9:6b664f3640a6d3f35a83e59fe837cfe4	EXECUTED
 s_iam	updates-1.13-audit_action-external-ref	graal	db/changelog/db.changelog-iam-updates-1.13-audit-external-ref.xml	9:3232f2f8f57d5fd3ede51c48dbed6d78	EXECUTED
+s_iam	updates-1.15-iam-1-former-tenants	graal	db/changelog/db.changelog-iam-updates-1.15-former-tenants.xml	9:7e501e74c84b87388727054bee1846e5	EXECUTED
 s_iam	updates-1.16-personal_token-1-table	graal	db/changelog/db.changelog-iam-updates-1.16-personal-tokens.xml	9:f003a9377a31e659b8a685bf17faa066	EXECUTED
 s_iam	updates-1.17-role_assignment-resource-index	graal	db/changelog/db.changelog-iam-updates-1.17-assignment-resource-index.xml	9:bdc40b065c164f60f61618f0c4c52d81	EXECUTED
 s_iam	updates-1.6-audit_action-actor-kind	graal	db/changelog/db.changelog-iam-updates-1.6-audit-acteur.xml	9:08417a212908fc3f3ce80d34c7f724f0	EXECUTED
@@ -413,3 +414,4 @@ s_system	updates-l12-yarn-state-1-table	graal	db/changelog/db.changelog-job-upda
 s_tenant	init-data-tenant	Vincent DEVILLERS	db/changelog/db.changelog-tenant-init-data.xml	9:b14359ea4e0fdce71e3dee194f39410c	EXECUTED
 s_tenant	init-tenant-1-table	Bassirou KA	db/changelog/db.changelog-tenant-init.xml	9:1d7d7b590013393fab549f238e27979f	EXECUTED
 s_tenant	updates-0.1-tenant-3-uc-1	Vincent DEVILLERS	db/changelog/db.changelog-tenant-updates-0.1.xml	9:4dbe64bfde5b1566495316f8d533f6e4	EXECUTED
+s_tenant	updates-0.2-tenant-1-former-tenant	graal	db/changelog/db.changelog-tenant-updates-0.2.xml	9:38940d91f44c1c8d02673261681c8dba	EXECUTED

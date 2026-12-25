@@ -75,4 +75,7 @@
     <include file="db.changelog-iam-updates-1.16-personal-tokens.xml" relativeToChangelogFile="true"/>
     <include file="db.changelog-iam-updates-1.17-assignment-resource-index.xml" relativeToChangelogFile="true"/>
 
+    <!-- After the audit log (0.8). -->
+    <include file="db.changelog-iam-updates-1.15-former-tenants.xml" relativeToChangelogFile="true"/>
+
 </databaseChangeLog>

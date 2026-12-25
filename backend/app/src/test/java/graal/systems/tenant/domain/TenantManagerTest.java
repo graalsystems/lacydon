@@ -45,6 +45,8 @@ class TenantManagerTest {
         this.platform = mock(TenantPlatformAdapter.class);
         this.manager = newManager();
         when(this.platform.isSupported("minio")).thenReturn(true);
+        when(this.registry.findTenantIds()).thenReturn(reactor.core.publisher.Flux.empty());
+        when(this.registry.findFormerTenants()).thenReturn(reactor.core.publisher.Flux.empty());
     }
 
     private TenantManager newManager() {
@@ -117,6 +119,22 @@ class TenantManagerTest {
         bus.publish(TenantManager.CACHE_CHANNEL, ReplicaBus.RESYNC).block();
 
         assertThat(b.findTenantByTenantId("energie-demo").block().getName()).isEqualTo("v2");
+    }
+
+    @Test
+    @DisplayName("no two identifiers that the API admits share a lake schema or a bucket")
+    void admittedIdentifiersNeverShare() {
+        List<String> ids = new java.util.ArrayList<>(List.of("ab-libraries", "ab-projects", "ab-datalake", "a".repeat(50)));
+        List<String> parts = List.of("a", "b", "1", "-");
+        List<String> words = List.of("");
+        for (int length = 1; length <= 5; length++) {
+            words = words.stream().flatMap(w -> parts.stream().map(w::concat)).toList();
+            words.stream().filter(w -> TenantManager.TENANT_ID.matcher(w).matches()).forEach(ids::add);
+        }
+        assertThat(ids.stream().map(graal.systems.core.TenantIdentifiers::lakeSchema)).doesNotHaveDuplicates();
+        assertThat(ids.stream().flatMap(id -> java.util.stream.Stream.of("-libraries", "-projects", "-datalake").map(id::concat)))
+                .doesNotHaveDuplicates();
+        assertThat(List.of("ab_c", "Ab", "a.b")).noneMatch(id -> TenantManager.TENANT_ID.matcher(id).matches());
     }
 
     private static Tenant tenant(String id) {
@@ -209,7 +227,7 @@ class TenantManagerTest {
         when(this.registry.findTenantById("energie-demo")).thenReturn(Mono.just(existing));
         when(this.identity.deleteTenant(any())).thenReturn(Mono.empty());
         when(this.platform.deleteTenantResources(any())).thenReturn(Mono.just(existing));
-        when(this.registry.deleteTenantById("energie-demo")).thenReturn(Mono.empty());
+        when(this.registry.retireTenantById(eq("energie-demo"), any())).thenReturn(Mono.empty());
 
         // A read first: it is what fills the cache.
         assertThat(this.manager.findTenantByTenantId("energie-demo").block()).isNotNull();
@@ -231,7 +249,7 @@ class TenantManagerTest {
         when(this.registry.findTenantById("energie-demo")).thenReturn(Mono.just(existing));
         when(this.identity.deleteTenant(any())).thenReturn(realm.asMono());
         when(this.platform.deleteTenantResources(any())).thenReturn(Mono.just(existing));
-        when(this.registry.deleteTenantById("energie-demo")).thenReturn(Mono.fromRunnable(() -> rowDeleted.set(true)));
+        when(this.registry.retireTenantById(eq("energie-demo"), any())).thenReturn(Mono.fromRunnable(() -> rowDeleted.set(true)));
 
         this.manager.deleteTenantByTenantId("energie-demo").subscribe().dispose();
         realm.tryEmitEmpty();

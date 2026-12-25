@@ -18,7 +18,11 @@ If you only remember one sentence: **the tenant isolates, the project governs.**
 
 ## Deleting a tenant
 
-A platform administrator deletes a tenant with `DELETE /tenants/{id}`. It cannot be undone.
+A platform administrator deletes a tenant with `DELETE /tenants/{id}`. It cannot be undone, and **its identifier is
+given once**: `POST /tenants` refuses it afterwards (409 `TENANT_ID_ALREADY_USED`), because what is kept (below) and a
+bucket left behind would serve the new tenant. So would the model keys, devices and tokens of a tenant deleted by
+version 0.2.2 or earlier, which left them in place. A development installation that recreates the same tenant sets
+`GRAAL_TENANTS_REUSE_DELETED_IDS=true`.
 
 - **What runs or lives outside the database is removed first**: the tenant's own buckets with their storage
   accounts, then, as if each object were deleted by hand, triggers, workflows, jobs, endpoints, streams, workspaces,
@@ -33,7 +37,7 @@ A platform administrator deletes a tenant with `DELETE /tenants/{id}`. It cannot
 
 **The files of the lake are erased in the background**, after the tenant is gone, at a capped rate
 (`graal.iceberg.purge.objects-per-second`, 500 by default): a large lake takes hours. Only files written before the
-deletion are erased, so a tenant created again with the same identifier loses nothing. It is finished when the
+deletion are erased, so where identifiers are reused, the new tenant loses nothing. It is finished when the
 server log says `Iceberg purge: the files of deleted tenant <tenant> under s3://... are erased`, with the number of
 objects deleted and left; the same is kept in the table `s_system.iceberg_table_purge` of the platform's database
 (the row whose `table_name` is `*`: `status` `done`, `deleted_objects`, `skipped_objects`).

@@ -25,6 +25,8 @@ public enum StandardErrorCodes {
     ILLEGAL_OPERATION("ILLEGAL_OPERATION", "Illegal operation. %s"),
     /** Workstream 11: Keycloak provisioning failed and is surfaced (KeycloakTenantIdentityAdapter#createTenant). */
     IDENTITY_PROVISIONING_FAILED("IDENTITY_PROVISIONING_FAILED", "Realm %s could not be provisioned on the identity provider: %s"),
+    /** 409: the identifier is, or was, the one of an organization (an identifier is given once). */
+    TENANT_ID_ALREADY_USED("TENANT_ID_ALREADY_USED", "Identifier '%s' cannot be given: %s"),
     UNKNOWN("UNKNOWN", "Unknown error");
 
     private final String code;

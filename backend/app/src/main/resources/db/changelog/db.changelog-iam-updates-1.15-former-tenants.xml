@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-iam-updates-1.15-former-tenants.xml">
+
+    <!-- Organizations deleted before former_tenant existed, as the audit log knows them. It is here and not with the
+         tenant changelog, which runs first: on a fresh database audit_action does not exist yet at that time.
+         Every row of the log proves its organization: AuditActionWebFilter writes one only for a caller whom the
+         security chain authenticated in a tenant it had found (or for a SCIM token of that tenant). The day is that of
+         the last line, the closest the database has to the day of the deletion. -->
+    <changeSet author="graal" id="updates-1.15-iam-1-former-tenants" dbms="postgresql">
+        <preConditions onFail="CONTINUE">
+            <tableExists schemaName="s_tenant" tableName="former_tenant"/>
+            <tableExists schemaName="s_iam" tableName="audit_action"/>
+        </preConditions>
+        <sql>
+            insert into s_tenant.former_tenant (id, deleted)
+            select a.tenant_id, max(a.created) at time zone 'UTC'
+            from s_iam.audit_action a
+            where not exists (select 1 from s_tenant.tenant t where t.id = a.tenant_id)
+            group by a.tenant_id
+            on conflict (id) do nothing
+        </sql>
+        <rollback/>
+    </changeSet>
+</databaseChangeLog>

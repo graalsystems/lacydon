@@ -202,6 +202,8 @@ services:
       GRAAL_LOWCODE_URL: http://lowcode:8000
       GRAAL_API_INTERNAL_URL: http://api:8080
       GRAAL_S3_ADMIN_TYPE: minio
+      # dev/seed deletes its organization and creates it again (--reset --reset-tenant): development only.
+      GRAAL_TENANTS_REUSE_DELETED_IDS: "true"
       GRAAL_S3_TYPE: s3
       GRAAL_S3_REGION: us-east-1
       GRAAL_S3_PATH_STYLE_ACCESS: "true"

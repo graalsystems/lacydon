@@ -16,6 +16,7 @@ import tools.jackson.databind.ObjectMapper;
 import graal.systems.common.config.PlatformDefaultConfig;
 import graal.systems.core.Metadata;
 import graal.systems.core.Tenant;
+import graal.systems.tenant.FormerTenant;
 import graal.systems.core.adapter.TenantSecretStore;
 import graal.systems.core.json.JsonUtils;
 import graal.systems.tenant.adapter.TenantRegistryAdapter;
@@ -234,6 +235,40 @@ public class R2dbcTenantRegistryAdapterImpl implements TenantRegistryAdapter {
                 .sql("delete from s_tenant.tenant where id = :tenant_id")
                 .bind("tenant_id", tenantId)
                 .then();
+    }
+
+    @Transactional(readOnly = false)
+    @Override
+    public Mono<Void> retireTenantById(String tenantId, Instant deleted) {
+        // From the row itself: nothing is remembered for an identifier that no organization holds.
+        return this.databaseClient
+                .sql("""
+                        insert into s_tenant.former_tenant (id, deleted)
+                        select id, :deleted from s_tenant.tenant where id = :tenant_id
+                        on conflict (id) do update set deleted = excluded.deleted
+                        """)
+                .bind("deleted", deleted)
+                .bind("tenant_id", tenantId)
+                .then()
+                .then(Mono.defer(() -> deleteTenantById(tenantId)));
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public Flux<String> findTenantIds() {
+        return this.databaseClient
+                .sql("select id from s_tenant.tenant")
+                .map((row, meta) -> row.get("id", String.class))
+                .all();
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public Flux<FormerTenant> findFormerTenants() {
+        return this.databaseClient
+                .sql("select id, deleted from s_tenant.former_tenant")
+                .map((row, meta) -> new FormerTenant(row.get("id", String.class), row.get("deleted", Instant.class)))
+                .all();
     }
 
 }

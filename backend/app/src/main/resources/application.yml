@@ -955,6 +955,11 @@ graal:
       auth-cache-ttl-ms: ${GRAAL_EDGE_BROKER_AUTH_CACHE_TTL_MS:15000}
       # False: neither consumer nor publisher start on their own (context tests, broker maintenance).
       auto-startup: ${GRAAL_EDGE_BROKER_AUTO_STARTUP:true}
+  tenants:
+    # An organization's identifier is given once: POST /tenants refuses (409) the identifier of a deleted one. What a
+    # deletion keeps, and the keys, devices and tokens that versions up to 0.2.2 left, would come back with it. true: for a
+    # development installation that deletes and recreates the same organization (dev/seed). A warning at start-up says so.
+    reuse-deleted-ids: ${GRAAL_TENANTS_REUSE_DELETED_IDS:false}
   liquibase:
     # The nine changelogs, one per schema, run at start-up by graal.systems.app.liquibase.
     # Setting them to false does not "skip" the migrations: it leaves the database as it is, which

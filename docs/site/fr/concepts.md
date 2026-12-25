@@ -18,7 +18,11 @@ Si vous ne deviez retenir qu'une phrase : **le locataire isole, le projet gouver
 
 ## Supprimer un locataire
 
-Un administrateur de la plateforme supprime un locataire avec `DELETE /tenants/{id}`. L'opération est définitive.
+Un administrateur de la plateforme supprime un locataire avec `DELETE /tenants/{id}`. L'opération est définitive, et
+**son identifiant n'est donné qu'une fois** : `POST /tenants` le refuse ensuite (409 `TENANT_ID_ALREADY_USED`), car ce qui
+est conservé (ci-dessous) et un bucket resté en place serviraient au nouveau locataire. De même pour les clés de
+modèles, devices et jetons d'un locataire supprimé par la version 0.2.2 ou une plus ancienne, qui les laissait en
+place. Une installation de développement qui recrée le même locataire met `GRAAL_TENANTS_REUSE_DELETED_IDS=true`.
 
 - **Ce qui tourne ou vit hors de la base est retiré d'abord** : les buckets propres au locataire et leurs comptes
   de stockage, puis, comme si chaque objet était supprimé à la main, déclencheurs, workflows, jobs, endpoints, flux,
@@ -35,7 +39,7 @@ Un administrateur de la plateforme supprime un locataire avec `DELETE /tenants/{
 
 **Les fichiers du lac sont effacés en tâche de fond**, après la disparition du locataire, à un débit plafonné
 (`graal.iceberg.purge.objects-per-second`, 500 par défaut) : un grand lac demande des heures. Seuls les fichiers
-écrits avant la suppression sont effacés : un locataire recréé avec le même identifiant ne perd rien. C'est terminé
+écrits avant la suppression sont effacés : là où les identifiants resservent, le nouveau locataire ne perd rien. C'est terminé
 quand le journal du serveur dit `Iceberg purge: the files of deleted tenant <locataire> under s3://... are erased`,
 avec le nombre d'objets effacés et laissés ; la même chose est gardée dans la table
 `s_system.iceberg_table_purge` de la base de la plateforme (la ligne dont `table_name` vaut `*` : `status` `done`,

@@ -13,10 +13,12 @@ package graal.systems.tenant.domain;
 
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
+import graal.systems.core.ConflictException;
 import graal.systems.core.Metadata;
 import graal.systems.core.SharedConstants;
 import graal.systems.core.SharedErrorCodes;
 import graal.systems.core.Tenant;
+import graal.systems.core.TenantIdentifiers;
 import graal.systems.core.date.InstantFactory;
 import graal.systems.jdbc.cluster.ReplicaBus;
 import graal.systems.tenant.StandardErrorCodes;
@@ -25,6 +27,7 @@ import graal.systems.tenant.adapter.TenantPlatformAdapter;
 import graal.systems.tenant.adapter.TenantDataPurgeAdapter;
 import graal.systems.tenant.adapter.TenantRegistryAdapter;
 import graal.systems.tenant.port.TenantManagerInputPort;
+import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -38,6 +41,8 @@ import reactor.core.publisher.Signal;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -138,6 +143,23 @@ public class TenantManager implements TenantManagerInputPort {
     @Value("${s3.admin.type}")
     private String s3AdminType;
 
+    /**
+     * For a development installation that deletes and recreates the same organization (dev/seed).
+     * False: an identifier is given once.
+     */
+    @Value("${graal.tenants.reuse-deleted-ids:false}")
+    private boolean reuseDeletedIds;
+
+    @PostConstruct
+    void warnWhenIdentifiersAreReused() {
+        if (this.reuseDeletedIds) {
+            log.warn("graal.tenants.reuse-deleted-ids is true: an organization created under the identifier of a deleted"
+                    + " one gets back what that deletion kept or could not remove (usage, invoices, a bucket) and, if"
+                    + " version 0.2.2 or earlier deleted it, its model keys, devices and tokens. For development"
+                    + " installations only.");
+        }
+    }
+
     @Override
     public Flux<Tenant> findTenants() {
         return this.tenantRegistryAdapter.findTenants();
@@ -237,7 +259,31 @@ public class TenantManager implements TenantManagerInputPort {
         return this.tenantRegistryAdapter.findTenantById(tenant.getId())
                 .flatMap(existing -> Mono.<Tenant>error(StandardErrorCodes.ILLEGAL_OPERATION.wrapAsException(
                         "Tenant " + tenant.getId() + " already exists")))
-                .switchIfEmpty(Mono.defer(() -> provision(tenant)));
+                .switchIfEmpty(Mono.defer(() -> identifierNeverGiven(tenant.getId())
+                        .then(Mono.defer(() -> provision(tenant)))));
+    }
+
+    /**
+     * Two identifiers are the same when {@link TenantIdentifiers#lakeSchema} gives them the same lake schema ({@code Acme-1},
+     * {@code acme_1}): that is coarser than the names of the buckets. {@link #TENANT_ID} admits no two such
+     * identifiers, but a row written before it, or by hand, may hold one.
+     */
+    private Mono<Void> identifierNeverGiven(String id) {
+        String form = TenantIdentifiers.lakeSchema(id);
+        Mono<Void> living = this.tenantRegistryAdapter.findTenantIds()
+                .filter(other -> TenantIdentifiers.lakeSchema(other).equals(form))
+                .next()
+                .flatMap(other -> Mono.error(taken(id, "it names the same data as organization '" + other + "'")));
+        Mono<Void> former = this.reuseDeletedIds ? Mono.empty() : this.tenantRegistryAdapter.findFormerTenants()
+                .filter(other -> TenantIdentifiers.lakeSchema(other.id()).equals(form))
+                .next()
+                .flatMap(other -> Mono.error(taken(id, "organization '" + other.id() + "' was deleted on "
+                        + LocalDate.ofInstant(other.deleted(), ZoneOffset.UTC) + ", and an identifier is given once")));
+        return living.then(former);
+    }
+
+    private static ConflictException taken(String id, String why) {
+        return new ConflictException(StandardErrorCodes.TENANT_ID_ALREADY_USED.getError(id, why));
     }
 
     private Mono<Tenant> provision(Tenant tenant) {
@@ -354,7 +400,7 @@ public class TenantManager implements TenantManagerInputPort {
                             return purge == null ? Mono.<Void>empty() : purge.purge(t);
                         }))
                         .then(this.tenantIdentityAdapter.deleteTenant(t))
-                        .then(this.tenantRegistryAdapter.deleteTenantById(t.getId())
+                        .then(Mono.defer(() -> this.tenantRegistryAdapter.retireTenantById(t.getId(), this.instantFactory.now()))
                                 .onErrorResume(error -> {
                                     log.error("INCONSISTENCY: realm {} of tenant {} is deleted but its row"
                                             + " s_tenant.tenant could not be. The tenant is unusable:"
