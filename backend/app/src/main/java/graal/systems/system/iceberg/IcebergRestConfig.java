@@ -317,13 +317,9 @@ public class IcebergRestConfig {
     @Bean
     public PolarisReconciler polarisReconciler(PolarisCatalog polarisCatalog,
                                                org.springframework.beans.factory.ObjectProvider<graal.systems.jdbc.cluster.JdbcConnections> connections,
-                                               IcebergRestHandler icebergRestHandler) {
-        return new PolarisReconciler(polarisCatalog, connections, () -> {
-            TenantS3Isolation isolation = icebergRestHandler.isolation();
-            if (isolation != null && isolation.configured()) {
-                isolation.ensureBucketPolicy();
-            }
-        });
+                                               IcebergRestHandler icebergRestHandler, IcebergCatalogs catalogs) {
+        return new PolarisReconciler(polarisCatalog, connections,
+                LakeBucketPolicy.of(catalogs, polarisCatalog.settings(), icebergRestHandler.isolation()));
     }
 
     @Bean
