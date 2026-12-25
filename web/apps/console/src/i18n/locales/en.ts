@@ -30,11 +30,13 @@ import {
   projectDefinitionsEn,
   warehouseManageEn,
 } from './gestures.en';
+import { sqlEndpointEn } from './sql-endpoint.en';
 
 /** Same tree as fr.ts, free values (strings). */
 type DeepStrings<T> = { [K in keyof T]: T[K] extends string ? string : DeepStrings<T[K]> };
 
 export const en: DeepStrings<typeof fr> = {
+  sqlEndpoint: sqlEndpointEn,
   common: {
     appName: 'graal',
     search: 'Search',

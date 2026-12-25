@@ -721,6 +721,7 @@ const CASES: Case[] = [
   },
   // SQL warehouses (paginated `findDataWarehouses`, detail, tables, migrations, log).
   { name: 'warehouses', method: 'GET', path: '/datawarehouses', query: 'page=0&size=20', status: 200 },
+  { name: 'what to type into a BI tool', method: 'GET', path: '/me/sql-endpoint', status: 200 },
   {
     name: 'warehouses of a new tenant',
     method: 'GET',

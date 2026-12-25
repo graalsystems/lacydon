@@ -11,6 +11,7 @@ import { warehouseCreateGuard } from './warehouse-forms';
 import { WAREHOUSE_STATUSES, warehouseEngine, warehouseStatus, declaredEngine } from './warehouse-model';
 import { WarehouseStatusBadge } from './warehouse-status';
 import { EntityRef } from '@/features/references/entity-ref';
+import { ConnectBiTool } from '@/features/data/sql-endpoint/connect-bi-tool';
 
 /**
  * SQL warehouses — list (porting README #73, brief `docs/porting/wave-2/warehouses.md`).
@@ -117,6 +118,7 @@ export function WarehousesPage({ tenantId }: { tenantId: string }) {
       ]}
       defaultSort={{ columnId: 'name', direction: 'asc' }}
       pagination={{ mode: 'server', page, size: WAREHOUSES_PAGE_SIZE, onPageChange: setPage }}
+      secondaryActions={<ConnectBiTool tenantId={tenantId} />}
       primaryAction={{
         label: t('warehouseManage.new'),
         icon: PlusIcon,

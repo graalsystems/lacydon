@@ -426,6 +426,13 @@ export function dataHandlers() {
     }),
 
     // --- SQL warehouses -----------------------------------------------------
+    // ADR 0139: what "Connect a BI tool" shows.
+    http.get(route('/me/sql-endpoint'), () =>
+      HttpResponse.json(
+        { host: 'sql.graal.example', port: 443, catalog: 'iceberg', user_name: 'graal' },
+        { headers: MEDIA('sqlendpoint') },
+      ),
+    ),
     http.get(route('/datawarehouses'), ({ request }) => {
       const url = new URL(request.url);
       const number = Number(url.searchParams.get('page') ?? 0);

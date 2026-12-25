@@ -33,8 +33,10 @@ import {
   projectDefinitionsFr,
   warehouseManageFr,
 } from './gestures.fr';
+import { sqlEndpointFr } from './sql-endpoint.fr';
 
 export const fr = {
+  sqlEndpoint: sqlEndpointFr,
   common: {
     appName: 'graal',
     search: 'Rechercher',
