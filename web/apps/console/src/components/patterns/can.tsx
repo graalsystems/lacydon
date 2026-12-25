@@ -2,6 +2,7 @@
 import { cloneElement, isValidElement, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { cn } from '@/lib/utils';
 import { usePermission, type PermissionVerdict, type ResourceRef } from './permissions';
 
 /**
@@ -40,11 +41,14 @@ export function Can({
   if (mode === 'hide') return <>{fallback}</>;
 
   const reason = verdict.pending ? t('patterns.permissions.checking') : t('patterns.permissions.denied');
-  const disabled = isValidElement(children) ? (
+  const disabled = isValidElement<Record<string, unknown>>(children) ? (
     cloneElement(children as ReactElement<Record<string, unknown>>, {
       disabled: true,
       'aria-disabled': true,
       tabIndex: -1,
+      // `disabled` only styles a <button>. The primary action of most lists is a LINK that looks like a button
+      // (`<Button asChild><Link>`): it led nowhere, and still looked like an action one may click.
+      className: cn(children.props['className'] as string | undefined, 'pointer-events-none opacity-50'),
     })
   ) : (
     <span aria-disabled="true" className="pointer-events-none opacity-50">

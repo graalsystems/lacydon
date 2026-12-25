@@ -3,6 +3,7 @@ import { ServerIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { runtimeEnv } from '@/lib/env';
 import { cn } from '@/lib/utils';
+import { hostedOn } from './hosted-on';
 
 /**
  * Sovereignty badge: shows where the instance runs (values from env.js, never hard-coded).
@@ -29,7 +30,7 @@ export function SovereigntyBadge({
       )}
     >
       <ServerIcon className="size-3 text-primary" aria-hidden />
-      {t('login.hostedOn', { infra: label, country: country ?? env.hostingCountry })}
+      {hostedOn(t, label, country ?? env.hostingCountry)}
     </span>
   );
 }
