@@ -2,6 +2,7 @@ package graal.systems.system.domain;
 
 import java.util.Map;
 
+import graal.systems.system.ManagedBucketStorage;
 import graal.systems.system.ManagedS3Uri;
 
 import graal.systems.system.S3Uri;
@@ -177,7 +178,7 @@ public class BucketManager implements BucketManagerInputPort {
         }
 
         if (bucket.getUri() instanceof ManagedS3Uri managedS3Uri) {
-            String accessKey = tenant.getId() + "-" + bucket.getId();
+            String accessKey = ManagedBucketStorage.accountName(tenant.getId(), bucket.getId());
             String secretKey = RandomStringUtils.randomAlphabetic(60);
 
             managedS3Uri.setPath("s3://" + bucket.getId());
