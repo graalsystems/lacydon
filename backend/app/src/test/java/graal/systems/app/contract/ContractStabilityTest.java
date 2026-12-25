@@ -116,12 +116,14 @@ class ContractStabilityTest {
     // 2026-12-25 (ADR 0133): POST /lake-decisions/{tenantId}/{datawarehouseId}/{question} (decideLakeAccess) and the schemas
     // LakeQuestion, LakeDecision — recounted with the parser (PyYAML) on merged.yaml: 366, 587, 499.
     // ADR 0138, personal tokens: /me/tokens and /users/{userId}/tokens (+4 paths, +5 operations, +2 schemas) — 370, 592, 501.
-    private static final int PATHS = 370;
-    private static final int OPERATIONS = 592;
+    // ADR 0140: GET /connections/kinds (+1 path, +1 operation) and ModuleOptions, ConnectionKind,
+    // ConnectionKindSslMode (+3 schemas) — 371, 593, 504.
+    private static final int PATHS = 371;
+    private static final int OPERATIONS = 593;
     // 2026-11-14 (ADR 0118): DbmateOptions (+1 schema) — 343, 545, 469.
     // 2026-12-12 (ADR 0120): the ecphoria engine — EcphoriaDataStoreOptions, EcphoriaEmbedding, EcphoriaClientKey,
     // EcphoriaExternalClient (+4 schemas, no path) — recounted with the parser (PyYAML) on merged.yaml: 360, 579, 492.
-    private static final int SCHEMAS = 501;
+    private static final int SCHEMAS = 504;
 
     private static final Set<String> HTTP_METHODS =
             Set.of("get", "put", "post", "delete", "patch", "head", "options", "trace");

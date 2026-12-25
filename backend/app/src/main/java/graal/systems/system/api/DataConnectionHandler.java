@@ -64,6 +64,16 @@ public class DataConnectionHandler {
                 .bodyValue(StandardErrorCodes.CONNECTION_NOT_FOUND.getError(id));
     }
 
+    /**
+     * The database kinds of the add-on modules (ADR 0140): the same for every member of every organization, like
+     * the catalog of runtimes. No object of the tenant is in the answer.
+     */
+    public Mono<ServerResponse> findConnectionKinds(ServerRequest request) {
+        return this.tenantWebArgumentResolver.getTenant(request)
+                .flatMap(tenant -> this.connections.findConnectionKinds().collectList())
+                .flatMap(list -> ServerResponse.ok().contentType(DATA_CONNECTION).bodyValue(list));
+    }
+
     public Mono<ServerResponse> findConnections(ServerRequest request) {
         return withProject(request, (tenant, project) -> this.connections.findConnections(tenant, project).collectList()
                 .flatMap(list -> ServerResponse.ok().contentType(DATA_CONNECTION).bodyValue(list)));

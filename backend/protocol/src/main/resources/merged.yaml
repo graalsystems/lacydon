@@ -35627,6 +35627,55 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/ConnectionEgressFlow'
+  '/connections/kinds':
+    get:
+      tags:
+      - connection
+      summary: The database kinds that the installed add-on modules declare
+      description: >-
+        ADR 0140. A connection of type module, and the options of a data warehouse of type module, name one of
+        these kinds in kind. Empty without any module that declares one (the platform's own databases are not
+        listed). The same answer for every member of every organization.
+      operationId: findConnectionKinds
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+        '200':
+          description: The declared kinds, sorted by label
+          content:
+            application/vnd.graal.systems.v1.connection+json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ConnectionKind'
   '/projects/{projectId}/connections':
     get:
       tags:
@@ -45147,6 +45196,7 @@ components:
           sqlserver: '#/components/schemas/SqlServerOptions'
           snowflake: '#/components/schemas/SnowflakeOptions'
           db2: '#/components/schemas/DB2Options'
+          module: '#/components/schemas/ModuleOptions'
           postgresql: '#/components/schemas/PostgreSQLOptions'
       properties:
         type:
@@ -45371,6 +45421,21 @@ components:
             type:
               type: string
               default: db2
+    ModuleOptions:
+      description: >-
+        A database whose kind an add-on module declares (GET /connections/kinds, ADR 0140), as an external data
+        warehouse. kind is required; database and ssl_mode follow what the kind says. The JDBC driver is the
+        one the operator installed; without it, 501 feature_disabled datawarehouse.driver.<kind>.
+      allOf:
+        - $ref: '#/components/schemas/DataWarehouseOptions'
+        - $ref: '#/components/schemas/ExternalOptions'
+        - type: object
+          properties:
+            type:
+              type: string
+              default: module
+            kind:
+              type: string
     MariaDBOptions:
       allOf:
         - $ref: '#/components/schemas/DataWarehouseOptions'
@@ -54119,6 +54184,63 @@ components:
             enum:
             - source
             - destination
+    ConnectionKind:
+      type: object
+      description: A kind of database that an add-on module declares (ADR 0140).
+      properties:
+        id:
+          type: string
+          description: The value of kind
+        label:
+          type: string
+        database:
+          type: string
+          description: Whether a connection names a database
+          enum:
+          - none
+          - optional
+          - required
+        default_port:
+          type: integer
+        default_ssl_mode:
+          type: string
+          description: The mode of a connection without ssl_mode
+        ssl_modes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConnectionKindSslMode'
+        uses:
+          type: array
+          description: >-
+            test (test of a connection), browse (tables and first rows), warehouse (SQL page), jobs (the variables
+            of a connection binding). A declared kind is never a source or a target of a low-code graph.
+          items:
+            type: string
+            enum:
+            - test
+            - browse
+            - warehouse
+            - jobs
+        driver_present:
+          type: boolean
+          description: Whether the JDBC driver is installed
+        driver_instructions:
+          type: string
+          description: What the operator does to install the driver; absent when it is present
+        verified:
+          type: boolean
+          description: False when nobody has run this kind against a real server
+    ConnectionKindSslMode:
+      type: object
+      properties:
+        mode:
+          type: string
+          enum:
+          - disable
+          - require
+          - verify
+        default_port:
+          type: integer
     DataConnection:
       type: object
       required:
@@ -54153,6 +54275,13 @@ components:
           - milvus
           - opensearch
           - ecphoria
+          - module
+        kind:
+          type: string
+          description: >-
+            type module only (required): the identifier of a database kind that an add-on module declares
+            (GET /connections/kinds, ADR 0140). A connection whose kind is no longer declared stays listed and can
+            be deleted; it can not be used.
         project_id:
           type: string
           readOnly: true

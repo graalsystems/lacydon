@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-2026-12-25-connection-kind.xml">
+
+    <!-- ADR 0140: the identifier of the database kind that an add-on module declares, on a connection of
+         type `module`. Null for every other connection. ADDITIVE column; rollback: drop it. -->
+    <changeSet author="graal" id="2026-12-25-connection-kind-1-column">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="data_connection" columnName="kind"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="data_connection">
+            <column name="kind" type="VARCHAR(32)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="data_connection" columnName="kind"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

@@ -27,6 +27,11 @@ public interface ConnectionProbeAdapter {
 
     boolean supports(String type);
 
+    /** Whether the JDBC driver {@code driverClass} is installed, in the image or in the drivers directory. */
+    default boolean hasDriver(String driverClass) {
+        return false;
+    }
+
     /**
      * The destination guard ALONE (policy {@code graal.connections.allowed-cidrs}), without sending anything:
      * the test of an {@code http} connection by a run ({@code ConnectionTestRunInputPort}) goes through it

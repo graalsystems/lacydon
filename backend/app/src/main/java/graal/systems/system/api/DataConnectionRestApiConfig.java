@@ -30,6 +30,8 @@ public class DataConnectionRestApiConfig {
         return RouterFunctions.route()
                 // 2026-11-06: the outbound flows opened by the connections of ALL the projects read (Firewall screen).
                 .GET(Constants.V1 + "/connections/egress-flows", egress::findEgressFlows)
+                // ADR 0140: the database kinds of the add-on modules.
+                .GET(Constants.V1 + "/connections/kinds", handler::findConnectionKinds)
                 .GET(base, handler::findConnections)
                 .POST(base, handler::createConnection)
                 .GET(base + "/{connection_id}", handler::findConnectionById)
