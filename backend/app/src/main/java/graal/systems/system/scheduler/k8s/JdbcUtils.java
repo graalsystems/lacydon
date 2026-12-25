@@ -145,57 +145,6 @@ public abstract class JdbcUtils {
         };
     }
 
-    public static String getListTablesQuery(DataWarehouse dataWarehouse) {
-        Object rawOptions = dataWarehouse.getOptions();
-        if (rawOptions instanceof TrinoOptions) {
-            return """
-                    SHOW TABLES;
-                    """;
-        } else if (rawOptions instanceof StarburstOptions) {
-            return """
-                    SHOW TABLES;
-                    """;
-        } else if (rawOptions instanceof OracleOptions) {
-            return """
-                    SELECT table_name as tablename
-                    FROM all_tables
-                    ORDER BY table_name ASC;
-                    """;
-        } else if (rawOptions instanceof SynapseOptions) {
-            return """
-                    SELECT table_name as tablename
-                    FROM information_schema.tables
-                    WHERE table_type = 'BASE TABLE'
-                    ORDER BY table_name ASC;
-                    """;
-        } else if (rawOptions instanceof PostgreSQLOptions) {
-            return """
-                    SELECT tablename
-                    FROM pg_catalog.pg_tables
-                    WHERE schemaname != 'pg_catalog'
-                    AND schemaname != 'information_schema'
-                    ORDER BY tablename ASC;
-                    """;
-        } else if (rawOptions instanceof SnowflakeOptions) {
-            return """
-                    select table_name as tablename
-                    from information_schema.tables
-                    where table_type = 'BASE TABLE'
-                    order by table_schema,
-                            table_name;
-                    """;
-        }
-        // MySQLOptions / MariaDBOptions / DB2Options: not covered in legacy either.
-        throw new IllegalStateException("Unexpected value: " + dataWarehouse.getOptions().getClass());
-    }
-
-    public static String getColumnTableName(DataWarehouse dataWarehouse) {
-        if (dataWarehouse.getOptions() instanceof SnowflakeOptions) {
-            return "TABLENAME";
-        }
-        return "tablename";
-    }
-
     public static String getDriver(DataWarehouse dataWarehouse) {
         Object rawOptions = dataWarehouse.getOptions();
         if (rawOptions instanceof OracleOptions) {

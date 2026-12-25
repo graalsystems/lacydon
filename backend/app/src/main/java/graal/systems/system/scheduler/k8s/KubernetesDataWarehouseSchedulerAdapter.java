@@ -12,7 +12,6 @@ package graal.systems.system.scheduler.k8s;
  */
 
 import graal.systems.system.*;
-import graal.systems.system.Table;
 import graal.systems.system.adapter.DataWarehouseSchedulerAdapter;
 import graal.systems.system.adapter.IdentityRepositoryAdapter;
 import graal.systems.system.adapter.MetaRepositoryAdapter;
@@ -37,13 +36,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
-import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
-import java.sql.*;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
@@ -113,33 +110,6 @@ public class KubernetesDataWarehouseSchedulerAdapter implements DataWarehouseSch
                             .subscribeOn(Schedulers.boundedElastic());
                 })
                 .then();
-    }
-
-    @Override
-    public Flux<Table> findTables(Tenant tenant, DataWarehouse dataWarehouse, Secret password) {
-        String url = JdbcUtils.getUrl(dataWarehouse, tenant, this.sharedPublicUrlsUtils);
-
-        List<Table> tables = new ArrayList<>();
-
-        try (Connection conn = DriverManager.getConnection(url, dataWarehouse.getUsername(), new String(Base64.getDecoder().decode(password.getData()), StandardCharsets.UTF_8));
-             Statement stmt = conn.createStatement();
-
-             ResultSet rs = stmt.executeQuery(JdbcUtils.getListTablesQuery(dataWarehouse))) {
-
-            String columnTableName = JdbcUtils.getColumnTableName(dataWarehouse);
-
-            while (rs.next()) {
-                String tablename = rs.getString(columnTableName);
-                Table table = new Table();
-                table.setName(tablename);
-                tables.add(table);
-            }
-        } catch (SQLException e) {
-            log.warn("Can not list tables", e);
-            return Flux.error(e);
-        }
-
-        return Flux.fromIterable(tables);
     }
 
     @Override

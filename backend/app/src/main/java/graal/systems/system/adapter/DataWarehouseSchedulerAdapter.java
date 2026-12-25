@@ -13,11 +13,9 @@ package graal.systems.system.adapter;
 
 import graal.systems.system.DataWarehouse;
 import graal.systems.system.PagedLogs;
-import graal.systems.system.Table;
 import graal.systems.core.FirewallRule;
 import graal.systems.core.Secret;
 import graal.systems.core.Tenant;
-import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.util.List;
@@ -37,6 +35,4 @@ public interface DataWarehouseSchedulerAdapter {
     Mono<String> findStatus(Tenant tenant, DataWarehouse dataWarehouse);
 
     Mono<Void> update(Tenant tenant, DataWarehouse dataWarehouse);
-
-    Flux<Table> findTables(Tenant tenant, DataWarehouse dataWarehouse, Secret password);
 }
