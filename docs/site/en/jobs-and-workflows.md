@@ -108,6 +108,42 @@ Complete walkthroughs, commands and expected output included:
 [a dbt project](/en/docs/data-platform/guides/dbt-project),
 [understand a failed run](/en/docs/data-platform/guides/debug-failed-run).
 
+## Keep, copy or move a project
+
+The definitions of a project can leave the platform as a zip of JSON files, one per connection, job, workflow and
+trigger, and come back: into the same project, another one, or another installation. In the console, open the settings
+of the project. From a terminal:
+
+```bash
+graalctl api /projects/<PROJECT_ID>/export > definitions.zip
+graalctl api -X POST /projects/<PROJECT_ID>/imports/project -d @definitions.zip      # the plan, nothing is written
+graalctl api -X POST /projects/<PROJECT_ID>/imports/project -d @definitions.zip \
+  -q dry_run=false -q expected=<digest of the plan>
+```
+
+The files are made to be kept in git. Where one object cites another, you read its name (`@{job:load-orders}`), never an
+identifier. At import, each name is looked up with your rights. If something is missing, or if two objects have the same
+name, nothing is written and the plan says which. Objects are then written one by one: the import stops at the first
+refusal and says what was written. It also stops if the connection to the caller is lost. Read the plan again to see
+what remains.
+
+Schedules do not start by default: a new job or workflow arrives without its time schedule, and a new trigger on
+arriving files arrives disabled. Add `-q start_schedules=true` to write them as they are in the archive.
+
+What the archive does **not** hold:
+
+- runs, logs, sessions and their results;
+- secret values, Kerberos identities, the signing secret of a webhook trigger;
+- endpoints, workspaces and experiments;
+- buckets, warehouses, streams, data stores, infrastructures, devices, identities, users and groups: the definitions
+  cite them by name, and they must exist where you import;
+- the code files of libraries: they are cited by file name and must be uploaded there first.
+
+**Read the files before you share them.** A password typed in clear is exported as it was typed, wherever it is: a
+script, an argument, an environment variable, a setting of the job (a storage key in the Spark properties, for
+example), the address, the parameters, a header or the body of an HTTP step. So is a notification URL that carries a
+token.
+
 ## Go further
 
 - [Orchestration](/en/platform/orchestration), the site page
