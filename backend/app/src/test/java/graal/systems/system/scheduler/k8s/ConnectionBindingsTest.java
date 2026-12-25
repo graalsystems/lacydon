@@ -705,4 +705,23 @@ class ConnectionBindingsTest {
         grant(Scope.of(CommonActions.BUCKET, "b-1", CommonActions.BUCKET_EDIT));
         assertThat(byName(resolve(job(new ConnectionBinding("lac", "destination", "LAKE"))))).containsKey("LAKE_SECRET_ACCESS_KEY");
     }
+
+    @Test
+    @DisplayName("ADR 0140: a connection whose kind no module declares, or not offered to jobs, is refused before its secret is read")
+    void declaredKindRefused() {
+        DataConnection c = database("sales", DataConnection.MODULE, "db.example.com", 3306);
+        c.setKind(com.example.addon.SampleDatabaseKind.ID);
+        grantSecret("s-sales");
+        storeSecret("s-sales", PASSWORD, "db.example.com:3306");
+        Job job = job(new ConnectionBinding("sales", "source", "SRC"));
+        assertThatThrownBy(() -> resolve(job)).hasMessageContaining("RUN_CONNECTION_INVALID")
+                .hasMessageContaining("not declared by any installed module");
+
+        ConnectionBindings jobsOff = resolver();
+        jobsOff.setDatabaseKinds(new graal.systems.system.DatabaseKinds(List.of(com.example.addon.SampleDatabaseKind.mariadb()
+                .withUses(java.util.EnumSet.of(graal.systems.core.extension.DatabaseKind.Use.TEST)))));
+        assertThatThrownBy(() -> jobsOff.resolve(this.tenant, job, new JobRun()).block(Duration.ofSeconds(5)))
+                .hasMessageContaining("RUN_CONNECTION_INVALID").hasMessageContaining("not offered to jobs");
+        verify(this.secrets, never()).findSecretById(any(), anyString());
+    }
 }

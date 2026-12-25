@@ -18,6 +18,7 @@ import graal.systems.system.ConnectionBinding;
 import graal.systems.system.ConnectionBindingRules;
 import graal.systems.system.ConnectionBindingRules.Kind;
 import graal.systems.system.DataConnection;
+import graal.systems.system.DatabaseKinds;
 import graal.systems.system.DataWarehouse;
 import graal.systems.system.ExternalDataWarehouseOptions;
 import graal.systems.system.Job;
@@ -426,6 +427,14 @@ public class ConnectionBindings {
     // ── Bases ──────────────────────────────────────────────────────────────────────────────────
 
     /** {@code /datawarehouse/read} of the job's IDENTITY on the warehouse the connection designates, otherwise refusal. */
+    /** ADR 0140: the database kinds of the add-on modules; none in the tests that build this class by hand. */
+    private DatabaseKinds databaseKinds = DatabaseKinds.NONE;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setDatabaseKinds(DatabaseKinds databaseKinds) {
+        this.databaseKinds = databaseKinds;
+    }
+
     private Mono<Void> warehouseReadable(Tenant tenant, Job job, int index, DataConnection c) {
         Supplier<RuntimeException> refusal = () -> refused("connection_bindings[" + index + "]: connection " + c.getId()
                 + " designates the data warehouse " + c.getDataWarehouseId() + ", which the identity of job " + job.getId()
@@ -468,6 +477,14 @@ public class ConnectionBindings {
     }
 
     private Mono<Resolved> database(Tenant tenant, Job job, int index, ConnectionBinding b, DataConnection c, DataWarehouse dw) {
+        if (DataConnection.MODULE.equals(c.getType())) {
+            try {
+                // Refused BEFORE the secret is read: a kind nobody declares, or one that is not offered to jobs.
+                this.databaseKinds.jobAddress(c);
+            } catch (IllegalArgumentException e) {
+                return Mono.error(refused("connection_bindings[" + index + "]: connection " + c.getId() + ": " + e.getMessage()));
+            }
+        }
         DataConnection target = copy(c);
         String certificate = null;
         if (dw != null) {
@@ -494,7 +511,7 @@ public class ConnectionBindings {
             // (review of 2026-11-05, option A). No exception.
             password = this.secrets.boundSecret(tenant, job, c.getSecretId(), destination, () -> secretRefused(job, index, c, destination));
         }
-        return password.map(pw -> new Resolved(databaseVariables(b, target, pw.isEmpty() ? null : pw, pinnedCertificate),
+        return password.map(pw -> new Resolved(databaseVariables(b, target, pw.isEmpty() ? null : pw, pinnedCertificate, this.databaseKinds),
                 dw == null || destination == null ? Set.of() : Set.of(destination)));
     }
 
@@ -503,6 +520,12 @@ public class ConnectionBindings {
      * database). Static for tests: no read, no permission.
      */
     static List<Variable> databaseVariables(ConnectionBinding b, DataConnection c, String password, String certificate) {
+        return databaseVariables(b, c, password, certificate, DatabaseKinds.NONE);
+    }
+
+    static List<Variable> databaseVariables(ConnectionBinding b, DataConnection c, String password, String certificate,
+                                            DatabaseKinds kinds) {
+        boolean declared = DataConnection.MODULE.equals(c.getType());
         String p = b.getPrefix();
         List<Variable> v = new ArrayList<>();
         String host = c.getHost().strip();
@@ -511,7 +534,7 @@ public class ConnectionBindings {
         String user = StringUtils.trimToNull(c.getUsername());
         String sslMode = libpqSslMode(c.getSslMode());
         String certificatePath = certificate == null ? null : MOUNT + "/" + ConnectionBindingRules.name(p, "SSLROOTCERT") + ".pem";
-        plain(v, p, "TYPE", c.getType());
+        plain(v, p, "TYPE", declared ? c.getKind() : c.getType());
         plain(v, p, "ROLE", b.getRole());
         plain(v, p, "HOST", host);
         plain(v, p, "PORT", String.valueOf(port));
@@ -524,6 +547,11 @@ public class ConnectionBindings {
         }
         if (password != null) {
             v.add(new Variable(ConnectionBindingRules.name(p, "PASSWORD"), password, Kind.SECRET));
+        }
+        if (declared) {
+            // ADR 0140: no _URL nor _CREDENTIALS, whose scheme only a client of that database could tell.
+            plain(v, p, "JDBC_URL", kinds.jobAddress(c));
+            return v;
         }
         String dsn = dsn(c.getType(), host, port, database, user, password, sslMode, certificatePath);
         // The DSN carries the password: to the run's Secret, always (even without a password, the rule stays simple).

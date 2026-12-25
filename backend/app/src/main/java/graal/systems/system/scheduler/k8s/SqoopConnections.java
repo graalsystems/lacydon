@@ -11,6 +11,7 @@ package graal.systems.system.scheduler.k8s;
 
 import graal.systems.core.Tenant;
 import graal.systems.system.DataConnection;
+import graal.systems.system.DatabaseKinds;
 import graal.systems.system.Job;
 import graal.systems.system.JobRun;
 import graal.systems.system.OracleOptions;
@@ -98,6 +99,14 @@ public class SqoopConnections {
     }
 
     /** Empty for any other type, or for an original line whose destination is not declared. */
+    /** ADR 0140: the database kinds of the add-on modules; none in the tests that build this class by hand. */
+    private DatabaseKinds databaseKinds = DatabaseKinds.NONE;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setDatabaseKinds(DatabaseKinds databaseKinds) {
+        this.databaseKinds = databaseKinds;
+    }
+
     public Mono<Optional<Resolved>> resolve(Tenant tenant, Job job, JobRun run) {
         if (!(job.getOptions() instanceof SqoopOptions sqoop)) {
             return Mono.just(Optional.empty());
@@ -132,7 +141,7 @@ public class SqoopConnections {
                 .flatMap(c -> {
                     String url;
                     try {
-                        url = jdbcUrl(c);
+                        url = jdbcUrl(c, this.databaseKinds);
                     } catch (IllegalArgumentException e) {
                         return Mono.error(StandardErrorCodes.INVALID_DEFINITION.wrapAsException("connection_id: " + e.getMessage()));
                     }
@@ -149,6 +158,17 @@ public class SqoopConnections {
      * INFILE.
      */
     static String jdbcUrl(DataConnection c) {
+        return jdbcUrl(c, DatabaseKinds.NONE);
+    }
+
+    static String jdbcUrl(DataConnection c, DatabaseKinds kinds) {
+        if (DataConnection.MODULE.equals(c.getType())) {
+            // ADR 0140: the address of the kind carries its settings. The driver is the job's business.
+            if (StringUtils.isBlank(c.getHost())) {
+                throw new IllegalArgumentException("connection " + c.getId() + " has no host");
+            }
+            return kinds.jobAddress(c);
+        }
         if (!c.relational()) {
             throw new IllegalArgumentException("connection " + c.getId() + " is of type " + c.getType()
                     + ", a database is expected (postgresql, mysql, mariadb, sqlserver, oracle)");
