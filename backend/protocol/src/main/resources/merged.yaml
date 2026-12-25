@@ -16495,7 +16495,9 @@ paths:
         (trino type) or by the external engine over JDBC (read-only connection). Requires
         /datawarehouse/read on the datawarehouse. `limit` is the page size (server maximum
         applies), `page` starts at 0; `truncated` tells that more rows follow. A query that reads
-        a table outside the datawarehouse is refused (400 DATAWAREHOUSE_QUERY_FORBIDDEN). An engine
+        a table outside the datawarehouse is refused (400 DATAWAREHOUSE_QUERY_FORBIDDEN). Without the
+        catalog right on the organization, a dedicated Trino runs a query only when the caller reads every table it
+        names; otherwise 403 DATAWAREHOUSE_TABLE_FORBIDDEN, the same whether the table exists or not. An engine
         not available on this installation answers 501 feature_disabled.
       operationId: queryDataWarehouse
       parameters:

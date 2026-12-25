@@ -138,7 +138,9 @@ class TableStatisticsBoundsTest {
         this.table.setTechnicalName("ventes");
         this.table.setEngine(new TableEngine("iceberg", "t_t_a", "ventes"));
         this.rbac = mock(RbacService.class);
-        // /catalog/read on the layer: granted (the catalog reader)
+        // /catalog/read on the table: granted (the catalog reader)
+        when(this.rbac.grantedResources(any(Tenant.class), anyString(), anyString()))
+                .thenReturn(Mono.just(graal.systems.security.rbac.GrantedResources.ALL));
         when(this.rbac.doIfPermission(any(Tenant.class), anyString(), anyString(), anyString(), any(Mono.class)))
                 .thenAnswer(inv -> inv.getArgument(4));
     }

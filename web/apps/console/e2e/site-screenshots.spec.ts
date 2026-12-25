@@ -358,7 +358,7 @@ const SCENES: Scene[] = [
     path: `/${TENANT}/roles`,
     ready: async (page) => {
       await expect(page.getByTestId('roles-list')).toBeVisible();
-      await expect(page.getByTestId('roles-list-range')).toContainText('5');
+      await expect(page.getByTestId('roles-list-range')).toContainText('8');
     },
   },
   {

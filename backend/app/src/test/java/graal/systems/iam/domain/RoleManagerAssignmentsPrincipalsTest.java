@@ -71,7 +71,8 @@ class RoleManagerAssignmentsPrincipalsTest {
         when(this.rbac.doIfPermission(any(Tenant.class), anyString(), anyString(), anyString(), org.mockito.ArgumentMatchers.<Flux<Object>>any()))
                 .thenAnswer(call -> call.getArgument(4));
         this.manager = new RoleManager(this.roles, new DefaultInstantFactory(), this.rbac, userRepository, groupRepository,
-                identityRepository, applicationRepository, mock(graal.systems.iam.adapter.ResourceRegistryAdapter.class));
+                identityRepository, applicationRepository,
+                mock(graal.systems.iam.adapter.ResourceRegistryAdapter.class, org.mockito.Mockito.CALLS_REAL_METHODS));
         this.logs.start();
         ((Logger) LoggerFactory.getLogger(RoleManager.class)).addAppender(this.logs);
     }

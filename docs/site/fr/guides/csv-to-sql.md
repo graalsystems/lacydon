@@ -209,6 +209,7 @@ de lecture** (`SELECT`, `WITH`, `SHOW`, `DESCRIBE`, `EXPLAIN`).
 | `FileNotFoundError: /workspace/ventes.csv`                  | Le CSV n'est pas dans `libraries` du job, ou n'a pas ce nom à l'envoi                                     |
 | `501 feature_disabled` sur `POST /datawarehouses`           | Pas d'`infrastructure_id` : le Trino est toujours dédié à votre organisation                             |
 | `400 DATAWAREHOUSE_QUERY_FORBIDDEN`                          | La requête lit une table hors de l'entrepôt, ou ce n'est pas une instruction de lecture                  |
+| `403 DATAWAREHOUSE_TABLE_FORBIDDEN`                          | Vous ne pouvez pas lire l'une des tables de la requête, ou elle n'existe pas                             |
 | Les types de colonnes ne sont pas ceux attendus             | pandas devine les types du CSV : précisez `dtype=` dans `read_csv`, ou convertissez avant `write_table` |
 
 ## Aller plus loin

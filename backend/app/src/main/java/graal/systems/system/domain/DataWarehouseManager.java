@@ -11,6 +11,8 @@ package graal.systems.system.domain;
  * #L%
  */
 
+import java.util.function.Function;
+import graal.systems.core.catalog.TableEngine;
 import com.opencsv.CSVParser;
 import com.opencsv.CSVParserBuilder;
 import com.opencsv.CSVReader;
@@ -127,6 +129,18 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
      */
     public static final String PLATFORM_TRINO_FEATURE = "datawarehouse.trino-platform";
 
+    /** The catalog's view of who reads which table (ADR 0131); absent: nobody reads less than the whole lake. */
+    private ReadableTablesAdapter readableTables;
+
+    @Autowired(required = false)
+    void setReadableTables(ReadableTablesAdapter readableTables) {
+        this.readableTables = readableTables;
+    }
+
+    /** The engine catalog of the tenant's lake, as {@code JdbcDataWarehouseSqlAdapter} names it. */
+    @Value("${graal.datawarehouse.trino.catalog:iceberg}")
+    private String lakeCatalog = "iceberg";
+
     static boolean isStarburst(DataWarehouse dataWarehouse) {
         return dataWarehouse.getOptions() instanceof StarburstOptions;
     }
@@ -141,11 +155,25 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
         if (missing != null) {
             return Flux.error(new FeatureDisabledException(missing));
         }
-        return engineSecret(tenant, dataWarehouse)
+        Flux<Table> tables = engineSecret(tenant, dataWarehouse)
                 .map(Optional::of)
                 .defaultIfEmpty(Optional.empty())
                 .flatMapMany(password -> this.dataWarehouseSqlAdapter.findTables(tenant, dataWarehouse, password.orElse(null)))
                 .onErrorResume(e -> startingInsteadOf(tenant, dataWarehouse, e).flatMapMany(Flux::error));
+        if (!DataWarehouseEngines.isDedicatedTrino(dataWarehouse)) {
+            return tables;
+        }
+        // ADR 0131: the list follows the SQL rule. A partial reader gets the catalog's list, not the engine's.
+        return ifLakeReader(tenant, tables.collectList(), readable -> Mono.just(readable.stream()
+                .filter(t -> this.lakeCatalog.equals(t.catalog()))
+                .sorted(java.util.Comparator.comparing(TableEngine::namespace).thenComparing(TableEngine::name))
+                .map(t -> {
+                    Table table = new Table();
+                    table.setName(t.catalog() + "." + t.namespace() + "." + t.name());
+                    return table;
+                })
+                .toList()))
+                .flatMapIterable(list -> list);
     }
 
     /** What the client advises to wait before replaying a query refused because the engine is starting. */
@@ -218,19 +246,35 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                                 .defaultIfEmpty(Optional.empty())
                                 .flatMap(password -> this.dataWarehouseSqlAdapter.query(tenant, dataWarehouse, password.orElse(null), statement, page, size))
                                 .onErrorResume(e -> startingInsteadOf(tenant, dataWarehouse, e).flatMap(Mono::error));
-                        return DataWarehouseEngines.isDedicatedTrino(dataWarehouse) ? ifLakeReader(tenant, run) : run;
+                        if (!DataWarehouseEngines.isDedicatedTrino(dataWarehouse)) {
+                            return run;
+                        }
+                        return ifLakeReader(tenant, run, readable -> engineSecret(tenant, dataWarehouse)
+                                .map(Optional::of)
+                                .defaultIfEmpty(Optional.empty())
+                                .flatMap(password -> this.dataWarehouseSqlAdapter.queryRestricted(tenant, dataWarehouse, password.orElse(null),
+                                        statement, page, size, readable))
+                                .onErrorResume(e -> startingInsteadOf(tenant, dataWarehouse, e).flatMap(Mono::error)));
                     }));
         });
     }
 
     /**
      * A dedicated Trino reads the lake ({@code iceberg} catalog) under the ENGINE's principal, not the caller's:
-     * {@code /datawarehouse/read} says nothing about the permission to read the tables. The caller's permission
-     * on the tenant's catalog ({@code /catalog/read}) is therefore required BEFORE any query (ADR 0113); without
-     * it, 403.
+     * {@code /datawarehouse/read} says nothing about the permission to read the tables (ADR 0113). With
+     * {@code /catalog/read} on the tenant, {@code run} as it is, at the cost of that one check. Without it, the
+     * tables the caller reads (ADR 0131) go to {@code restricted}; none at all: 403.
      */
-    Mono<DataWarehouseQueryResult> ifLakeReader(Tenant tenant, Mono<DataWarehouseQueryResult> run) {
-        return this.rbacService.doIfPermission(tenant, CommonActions.TENANT, tenant.getId(), CommonActions.CATALOG_READ, run);
+    <T> Mono<T> ifLakeReader(Tenant tenant, Mono<T> run, Function<Set<TableEngine>, Mono<T>> restricted) {
+        return this.rbacService.hasPermission(tenant, CommonActions.TENANT, tenant.getId(), CommonActions.CATALOG_READ)
+                .flatMap(wholeLake -> wholeLake ? run : readableTables(tenant).flatMap(readable -> readable.isEmpty()
+                        // Known to be refused: this records the refusal and builds the usual 403.
+                        ? this.rbacService.doIfPermission(tenant, CommonActions.TENANT, tenant.getId(), CommonActions.CATALOG_READ, run)
+                        : restricted.apply(readable)));
+    }
+
+    private Mono<Set<TableEngine>> readableTables(Tenant tenant) {
+        return this.readableTables == null ? Mono.just(Set.of()) : this.readableTables.readableByCaller(tenant);
     }
 
     /** The password of an EXTERNAL engine, opened under the system identity; empty for Trino. */

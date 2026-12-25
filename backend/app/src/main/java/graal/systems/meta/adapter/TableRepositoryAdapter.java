@@ -22,6 +22,19 @@ public interface TableRepositoryAdapter {
 
     Flux<Table> findTables(Tenant tenant, Layer layer, Database database);
 
+    /** The tables of the database that are in {@code resourceIds}: the filter is in the query. */
+    Flux<Table> findVisibleTables(Tenant tenant, Layer layer, Database database, java.util.Set<String> resourceIds);
+
+    /**
+     * The engine references of the ACTIVE tables the grant covers, directly or through their database or layer.
+     * A table marked dropped grants nothing to the engine.
+     */
+    Flux<graal.systems.core.catalog.TableEngine> findEngineTables(Tenant tenant, graal.systems.security.rbac.GrantedResources granted);
+
+    /** Is this engine table one of {@link #findEngineTables}? One query on that table. */
+    Mono<Boolean> existsEngineTable(Tenant tenant, graal.systems.core.catalog.TableEngine table,
+                                   graal.systems.security.rbac.GrantedResources granted);
+
     Mono<Table> findTableByIdOrName(Tenant tenant, Layer layer, Database database, String idOrName);
 
     Mono<Table> createTable(Tenant tenant, Layer layer, Database database, Table table);
@@ -33,7 +46,7 @@ public interface TableRepositoryAdapter {
     /**
      * F5.3 (lot L07), redone on 2026-10-19: full-text and substring search (name, technical name,
      * description, tags, glossary terms, column names) with facet filters. The RBAC filter
-     * ({@code query.readableLayerIds()}) is IN the query: the limit applies to readable tables.
+     * ({@code query.readable()}) is IN the query: the limit applies to readable tables.
      */
     Flux<graal.systems.meta.TableSearchResult> searchTables(Tenant tenant, graal.systems.meta.TableSearchQuery query, int limit);
 

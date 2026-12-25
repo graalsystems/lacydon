@@ -67,8 +67,8 @@ public class TableInsightsManager implements TableInsightsInputPort {
     }
 
     /** The engine reference of the table, in the tenant's namespace; the explicit error otherwise. */
-    private Mono<TableEngine> engine(Tenant tenant, Layer layer, Table table) {
-        return this.rbacService.doIfPermission(tenant, CommonActions.CATALOG, layer.getId(), CommonActions.CATALOG_READ, Mono.defer(() -> {
+    private Mono<TableEngine> engine(Tenant tenant, Layer layer, Database database, Table table) {
+        return onTable(tenant, layer, database, table, Mono.defer(() -> {
             TableEngine engine = table.getEngine();
             if (engine == null) {
                 return Mono.error(StandardErrorCodes.TABLE_WITHOUT_ENGINE.wrapAsException(table.getTechnicalName()));
@@ -87,6 +87,14 @@ public class TableInsightsManager implements TableInsightsInputPort {
         }));
     }
 
+    /** {@code /catalog/read} on the table, its database, its layer or the tenant (ADR 0131). */
+    private <T> Mono<T> onTable(Tenant tenant, Layer layer, Database database, Table table, Mono<T> work) {
+        return this.rbacService.grantedResources(tenant, CommonActions.CATALOG, CommonActions.CATALOG_READ)
+                .flatMap(granted -> granted.covers(layer.getId(), database.getId(), table.getId()) ? work
+                        : this.rbacService.doIfPermission(tenant, CommonActions.CATALOG, layer.getId(), CommonActions.CATALOG_READ,
+                        Mono.empty()));
+    }
+
     private static NothingWrittenException gone(Table table) {
         return new NothingWrittenException(StandardErrorCodes.TABLE_NOT_FOUND.getError(table.getTechnicalName()));
     }
@@ -94,14 +102,14 @@ public class TableInsightsManager implements TableInsightsInputPort {
     @Override
     public Flux<TableSnapshot> snapshots(Tenant tenant, Layer layer, Database database, Table table, int limit) {
         int bounded = Math.min(Math.max(limit, 1), MAX_SNAPSHOTS);
-        return engine(tenant, layer, table).flatMapMany(engine -> technical().loadTable(tenant, engine.namespace(), engine.name())
+        return engine(tenant, layer, database, table).flatMapMany(engine -> technical().loadTable(tenant, engine.namespace(), engine.name())
                 .switchIfEmpty(Mono.error(() -> gone(table)))
                 .thenMany(technical().snapshots(tenant, engine.namespace(), engine.name(), bounded)));
     }
 
     @Override
     public Mono<TableStatistics> statistics(Tenant tenant, Layer layer, Database database, Table table) {
-        return engine(tenant, layer, table).flatMap(engine -> technical().statistics(tenant, engine.namespace(), engine.name())
+        return engine(tenant, layer, database, table).flatMap(engine -> technical().statistics(tenant, engine.namespace(), engine.name())
                 .switchIfEmpty(Mono.error(() -> gone(table)))
                 .flatMap(stats -> boundsAllowed(tenant).map(allowed -> allowed ? stats : stats.withoutBounds())));
     }
@@ -123,7 +131,7 @@ public class TableInsightsManager implements TableInsightsInputPort {
     @Override
     public Mono<TablePreview> preview(Tenant tenant, Layer layer, Database database, Table table, int limit) {
         int bounded = Math.min(Math.max(limit, 1), MAX_PREVIEW);
-        return engine(tenant, layer, table).flatMap(engine -> {
+        return engine(tenant, layer, database, table).flatMap(engine -> {
             TablePreviewAdapter adapter = this.previews.getIfAvailable();
             if (adapter == null) {
                 return Mono.error(new FeatureDisabledException("catalog.preview"));
@@ -134,7 +142,6 @@ public class TableInsightsManager implements TableInsightsInputPort {
 
     @Override
     public Mono<Map<String, Object>> usage(Tenant tenant, Layer layer, Database database, Table table) {
-        return this.rbacService.doIfPermission(tenant, CommonActions.CATALOG, layer.getId(), CommonActions.CATALOG_READ,
-                Mono.error(new FeatureDisabledException("catalog.usage")));
+        return onTable(tenant, layer, database, table, Mono.error(new FeatureDisabledException("catalog.usage")));
     }
 }

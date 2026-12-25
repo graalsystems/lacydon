@@ -19,10 +19,13 @@ export function RevokeButton({
   tenantId,
   row,
   testId,
+  permissionOn,
 }: {
   tenantId: string;
   row: ContractAssignmentRow;
   testId?: string;
+  /** Where the caller holds `/<type>/grant`, when the right comes from a parent of the resource. */
+  permissionOn?: { type: string; id: string };
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -36,7 +39,7 @@ export function RevokeButton({
     <>
       <Can
         permission={`/${resourceType}/grant`}
-        resource={{ type: resourceType, id: resourceId }}
+        resource={permissionOn ?? { type: resourceType, id: resourceId }}
         mode="disable"
       >
         <Button

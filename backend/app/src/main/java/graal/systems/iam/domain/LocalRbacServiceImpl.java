@@ -12,6 +12,7 @@ package graal.systems.iam.domain;
  */
 
 import graal.systems.security.rbac.AbstractRbacService;
+import graal.systems.security.rbac.ResourceGrant;
 import graal.systems.security.rbac.Scope;
 import graal.systems.core.RoleAssignment;
 import graal.systems.core.Tenant;
@@ -66,6 +67,11 @@ public class LocalRbacServiceImpl extends AbstractRbacService {
     @Override
     public Mono<Long> forgetPrincipal(Tenant tenant, String principalType, String principalId) {
         return this.roleRepositoryAdapter.deleteRoleAssignmentsOfPrincipal(tenant, principalType, principalId);
+    }
+
+    @Override
+    protected Flux<ResourceGrant> grantsOf(Tenant tenant, String principalType, String principalId, String resourceType) {
+        return this.roleRepositoryAdapter.findGrantsForPrincipal(tenant, principalType, principalId, resourceType);
     }
 
     @Override

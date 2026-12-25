@@ -12,6 +12,7 @@ import {
 } from './catalog-db';
 import { dataDb, type MockTable } from './data-db';
 import { applyPatch } from './db';
+import { forbiddenFor, lakeReadRefused } from './no-admin';
 
 /**
  * MSW handlers of **catalog governance** (2026-10-19, contract 929e8437): synchronization
@@ -96,6 +97,7 @@ export function catalogueHandlers() {
     }),
 
     http.get(route(`${TABLE}/preview`), ({ params, request }) => {
+      if (lakeReadRefused()) return forbiddenFor('/catalog/read');
       const table = engineTable(params);
       if (table instanceof Response) return table;
       const raw = new URL(request.url).searchParams.get('limit');

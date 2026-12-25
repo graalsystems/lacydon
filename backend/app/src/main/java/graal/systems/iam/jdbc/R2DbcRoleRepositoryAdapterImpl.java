@@ -11,6 +11,7 @@ package graal.systems.iam.jdbc;
  * #L%
  */
 
+import graal.systems.security.rbac.ResourceGrant;
 import graal.systems.core.NothingWrittenException;
 import graal.systems.iam.StandardErrorCodes;
 import tools.jackson.core.type.TypeReference;
@@ -438,6 +439,33 @@ public class R2DbcRoleRepositoryAdapterImpl implements RoleRepositoryAdapter {
                 .bind("resource_type", resourceType)
                 .bind("resource_id", resourceId)
                 .map(r -> r.get("res", String.class))
+                .all();
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public Flux<ResourceGrant> findGrantsForPrincipal(Tenant tenant, String principalType, String principalId, String resourceType) {
+        return this.databaseClient
+                .sql("""
+                        select ra.resource_type, ra.resource_id, a.permission
+                        from s_iam.role_assignment as ra
+                        join s_iam.permission as a on a.role_id = ra.role_id
+                        where ra.tenant_id = :tenant_id
+                        and ra.principal_id = :principal_id
+                        and ra.principal_type = :principal_type
+                        and (
+                            ra.resource_type = :resource_type
+                            or
+                            (ra.resource_type = 'tenant' and ra.resource_id = :tenant_id)
+                        )
+                        and a.permission is not null
+                        """)
+                .bind("tenant_id", tenant.getId())
+                .bind("principal_id", principalId)
+                .bind("principal_type", principalType)
+                .bind("resource_type", resourceType)
+                .map((row, meta) -> new ResourceGrant(row.get("resource_type", String.class), row.get("resource_id", String.class),
+                        row.get("permission", String.class)))
                 .all();
     }
 

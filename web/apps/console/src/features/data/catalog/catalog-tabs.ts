@@ -3,9 +3,9 @@ import type { CatalogLevel } from './catalog-api';
 
 /**
  * Tabs of the detail of a catalog entry. The active tab lives in the URL (`?tab=`).
- *   - catalog (layer) and database: Contents (the children), Summary, Definition;
+ *   - catalog (layer) and database: Contents (the children), Summary, Access, Definition;
  *   - table (Unity Catalog Explorer / DataHub standard, 2026-10-19): Overview, Schema,
- *     Preview, Statistics, History, Lineage, Usages, Definition;
+ *     Preview, Statistics, History, Lineage, Usages, Access, Definition;
  *   - field: Summary, Definition (no children).
  */
 export const CATALOG_TABS = [
@@ -18,6 +18,7 @@ export const CATALOG_TABS = [
   'history',
   'lineage',
   'usage',
+  'access',
   'definition',
 ] as const;
 export type CatalogTab = (typeof CATALOG_TABS)[number];
@@ -30,6 +31,7 @@ export const TABLE_TABS: CatalogTab[] = [
   'history',
   'lineage',
   'usage',
+  'access',
   'definition',
 ];
 
@@ -41,7 +43,7 @@ export const tabsFor = (level: CatalogLevel): CatalogTab[] =>
     ? TABLE_TABS
     : level === 'field'
       ? ['summary', 'definition']
-      : ['content', 'summary', 'definition'];
+      : ['content', 'summary', 'access', 'definition'];
 
 export const defaultCatalogTab = (level: CatalogLevel): CatalogTab =>
   level === 'table' ? 'overview' : level === 'field' ? 'summary' : 'content';

@@ -13,12 +13,16 @@ package graal.systems.system.adapter;
 
 import graal.systems.core.Secret;
 import graal.systems.core.Tenant;
+import graal.systems.core.catalog.TableEngine;
 import graal.systems.system.DataWarehouse;
 import graal.systems.system.DataWarehouseQueryResult;
 import graal.systems.system.SqlStatement;
+import graal.systems.system.StandardErrorCodes;
 import graal.systems.system.Table;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+
+import java.util.Set;
 
 /**
  * The SQL engines of a warehouse, as seen by the domain (ADR 0020, ADR 0021 D-O12).
@@ -49,6 +53,16 @@ public interface DataWarehouseSqlAdapter {
 
     /** The warehouse tables ({@code password}: opened secret of an external engine, otherwise {@code null}). */
     Flux<Table> findTables(Tenant tenant, DataWarehouse dataWarehouse, Secret password);
+
+    /**
+     * {@code query} for a caller who reads some tables of the lake only (ADR 0131), on a dedicated Trino: the
+     * statement runs only if every table it names is in {@code readable}; {@code SHOW TABLES} lists them. Refused
+     * by default.
+     */
+    default Mono<DataWarehouseQueryResult> queryRestricted(Tenant tenant, DataWarehouse dataWarehouse, Secret password,
+                                                           SqlStatement statement, int page, int size, Set<TableEngine> readable) {
+        return Mono.error(new graal.systems.core.ForbiddenException(StandardErrorCodes.DATAWAREHOUSE_TABLE_FORBIDDEN.getError("a table of this query", "")));
+    }
 
     /**
      * A DEDICATED SQL engine (ADR 0100) whose coordinator is ready for Kubernetes but has not finished starting

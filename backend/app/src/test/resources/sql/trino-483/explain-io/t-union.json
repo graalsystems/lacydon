@@ -1,0 +1,48 @@
+{
+  "inputTableColumnInfos" : [ {
+    "table" : {
+      "catalog" : "iceberg",
+      "schemaTable" : {
+        "schema" : "t_x",
+        "table" : "clients"
+      }
+    },
+    "constraint" : {
+      "none" : false,
+      "columnConstraints" : [ ]
+    },
+    "estimate" : {
+      "outputRowCount" : 20.0,
+      "outputSizeInBytes" : 180.0,
+      "cpuCost" : 180.0,
+      "maxMemory" : 0.0,
+      "networkCost" : 0.0
+    }
+  }, {
+    "table" : {
+      "catalog" : "iceberg",
+      "schemaTable" : {
+        "schema" : "t_x",
+        "table" : "orders"
+      }
+    },
+    "constraint" : {
+      "none" : false,
+      "columnConstraints" : [ ]
+    },
+    "estimate" : {
+      "outputRowCount" : 20.0,
+      "outputSizeInBytes" : 180.0,
+      "cpuCost" : 180.0,
+      "maxMemory" : 0.0,
+      "networkCost" : 0.0
+    }
+  } ],
+  "estimate" : {
+    "outputRowCount" : 40.0,
+    "outputSizeInBytes" : 360.0,
+    "cpuCost" : 360.0,
+    "maxMemory" : 0.0,
+    "networkCost" : 360.0
+  }
+}

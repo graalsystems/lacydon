@@ -180,14 +180,11 @@ public class CatalogBridges {
             public Mono<Boolean> allowsPreview(Tenant tenant) {
                 // The LOOKUP of the warehouse under the platform's identity (like the preview); the PERMISSION, after the
                 // as(...), under the caller's — the same one that queryDataWarehouse checks.
-                // A dedicated Trino reads the lake under the engine's internal account: the preview ALSO requires /catalog/read
-                // (queryDataWarehouse checks it, ADR 0113); the min/max bounds follow the same permission.
+                // The right on the table is the caller's business (TableInsightsManager checks it before asking), and
+                // queryDataWarehouse checks it again (ADR 0131): here, only the warehouse.
                 return trinoWarehouse(tenant)
                         .flatMap(warehouse -> CatalogBridges.this.rbacService.hasPermission(tenant, CommonActions.DATAWAREHOUSE, warehouse.getId(),
-                                        CommonActions.DATAWAREHOUSE_READ)
-                                .flatMap(allowed -> Boolean.TRUE.equals(allowed) && graal.systems.system.DataWarehouseEngines.isDedicatedTrino(warehouse)
-                                        ? CatalogBridges.this.rbacService.hasPermission(tenant, CommonActions.TENANT, tenant.getId(), CommonActions.CATALOG_READ)
-                                        : Mono.just(allowed)))
+                                CommonActions.DATAWAREHOUSE_READ))
                         .defaultIfEmpty(false);
             }
         };

@@ -11,6 +11,10 @@ package graal.systems.meta.jdbc;
  * #L%
  */
 
+import java.util.stream.Stream;
+import java.util.Set;
+import java.util.Objects;
+import java.util.List;
 import graal.systems.core.NothingWrittenException;
 import graal.systems.meta.StandardErrorCodes;
 import tools.jackson.core.type.TypeReference;
@@ -140,6 +144,51 @@ public class R2DbcLayerRepositoryAdapterImpl implements LayerRepositoryAdapter {
                 .bind("tenant_id", tenant.getId())
                 .map(this.layerMapper)
                 .all();
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public Flux<Layer> findVisibleLayers(Tenant tenant, Set<String> resourceIds) {
+        if (resourceIds.isEmpty()) {
+            return Flux.empty();
+        }
+        return this.databaseClient
+                .sql("""
+                        select l.* from s_meta.layer l
+                        where l.tenant_id = :tenant_id and (l.id = any(:ids) or exists (
+                            select 1 from s_meta.database d
+                            where d.tenant_id = l.tenant_id and d.layer_id = l.id and (d.id = any(:ids) or exists (
+                                select 1 from s_meta."table" t
+                                where t.tenant_id = d.tenant_id and t.database_id = d.id and t.id = any(:ids)))))
+                        """)
+                .bind("tenant_id", tenant.getId())
+                .bind("ids", resourceIds.toArray(new String[0]))
+                .map(this.layerMapper)
+                .all();
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public Mono<List<String>> findCatalogAncestors(Tenant tenant, String resourceId) {
+        return this.databaseClient
+                .sql("""
+                        select null as database_id, null as layer_id from s_meta.layer
+                        where tenant_id = :tenant_id and id = :id
+                        union all
+                        select null, layer_id from s_meta.database
+                        where tenant_id = :tenant_id and id = :id
+                        union all
+                        select d.id, d.layer_id from s_meta."table" t
+                        join s_meta.database d on d.tenant_id = t.tenant_id and d.id = t.database_id
+                        where t.tenant_id = :tenant_id and t.id = :id
+                        """)
+                .bind("tenant_id", tenant.getId())
+                .bind("id", resourceId)
+                .map((row, meta) -> Stream.of(row.get("database_id", String.class), row.get("layer_id", String.class))
+                        .filter(Objects::nonNull)
+                        .toList())
+                .all()
+                .next();
     }
 
     @Override
