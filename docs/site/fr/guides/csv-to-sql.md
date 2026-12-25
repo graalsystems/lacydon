@@ -210,6 +210,7 @@ de lecture** (`SELECT`, `WITH`, `SHOW`, `DESCRIBE`, `EXPLAIN`).
 | `501 feature_disabled` sur `POST /datawarehouses`           | Pas d'`infrastructure_id` : le Trino est toujours dédié à votre organisation                             |
 | `400 DATAWAREHOUSE_QUERY_FORBIDDEN`                          | La requête lit une table hors de l'entrepôt, ou ce n'est pas une instruction de lecture                  |
 | `403 DATAWAREHOUSE_TABLE_FORBIDDEN`                          | Vous ne pouvez pas lire l'une des tables de la requête, ou elle n'existe pas                             |
+| `409 DATAWAREHOUSE_STOPPED`                                  | L'entrepôt est arrêté : démarrez-le depuis sa page, puis relancez la requête                             |
 | Les types de colonnes ne sont pas ceux attendus             | pandas devine les types du CSV : précisez `dtype=` dans `read_csv`, ou convertissez avant `write_table` |
 
 ## Aller plus loin

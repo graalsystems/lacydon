@@ -663,6 +663,11 @@ export function dataHandlers() {
         /^explain\s+analyze\b/iu.test(sql)
       )
         return badRequest('DATAWAREHOUSE_QUERY_FORBIDDEN', 'Only reads are allowed.');
+      if (warehouse.status === 'stopped')
+        return HttpResponse.json(
+          { code: 'DATAWAREHOUSE_STOPPED', message: 'The data warehouse is stopped: start it first.' },
+          { status: 409, headers: MEDIA('error') },
+        );
       if (lakeReadRefused())
         return HttpResponse.json(
           { code: 'DATAWAREHOUSE_TABLE_FORBIDDEN', message: 'A table of this query cannot be read.' },

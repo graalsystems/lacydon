@@ -153,6 +153,17 @@ export const fr = {
         description: 'La demande n’a pas abouti. Réessayez dans un instant.',
       },
     },
+    warehouse: {
+      stopped: {
+        title: 'L’entrepôt SQL est arrêté',
+        description:
+          'Il doit tourner pour répondre. Démarrez-le depuis sa page, ou demandez à un administrateur de l’organisation.',
+      },
+      starting: {
+        title: 'L’entrepôt SQL démarre',
+        description: 'Il lui faut en général une minute environ. Réessayez dans un instant.',
+      },
+    },
     permissions: {
       denied: 'Vous n’avez pas le droit d’effectuer cette action.',
       checking: 'Vérification de vos droits…',

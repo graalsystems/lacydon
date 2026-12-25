@@ -657,6 +657,10 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
         return port.queryDataWarehouse(tenant, dw, query);
     }
 
+    /** What a test of connection reports as "not connected" instead of failing itself. */
+    private static final java.util.Set<String> NOT_CONNECTED =
+            java.util.Set.of("DATAWAREHOUSE_UNAVAILABLE", "DATAWAREHOUSE_QUERY_FAILED", "DATAWAREHOUSE_STOPPED");
+
     private Mono<ConnectionTestResult> testSqlEngine(Tenant tenant, DataWarehouse dw) {
         long start = System.nanoTime();
         return sqlEngineQuery(tenant, dw, "SHOW TABLES", 1)
@@ -670,10 +674,12 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
                 })
                 .onErrorResume(e -> e instanceof graal.systems.core.InternalException ie && ie.getError() != null
                         && !(e instanceof graal.systems.core.ServiceUnavailableException)
-                        && ("DATAWAREHOUSE_UNAVAILABLE".equals(ie.getError().getCode()) || "DATAWAREHOUSE_QUERY_FAILED".equals(ie.getError().getCode())), e -> {
+                        && NOT_CONNECTED.contains(ie.getError().getCode()), e -> {
                     ConnectionTestResult result = new ConnectionTestResult();
                     result.setOk(false);
-                    result.setMessage("connection failed (unreachable, stopped, or refused)");
+                    result.setMessage("DATAWAREHOUSE_STOPPED".equals(((graal.systems.core.InternalException) e).getError().getCode())
+                            ? "the data warehouse is stopped: start it, then test again"
+                            : "connection failed (unreachable, stopped, or refused)");
                     result.setLatencyMs((System.nanoTime() - start) / 1_000_000);
                     return Mono.just(result);
                 });

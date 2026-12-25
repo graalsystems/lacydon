@@ -103,4 +103,23 @@ describe('SQL screen — POST /datawarehouses/{id}/queries (ADR 0020 §5)', () =
     expect(banner.getAttribute('data-kind')).toBe('forbidden');
     expect(banner.textContent).toContain(i18n.t('catalogAccess.refusal.query'));
   });
+
+  it('a stopped warehouse says what to do, not that something went wrong', async () => {
+    stubFetch([
+      {
+        match: /\/queries$/u,
+        status: 409,
+        body: { code: 'DATAWAREHOUSE_STOPPED', message: 'Data Warehouse dwh_trino_conso is stopped' },
+      },
+      ...ROUTES.filter((route) => !route.match.test('/queries')),
+    ]);
+    const { container } = render();
+    fireEvent.change(container.querySelector('#field-sql')!, { target: { value: 'SELECT 1' } });
+    fireEvent.click(screen.getByTestId('sql-query-form-submit'));
+
+    const banner = await screen.findByTestId('sql-query-form-error');
+    expect(banner.getAttribute('data-kind')).toBe('busy');
+    expect(banner.textContent).toContain(i18n.t('patterns.warehouse.stopped.title'));
+    expect(banner.textContent).toContain(i18n.t('patterns.warehouse.stopped.description'));
+  });
 });

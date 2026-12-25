@@ -159,7 +159,7 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                 .map(Optional::of)
                 .defaultIfEmpty(Optional.empty())
                 .flatMapMany(password -> this.dataWarehouseSqlAdapter.findTables(tenant, dataWarehouse, password.orElse(null)))
-                .onErrorResume(e -> startingInsteadOf(tenant, dataWarehouse, e).flatMapMany(Flux::error));
+                .onErrorResume(e -> stateInsteadOf(tenant, dataWarehouse, e).flatMapMany(Flux::error));
         if (!DataWarehouseEngines.isDedicatedTrino(dataWarehouse)) {
             return tables;
         }
@@ -179,8 +179,8 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
     /** What the client advises to wait before replaying a query refused because the engine is starting. */
     static final int STARTING_RETRY_AFTER_SECONDS = 10;
 
-    /** The failures of a dedicated engine that, during its startup, say nothing about the query. */
-    private static final java.util.Set<String> ENGINE_FAILURES_WHILE_STARTING = java.util.Set.of(
+    /** The failures that say nothing about the query when the warehouse itself does not run. */
+    private static final java.util.Set<String> FAILURES_OF_A_WAREHOUSE_THAT_DOES_NOT_RUN = java.util.Set.of(
             StandardErrorCodes.DATAWAREHOUSE_QUERY_FAILED.getCode(), StandardErrorCodes.DATAWAREHOUSE_UNAVAILABLE.getCode());
 
     /**
@@ -188,30 +188,40 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
      * exists (connection refused, Service without endpoint), the query failed with 400
      * {@code DATAWAREHOUSE_QUERY_FAILED} although the warehouse was already "starting". The SQL adapter cannot
      * know it ({@code /v1/info} does not answer either); the cluster can. After an ordinary failure
-     * ({@code QUERY_FAILED}, {@code UNAVAILABLE}) of a DEDICATED engine, its state is read back: "starting" →
-     * 503 {@code DATAWAREHOUSE_STARTING} + {@code Retry-After}, like the startup seen by {@code /v1/info}
-     * (#484). Otherwise, the failure as is (a wrong query on a started engine remains a 400). The state is only
+     * ({@code QUERY_FAILED}, {@code UNAVAILABLE}) of a warehouse whose pods the platform runs, its state is read back:
+     * "starting" → 503 {@code DATAWAREHOUSE_STARTING} + {@code Retry-After}, like the startup seen by {@code /v1/info}
+     * (#484); "stopped" → 409 {@code DATAWAREHOUSE_STOPPED}, instead of a refused connection to an internal address.
+     * Otherwise, the failure as is (a wrong query on a started engine remains a 400). The state is only
      * read AFTER a failure: no cost on the happy path.
      */
-    Mono<Throwable> startingInsteadOf(Tenant tenant, DataWarehouse dataWarehouse, Throwable e) {
-        if (!isDedicatedSqlEngine(dataWarehouse) || this.managedSqlEngineSchedulerAdapter == null
-                || e instanceof ServiceUnavailableException
-                || !(e instanceof InternalException ie) || ie.getError() == null
-                || !ENGINE_FAILURES_WHILE_STARTING.contains(ie.getError().getCode())) {
+    Mono<Throwable> stateInsteadOf(Tenant tenant, DataWarehouse dataWarehouse, Throwable e) {
+        if (e instanceof ServiceUnavailableException || !(e instanceof InternalException ie) || ie.getError() == null
+                || !FAILURES_OF_A_WAREHOUSE_THAT_DOES_NOT_RUN.contains(ie.getError().getCode())) {
             return Mono.just(e);
         }
-        return Mono.defer(() -> this.managedSqlEngineSchedulerAdapter.findStatus(tenant, dataWarehouse))
+        return Mono.defer(() -> stateInTheCluster(tenant, dataWarehouse))
                 .onErrorReturn(UNKNOWN)
                 .defaultIfEmpty(UNKNOWN)
-                .map(status -> {
-                    if (!"starting".equals(status)) {
-                        return e;
+                .map(status -> switch (status) {
+                    case "starting" -> {
+                        log.info("Data warehouse {} is starting: query refused with 503 ({})", dataWarehouse.getId(), e.getMessage());
+                        yield new ServiceUnavailableException(
+                                StandardErrorCodes.DATAWAREHOUSE_STARTING.getError(dataWarehouse.getId(), STARTING_RETRY_AFTER_SECONDS),
+                                STARTING_RETRY_AFTER_SECONDS);
                     }
-                    log.info("Data warehouse {} is starting: query refused with 503 ({})", dataWarehouse.getId(), e.getMessage());
-                    return new ServiceUnavailableException(
-                            StandardErrorCodes.DATAWAREHOUSE_STARTING.getError(dataWarehouse.getId(), STARTING_RETRY_AFTER_SECONDS),
-                            STARTING_RETRY_AFTER_SECONDS);
+                    case "stopped" -> new ConflictException(StandardErrorCodes.DATAWAREHOUSE_STOPPED.getError(dataWarehouse.getId()));
+                    default -> e;
                 });
+    }
+
+    /** The state of the pods the platform runs for this warehouse; empty for one that runs elsewhere. */
+    private Mono<String> stateInTheCluster(Tenant tenant, DataWarehouse dataWarehouse) {
+        if (isDedicatedSqlEngine(dataWarehouse)) {
+            return this.managedSqlEngineSchedulerAdapter == null ? Mono.empty()
+                    : this.managedSqlEngineSchedulerAdapter.findStatus(tenant, dataWarehouse);
+        }
+        return isManagedDatabase(dataWarehouse) && this.managedDatabaseSchedulerAdapter != null
+                ? this.managedDatabaseSchedulerAdapter.findStatus(tenant, dataWarehouse) : Mono.empty();
     }
 
     /**
@@ -245,7 +255,7 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                                 .map(Optional::of)
                                 .defaultIfEmpty(Optional.empty())
                                 .flatMap(password -> this.dataWarehouseSqlAdapter.query(tenant, dataWarehouse, password.orElse(null), statement, page, size))
-                                .onErrorResume(e -> startingInsteadOf(tenant, dataWarehouse, e).flatMap(Mono::error));
+                                .onErrorResume(e -> stateInsteadOf(tenant, dataWarehouse, e).flatMap(Mono::error));
                         if (!DataWarehouseEngines.isDedicatedTrino(dataWarehouse)) {
                             return run;
                         }
@@ -254,7 +264,7 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                                 .defaultIfEmpty(Optional.empty())
                                 .flatMap(password -> this.dataWarehouseSqlAdapter.queryRestricted(tenant, dataWarehouse, password.orElse(null),
                                         statement, page, size, readable))
-                                .onErrorResume(e -> startingInsteadOf(tenant, dataWarehouse, e).flatMap(Mono::error)));
+                                .onErrorResume(e -> stateInsteadOf(tenant, dataWarehouse, e).flatMap(Mono::error)));
                     }));
         });
     }
