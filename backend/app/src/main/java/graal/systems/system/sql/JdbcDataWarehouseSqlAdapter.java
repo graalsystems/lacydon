@@ -583,7 +583,7 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
         return false;
     }
 
-    private static Secret secretOf(String password) {
+    static Secret secretOf(String password) {
         Secret secret = new Secret();
         secret.setData(Base64.getEncoder().encodeToString(password.getBytes(StandardCharsets.UTF_8)));
         return secret;

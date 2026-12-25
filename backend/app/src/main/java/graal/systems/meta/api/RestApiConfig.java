@@ -127,6 +127,11 @@ public class RestApiConfig implements WebFluxConfigurer {
                                 .GET("/layers/{layer_id}/databases/{database_id}/tables/{table_id}/statistics", governance::statistics)
                                 .GET("/layers/{layer_id}/databases/{database_id}/tables/{table_id}/preview", governance::preview)
                                 .GET("/layers/{layer_id}/databases/{database_id}/tables/{table_id}/usage", governance::usage)
+                                // ADR 0135: maintenance of a lake table, on demand.
+                                .GET("/layers/{layer_id}/databases/{database_id}/tables/{table_id}/maintenance", governance::findMaintenances)
+                                .POST("/layers/{layer_id}/databases/{database_id}/tables/{table_id}/maintenance", governance::requestMaintenance)
+                                .DELETE("/layers/{layer_id}/databases/{database_id}/tables/{table_id}/maintenance/{maintenance_id}",
+                                        governance::cancelMaintenance)
                                 .path("/layers", api -> api
                                         .GET("", RequestPredicates.accept(Constants.DATA_LAYER), metaHandler::findLayers)
                                         .POST("", RequestPredicates.accept(Constants.DATA_LAYER).and(RequestPredicates.contentType(Constants.DATA_LAYER)), metaHandler::createLayer)

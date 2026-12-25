@@ -215,6 +215,13 @@
           }
         },
         {
+          "page": "table-maintenance",
+          "label": {
+            "fr": "Maintenance des tables",
+            "en": "Table maintenance"
+          }
+        },
+        {
           "page": "ml",
           "label": {
             "fr": "Machine learning",

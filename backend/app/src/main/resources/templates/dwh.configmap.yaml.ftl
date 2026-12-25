@@ -59,7 +59,9 @@ data:
   access-control.properties: |
     access-control.name=file
     security.config-file=${confDir}/rules.json
-  <#-- ${username}: READ-ONLY on ${catalog}; in `system`, only the schemas `jdbc` and `metadata` (what a JDBC driver
+  <#-- catalog_session_properties (ADR 0135): Trino refuses to expire snapshots or to remove orphan files younger than
+       7 days, but a session property lowers that floor. Nobody may set it on the lake.
+       ${username}: READ-ONLY on ${catalog}; in `system`, only the schemas `jdbc` and `metadata` (what a JDBC driver
        reads to list catalogs, schemas, tables and columns). Explicitly denied (security review of #439, first matching
        rule wins): `system.runtime` (queries, nodes, tasks: the text of every query; measured on k3d: Access Denied),
        `system.information_schema` (Trino keeps information_schema readable anyway, FILTERED by these rules: no runtime
@@ -96,6 +98,12 @@ data:
       "procedures": [
         {"privileges": []}
       ],
+<#if iceberg??>
+      "catalog_session_properties": [
+        {"catalog": "${iceberg.catalog}", "property": "(expire_snapshots_min_retention|remove_orphan_files_min_retention)", "allow": false},
+        {"allow": true}
+      ],
+</#if>
       "system_information": [
         {"allow": []}
       ],

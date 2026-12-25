@@ -15,7 +15,10 @@ import graal.systems.core.catalog.TablePreview;
 import graal.systems.core.catalog.TableSnapshot;
 import graal.systems.core.catalog.TableStatistics;
 import graal.systems.meta.adapter.TablePreviewAdapter;
+import graal.systems.core.catalog.TableMaintenance;
+import graal.systems.meta.adapter.TableMaintenanceAdapter;
 import graal.systems.meta.adapter.TechnicalCatalogAdapter;
+import graal.systems.system.port.TableMaintenanceInputPort;
 import graal.systems.security.rbac.CommonActions;
 import graal.systems.security.rbac.RbacService;
 import graal.systems.system.DataWarehouse;
@@ -142,6 +145,40 @@ public class CatalogBridges {
             @Override
             public Mono<TableStatistics> statistics(Tenant tenant, String namespace, String name) {
                 return enabled() && own(tenant, namespace) ? source().statistics(tenant, name) : Mono.empty();
+            }
+        };
+    }
+
+    /** ADR 0135: maintenance of lake tables, the system module's queue; 501 without it. */
+    @Bean
+    public TableMaintenanceAdapter metaTableMaintenanceBridge(ObjectProvider<TableMaintenanceInputPort> maintenance) {
+        return new TableMaintenanceAdapter() {
+            private TableMaintenanceInputPort port() {
+                TableMaintenanceInputPort port = maintenance.getIfAvailable();
+                if (port == null) {
+                    throw new FeatureDisabledException("iceberg.maintenance");
+                }
+                return port;
+            }
+
+            @Override
+            public Mono<TableMaintenance> enqueue(Tenant tenant, String table, TableMaintenance.Request request, String requestedBy) {
+                return Mono.defer(() -> port().enqueue(tenant, table, request, requestedBy));
+            }
+
+            @Override
+            public Flux<TableMaintenance> latest(Tenant tenant, String table, int limit) {
+                return Flux.defer(() -> port().latest(tenant, table, limit));
+            }
+
+            @Override
+            public Mono<TableMaintenance> find(Tenant tenant, String table, String id) {
+                return Mono.defer(() -> port().find(tenant, table, id));
+            }
+
+            @Override
+            public Mono<TableMaintenance> cancel(Tenant tenant, String table, String id) {
+                return Mono.defer(() -> port().cancel(tenant, table, id));
             }
         };
     }

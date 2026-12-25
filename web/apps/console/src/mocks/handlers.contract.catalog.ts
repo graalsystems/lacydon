@@ -166,6 +166,25 @@ export function catalogueCases(): CatalogueCase[] {
       status: 200,
     },
     {
+      name: 'governance: maintenances of a table',
+      method: 'GET',
+      path: `${CONSUMPTION_PATH}/maintenance`,
+      status: 200,
+    },
+    {
+      name: 'governance: ask for the maintenance of a table',
+      method: 'POST',
+      path: `${CONSUMPTION_PATH}/maintenance`,
+      body: { operations: ['optimize', 'expire_snapshots'], retention_days: 7 },
+      status: 202,
+    },
+    {
+      name: 'governance: cancel a maintenance nobody asked for',
+      method: 'DELETE',
+      path: `${CONSUMPTION_PATH}/maintenance/mnt_unknown`,
+      status: 404,
+    },
+    {
       name: 'governance: preview of a table',
       method: 'GET',
       path: `${CONSUMPTION_PATH}/preview`,
