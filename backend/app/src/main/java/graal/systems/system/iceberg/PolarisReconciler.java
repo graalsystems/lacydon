@@ -21,6 +21,7 @@ import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -36,8 +37,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * shares the database (graal-api of another workstream on the local loop, a replica from before the
  * upgrade during a rolling deployment) and would hold the run lock without reconciling.</p>
  *
- * <p>Each pass first puts back the warehouse bucket policy ({@link TenantS3Isolation#ensureBucketPolicy()},
- * checked again every hour): in {@code rest} mode, the facade signs almost nothing anymore, and it was the
+ * <p>Each pass first puts back the warehouse bucket policy ({@link LakeBucketPolicy}, which calls
+ * {@link TenantS3Isolation#ensureBucketPolicy()}, checked again every hour): in {@code rest} mode, the facade signs almost nothing anymore, and it was the
  * only one
  * setting it — yet it also bounds the credentials Polaris vends on the same bucket (keys with a {@code ..}
  * segment).</p>
@@ -58,6 +59,7 @@ public class PolarisReconciler implements DisposableBean {
     private volatile LeaderElection leaderElection;
     private final AtomicBoolean running = new AtomicBoolean();
     private volatile Disposable loop;
+    private volatile String lastFailure;
 
     public PolarisReconciler(PolarisCatalog catalog, ObjectProvider<JdbcConnections> connections) {
         this(catalog, connections, () -> { });
@@ -74,6 +76,11 @@ public class PolarisReconciler implements DisposableBean {
     public void start() {
         if (!this.catalog.enabled() || this.loop != null) {
             return;
+        }
+        // Said once, here: a defence that is missing must be read, not repeated at every pass.
+        if (this.bucketPolicy instanceof LakeBucketPolicy policy) {
+            policy.absence().ifPresent(why -> log.warn("Polaris: the policy of the warehouse bucket is not set ({}). Without it the "
+                    + "storage does not refuse copies, public ACLs, grants, nor keys with a . or .. segment (ADR 0087)", why));
         }
         Duration every = this.catalog.settings().reconcileEvery();
         if (every == null || every.isZero() || every.isNegative()) {
@@ -118,8 +125,16 @@ public class PolarisReconciler implements DisposableBean {
     void ensureBucketPolicy() {
         try {
             this.bucketPolicy.run();
+            this.lastFailure = null;
         } catch (RuntimeException e) {
-            log.warn("Polaris: bucket policy not set again ({})", e.toString());
+            // The same failure at every pass is warned once: its request ids differ, its kind does not.
+            String kind = e.getClass().getName() + (e instanceof S3Exception s3 ? " " + s3.statusCode() : "");
+            if (kind.equals(this.lastFailure)) {
+                log.debug("Polaris: bucket policy still not set ({})", e.toString());
+            } else {
+                log.warn("Polaris: bucket policy not set again ({})", e.toString());
+            }
+            this.lastFailure = kind;
         }
     }
 
