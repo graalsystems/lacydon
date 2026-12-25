@@ -37,6 +37,7 @@ class TenantDataPurgeRunRetentionTest {
     private TenantResourcePurge resources;
     private RunRetentionManagerInputPort retention;
     private ScimConfigurationRepositoryAdapter scim;
+    private TenantRowPurge rows;
 
     @BeforeEach
     @SuppressWarnings("unchecked")
@@ -50,6 +51,8 @@ class TenantDataPurgeRunRetentionTest {
         this.roles = Mockito.mock(RoleRepositoryAdapter.class);
         this.resources = Mockito.mock(TenantResourcePurge.class);
         this.scim = Mockito.mock(ScimConfigurationRepositoryAdapter.class);
+        this.rows = Mockito.mock(TenantRowPurge.class);
+        Mockito.when(this.rows.purge(this.tenant)).thenReturn(Mono.empty());
         Mockito.when(this.scim.deleteConfiguration("t-1")).thenReturn(Mono.just(true));
         Mockito.when(this.resources.purge(this.tenant)).thenReturn(Mono.empty());
         Mockito.when(this.roles.deleteRoleAssignments(this.tenant)).thenReturn(Mono.just(33L));
@@ -65,7 +68,7 @@ class TenantDataPurgeRunRetentionTest {
         Mockito.when(provider.getIfAvailable()).thenReturn(port);
         ObjectProvider<ScimConfigurationRepositoryAdapter> scimProvider = Mockito.mock(ObjectProvider.class);
         Mockito.when(scimProvider.getIfAvailable()).thenReturn(this.scim);
-        return new TenantDataPurge(this.users, this.groups, this.identities, this.providers, this.roles, this.resources, provider, scimProvider);
+        return new TenantDataPurge(this.users, this.groups, this.identities, this.providers, this.roles, this.resources, provider, scimProvider, this.rows);
     }
 
     @Test
