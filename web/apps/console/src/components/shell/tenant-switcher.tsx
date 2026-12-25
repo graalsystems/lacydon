@@ -10,6 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { cn } from '@/lib/utils';
 import type { Tenant } from './types';
 
 export function TenantAvatar({ name }: { name: string }) {
@@ -25,10 +26,13 @@ export function TenantSwitcher({
   tenants,
   current,
   onSelect,
+  compact,
 }: {
   tenants: Tenant[];
   current: Tenant;
   onSelect?: (tenant: Tenant) => void;
+  /** More steps follow in the path: in a tight bar, only the avatar is left. */
+  compact?: boolean;
 }) {
   const { t } = useTranslation();
   return (
@@ -41,8 +45,20 @@ export function TenantSwitcher({
           aria-label={t('topbar.switchTenant')}
         >
           <TenantAvatar name={current.name} />
-          <span className="font-medium">{current.name}</span>
-          <ChevronsUpDownIcon className="size-3.5 text-muted-foreground" />
+          <span
+            className={cn(
+              'font-medium',
+              compact && 'group-data-[fold=2]/path:hidden group-data-[fold=3]/path:hidden',
+            )}
+          >
+            {current.name}
+          </span>
+          <ChevronsUpDownIcon
+            className={cn(
+              'size-3.5 text-muted-foreground',
+              compact && 'group-data-[fold=2]/path:hidden group-data-[fold=3]/path:hidden',
+            )}
+          />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-64">

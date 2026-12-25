@@ -339,6 +339,7 @@ export const fr = {
     switchTenant: 'Changer d’organisation',
     project: 'Projet',
     switchProject: 'Changer de projet',
+    showHiddenSteps: 'Afficher les étapes masquées',
     allProjects: 'Tous les projets',
     manageTenants: 'Gérer les organisations',
     userMenu: 'Menu utilisateur',

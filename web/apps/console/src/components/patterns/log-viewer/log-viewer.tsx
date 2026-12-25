@@ -214,51 +214,55 @@ export function LogViewer({
 
   return (
     <div className={cn('flex min-h-0 flex-col overflow-hidden rounded-xl border bg-background', className)}>
-      <div className="flex h-11 shrink-0 items-center gap-1.5 border-b bg-surface-1 px-2">
-        <div className="relative w-72">
-          <SearchIcon
-            className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
-            aria-hidden
-          />
-          <input
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setCurrent(0);
-            }}
-            onKeyDown={onSearchKey}
-            placeholder={t('logs.search')}
-            aria-label={t('logs.search')}
-            className="h-7 w-full rounded-lg border border-input bg-background pr-16 pl-8 text-xs text-foreground outline-none placeholder:text-subtle-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/25"
-          />
-          {query && (
-            <span className="absolute top-1/2 right-2 -translate-y-1/2 font-mono text-2xs text-muted-foreground tabular-nums">
-              {matches.length === 0
-                ? t('logs.noMatch')
-                : t('logs.matches', { current: current + 1, total: formatNumber(matches.length, locale) })}
-            </span>
-          )}
+      {/* Two rows when the panel is narrow (a phone, or beside the sidebar), and icons alone on a phone: no
+          control leaves it. */}
+      <div className="@container flex min-h-11 shrink-0 flex-wrap items-center gap-1.5 border-b bg-surface-1 px-2 py-1.5">
+        <div className="flex max-w-full min-w-0 items-center gap-1.5">
+          <div className="relative w-72 min-w-0">
+            <SearchIcon
+              className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+              aria-hidden
+            />
+            <input
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setCurrent(0);
+              }}
+              onKeyDown={onSearchKey}
+              placeholder={t('logs.search')}
+              aria-label={t('logs.search')}
+              className="h-7 w-full rounded-lg border border-input bg-background pr-16 pl-8 text-xs text-foreground outline-none placeholder:text-subtle-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/25"
+            />
+            {query && (
+              <span className="absolute top-1/2 right-2 -translate-y-1/2 font-mono text-2xs text-muted-foreground tabular-nums">
+                {matches.length === 0
+                  ? t('logs.noMatch')
+                  : t('logs.matches', { current: current + 1, total: formatNumber(matches.length, locale) })}
+              </span>
+            )}
+          </div>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button variant="ghost" size="icon-sm" onClick={() => goTo(-1)} disabled={matches.length === 0}>
+                <ChevronUpIcon />
+                <span className="sr-only">{t('logs.previousMatch')}</span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{t('logs.previousMatch')}</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button variant="ghost" size="icon-sm" onClick={() => goTo(1)} disabled={matches.length === 0}>
+                <ChevronDownIcon />
+                <span className="sr-only">{t('logs.nextMatch')}</span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{t('logs.nextMatch')}</TooltipContent>
+          </Tooltip>
         </div>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button variant="ghost" size="icon-sm" onClick={() => goTo(-1)} disabled={matches.length === 0}>
-              <ChevronUpIcon />
-              <span className="sr-only">{t('logs.previousMatch')}</span>
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{t('logs.previousMatch')}</TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button variant="ghost" size="icon-sm" onClick={() => goTo(1)} disabled={matches.length === 0}>
-              <ChevronDownIcon />
-              <span className="sr-only">{t('logs.nextMatch')}</span>
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{t('logs.nextMatch')}</TooltipContent>
-        </Tooltip>
 
-        <div className="ml-auto flex items-center gap-1.5">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
           {sources.length > 1 && (
             <Select
               value={source}
@@ -285,7 +289,7 @@ export function LogViewer({
           </span>
           <Toggle size="sm" pressed={wrap} onPressedChange={setWrap} aria-label={t('logs.wrap')}>
             <WrapTextIcon />
-            {t('logs.wrap')}
+            <span className="@max-md:sr-only">{t('logs.wrap')}</span>
           </Toggle>
           <Toggle
             size="sm"
@@ -294,7 +298,7 @@ export function LogViewer({
             aria-label={t('logs.follow')}
           >
             <ArrowDownToLineIcon />
-            {t('logs.follow')}
+            <span className="@max-md:sr-only">{t('logs.follow')}</span>
             {live && follow && (
               <span className="relative ml-0.5 inline-flex size-1.5 rounded-full bg-info" aria-hidden>
                 <span className="absolute inset-0 animate-pulse-dot rounded-full bg-info motion-reduce:hidden" />

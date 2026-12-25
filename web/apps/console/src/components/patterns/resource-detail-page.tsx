@@ -101,7 +101,7 @@ export function ResourceDetailPage({
           title={title}
           {...(description === undefined ? {} : { description })}
           meta={
-            <span className="flex items-center gap-2">
+            <span className="flex items-center gap-2 max-lg:flex-wrap">
               {status}
               {meta}
             </span>
