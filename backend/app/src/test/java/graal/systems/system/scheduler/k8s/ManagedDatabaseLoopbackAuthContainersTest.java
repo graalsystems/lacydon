@@ -46,7 +46,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * The LOOPBACK of a managed database pod (ADR 0100, addendum of 2026-11-12, follow-up): a {@code kubectl port-forward}
  * lands on 127.0.0.1 inside the pod, and the official PostgreSQL image's {@code pg_hba.conf} trusts it. Here, on the
- * production images ({@code registry.example.com/dockerhub-proxy/library/…}), run as uid 999 like the pod, with
+ * official images (the ones a registry mirrors for production), run as uid 999 like the pod, with
  * what the RENDERED StatefulSet gives the database container (args, plain env, the {@code graal.systems/pg-hba}
  * annotation as the file the kubelet writes, init.sh):
  * <ul>
@@ -65,7 +65,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 @org.testcontainers.junit.jupiter.Testcontainers(disabledWithoutDocker = true)
 class ManagedDatabaseLoopbackAuthContainersTest {
 
-    private static final String HARBOR = "registry.example.com/dockerhub-proxy/library/";
     private static final String DATA = "/var/lib/postgresql/data";
     private static final String READY = ".*database system is ready to accept connections.*";
 
@@ -98,7 +97,7 @@ class ManagedDatabaseLoopbackAuthContainersTest {
     }
 
     private static GenericContainer<?> postgres(List<String> args, Map<String, String> env, String hba, String volume, int readyLines) {
-        GenericContainer<?> c = new GenericContainer<>(DockerImageName.parse(HARBOR + "postgres:17"))
+        GenericContainer<?> c = new GenericContainer<>(DockerImageName.parse("postgres:17"))
                 .withExposedPorts(5432)
                 .withEnv(env)
                 .withCopyToContainer(Transferable.of(KubernetesManagedDatabaseSchedulerAdapter.initScript("postgresql").getBytes(StandardCharsets.UTF_8), 0555),
@@ -253,7 +252,7 @@ class ManagedDatabaseLoopbackAuthContainersTest {
     }
 
     private static GenericContainer<?> mysqlFamily(String image, String prefix, String rootPassword) {
-        return new GenericContainer<>(DockerImageName.parse(HARBOR + image))
+        return new GenericContainer<>(DockerImageName.parse(image))
                 .withEnv(Map.of(prefix + "_ROOT_PASSWORD", rootPassword, prefix + "_DATABASE", "graal"))
                 .withExposedPorts(3306)
                 .waitingFor(Wait.forLogMessage(".*port: 3306.*", 1).withStartupTimeout(Duration.ofMinutes(3)))

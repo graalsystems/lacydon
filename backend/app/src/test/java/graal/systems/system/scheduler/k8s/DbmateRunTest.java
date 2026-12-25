@@ -53,7 +53,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 class DbmateRunTest {
 
     static final String DEFAULT_IMAGE = "graal-rt-test/dbmate:2.37.0";
-    private static final String POSTGRES = "registry.example.com/dockerhub-proxy/library/postgres:17";
+    private static final String POSTGRES = "postgres:17";
     private static final String RUN_ID = "6c1d3f2e-7a4b-4c5d-9e8f-0a1b2c3d4e5f";
     private static final String COMMIT = "3f1c2a7d9e0b4c6a8f2e1d0c9b8a7f6e5d4c3b2a";
 
