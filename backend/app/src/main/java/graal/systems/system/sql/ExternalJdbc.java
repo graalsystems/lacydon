@@ -474,6 +474,11 @@ final class ExternalJdbc {
             }
         }
         REMOVED_PROPERTIES.forEach(p::remove);
+        // MariaDB Connector/J follows a redirection the server sends (redirect_url): by itself under verify-full,
+        // and with any other mode unset it fails on the message. graal-api stays on the host it checked.
+        if (o instanceof MySQLOptions || o instanceof MariaDBOptions) {
+            p.setProperty("permitRedirect", "false");
+        }
         // Written after the removal, which takes it from a caller. Without a factory, pgjdbc's verify-full looks for
         // the authorities in ~/.postgresql/root.crt, a file graal-api does not have: the JVM's trust store is asked.
         if (o instanceof PostgreSQLOptions && "verify".equals(ssl)) {
