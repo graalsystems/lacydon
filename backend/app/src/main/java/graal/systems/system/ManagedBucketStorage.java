@@ -41,6 +41,14 @@ public record ManagedBucketStorage(String endpoint, String accessId, String acce
     public static final String TYPE_CEPH = "ceph";
     static final List<String> TYPES = List.of(TYPE_MINIO, TYPE_CEPH);
 
+    /**
+     * The one storage account the platform creates with a managed bucket, and the only one it deletes with it: the name
+     * is computed here for both, so that they cannot drift.
+     */
+    public static String accountName(String tenantId, String bucketId) {
+        return tenantId + "-" + bucketId;
+    }
+
     /** What storage administration requires; explicit 400 otherwise. */
     public static ManagedBucketStorage require(Infrastructure infrastructure) {
         Map<String, Object> metadata = infrastructure.getMetadata() == null ? Map.of() : infrastructure.getMetadata().any();

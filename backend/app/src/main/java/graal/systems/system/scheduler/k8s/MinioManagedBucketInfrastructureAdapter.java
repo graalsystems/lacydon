@@ -165,41 +165,62 @@ public class MinioManagedBucketInfrastructureAdapter implements ManagedBucketSto
                         log.warn("Managed bucket {}: storage not emptied, {}", bucketName, e.getMessage());
                         return bucket;
                     }
-                    String endpoint = storage.endpoint();
-                    String adminAccessKey = storage.accessId();
-                    String adminSecretKey = storage.accessSecret();
-
                     MinioClient minioClient =
                             MinioClient.builder()
-                                    .endpoint(endpoint)
-                                    .credentials(adminAccessKey, adminSecretKey)
+                                    .endpoint(storage.endpoint())
+                                    .credentials(storage.accessId(), storage.accessSecret())
                                     .build();
+                    MinioAdminClient admin =
+                            MinioAdminClient.builder()
+                                    .endpoint(storage.endpoint())
+                                    .credentials(storage.accessId(), storage.accessSecret())
+                                    .build();
+                    String policy = bucketName + "-policy";
 
-                    Iterable<Result<Item>> results = minioClient.listObjects(
-                            ListObjectsArgs.builder()
-                                    .bucket(bucketName)
-                                    .recursive(true)
-                                    .build()
-                    );
-                    for (Result<Item> result : results) {
-                        minioClient.removeObject(RemoveObjectArgs.builder()
-                                .bucket(bucketName)
-                                .object(result.get().objectName())
-                                .build());
-                    }
-
-                    try {
-                        minioClient.removeBucket(RemoveBucketArgs.builder()
-                                .bucket(bucketName)
-                                .build());
-                    } catch (ErrorResponseException e) {
-                        if ("NoSuchBucket".equalsIgnoreCase(e.errorResponse().code())) {
-                            log.warn("Bucket {} not found, already deleted?", bucketName);
-                            return bucket;
-                        }
-                        throw new RuntimeException(e);
-                    }
+                    // The account first: its keys must not outlive the bucket, nor a bucket that refuses to go.
+                    removeAccount(admin, ManagedBucketStorage.accountName(tenant.getId(), bucket.getId()), bucketName);
+                    removeBucket(minioClient, bucketName);
+                    removePolicy(admin, policy, bucketName);
                     return bucket;
                 })).then();
+    }
+
+    /**
+     * The account created with the bucket, whatever its policies are by now, and no other: one that an administrator
+     * attached by hand is not ours to delete. An endpoint whose administration API refuses is logged, the bucket still goes.
+     */
+    private static void removeAccount(MinioAdminClient admin, String account, String bucketName) {
+        try {
+            if (admin.listUsers().containsKey(account)) {
+                admin.deleteUser(account);
+            }
+        } catch (Exception e) {
+            log.warn("Managed bucket {}: storage account {} not removed, it remains ({})", bucketName, account, e.toString());
+        }
+    }
+
+    /** The objects, then the bucket; already gone: nothing to do. */
+    private static void removeBucket(MinioClient client, String bucketName) throws Exception {
+        try {
+            for (Result<Item> result : client.listObjects(ListObjectsArgs.builder().bucket(bucketName).recursive(true).build())) {
+                client.removeObject(RemoveObjectArgs.builder().bucket(bucketName).object(result.get().objectName()).build());
+            }
+            client.removeBucket(RemoveBucketArgs.builder().bucket(bucketName).build());
+        } catch (ErrorResponseException e) {
+            if (!"NoSuchBucket".equalsIgnoreCase(e.errorResponse().code())) {
+                throw e;
+            }
+            log.warn("Bucket {} not found, already deleted?", bucketName);
+        }
+    }
+
+    private static void removePolicy(MinioAdminClient admin, String policy, String bucketName) {
+        try {
+            if (admin.listCannedPolicies().containsKey(policy)) {
+                admin.removeCannedPolicy(policy);
+            }
+        } catch (Exception e) {
+            log.warn("Managed bucket {}: policy {} not removed, it remains ({})", bucketName, policy, e.toString());
+        }
     }
 }
