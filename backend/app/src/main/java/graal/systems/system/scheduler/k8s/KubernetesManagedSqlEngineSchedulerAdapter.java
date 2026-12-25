@@ -696,7 +696,8 @@ public class KubernetesManagedSqlEngineSchedulerAdapter implements ManagedSqlEng
                             graal.systems.system.KerberosKdcs.clusterAddresses(this.kerberosClusterCidrs)));
                     t2.getT4().ifPresent(iceberg -> withIcebergCatalog(root, secret, forEngine(engine, iceberg)));
                     dataWarehouse.setEngineDecisions(root.containsKey("decisions"));
-                    deploy(client, namespace, root, tenant, dataWarehouse, secret);
+                    deploy(client, namespace, root, tenant, dataWarehouse, secret,
+                            t2.getT4().map(KubernetesManagedSqlEngineSchedulerAdapter::storageAddresses).orElse(List.of()));
                     // Public: graal-api pins it (chain and host name), a client of the tenant can too.
                     options.setTlsCertificate(certificate.certificatePem());
                     return dataWarehouse;
@@ -710,14 +711,13 @@ public class KubernetesManagedSqlEngineSchedulerAdapter implements ManagedSqlEng
     }
 
     /**
-     * The {@code iceberg} catalog (ADR 0104, lot 2) into the model and the Secret: the configuration, the egress towards the
-     * RGW (resolved to /32), the {@code client_id:client_secret} of the engine's principal, and the write account
-     * ({@code graal_writer} and the read-only {@code graal_reader}, bcrypt hashes only) added to the password file.
+     * The {@code iceberg} catalog (ADR 0104, lot 2) into the model and the Secret: the configuration, the
+     * {@code client_id:client_secret} of the engine's principal, and the write account ({@code graal_writer} and the
+     * read-only {@code graal_reader}, bcrypt hashes only) added to the password file. The addresses of the storage go into
+     * a policy of their own ({@link EngineStoragePolicies}).
      */
     static void withIcebergCatalog(Map<String, Object> root, Map<String, String> secret, DedicatedEngineCatalogAdapter.Resolved iceberg) {
         root.put("iceberg", iceberg.model());
-        root.put("icebergEgress", LowCodeEgress.resolve(iceberg.destinations(),
-                message -> StandardErrorCodes.DATAWAREHOUSE_INVALID.wrapAsException(message), "dedicated engine iceberg catalog"));
         secret.put(DedicatedEngineCatalogAdapter.CREDENTIAL_KEY, b64(iceberg.credential()));
         BCryptPasswordEncoder bcrypt = new BCryptPasswordEncoder(BCryptPasswordEncoder.BCryptVersion.$2Y, 10);
         String passwords = new String(Base64.getDecoder().decode(secret.get("password.db")), StandardCharsets.UTF_8);
@@ -791,7 +791,7 @@ public class KubernetesManagedSqlEngineSchedulerAdapter implements ManagedSqlEng
      * replicas: no pod of the engine before its NetworkPolicy. A failure removes what was created.
      */
     void deploy(KubernetesClient client, String namespace, Map<String, Object> root, Tenant tenant, DataWarehouse dataWarehouse,
-                Map<String, String> secretData) {
+                Map<String, String> secretData, List<Map<String, Object>> storage) {
         String id = dataWarehouse.getId();
         int workers = (int) root.get("workers");
         try {
@@ -799,14 +799,16 @@ public class KubernetesManagedSqlEngineSchedulerAdapter implements ManagedSqlEng
             Deployment coordinator = client.apps().deployments().inNamespace(namespace)
                     .load(this.freemarkerRenderer.renderFromTemplate("dwh.deployment.yaml.ftl", root)).item();
             Deployment created = client.apps().deployments().inNamespace(namespace).resource(coordinator).create();
-            OwnerReference owner = new OwnerReferenceBuilder()
-                    .withApiVersion("apps/v1").withKind("Deployment")
-                    .withName(created.getMetadata().getName()).withUid(created.getMetadata().getUid()).build();
+            OwnerReference owner = ownerOf(created);
 
             NetworkPolicy policy = Serialization.unmarshal(
                     this.freemarkerRenderer.renderFromTemplateAsString("dwh.network-policies.yaml.ftl", root), NetworkPolicy.class);
             policy.getMetadata().setOwnerReferences(List.of(owner));
             client.network().v1().networkPolicies().inNamespace(namespace).resource(policy).create();
+            if (!storage.isEmpty()) {
+                client.network().v1().networkPolicies().inNamespace(namespace)
+                        .resource(EngineStoragePolicies.policy(tenant, dataWarehouse, namespace, storage, owner)).create();
+            }
 
             ConfigMap config = Serialization.unmarshal(
                     this.freemarkerRenderer.renderFromTemplateAsString("dwh.configmap.yaml.ftl", root), ConfigMap.class);
@@ -863,7 +865,12 @@ public class KubernetesManagedSqlEngineSchedulerAdapter implements ManagedSqlEng
         }
     }
 
-    /** Every object, BY NAME (the Role lists no Secret); absent objects are fine. */
+    private static OwnerReference ownerOf(Deployment coordinator) {
+        return new OwnerReferenceBuilder().withApiVersion("apps/v1").withKind("Deployment")
+                .withName(coordinator.getMetadata().getName()).withUid(coordinator.getMetadata().getUid()).build();
+    }
+
+    /** Every object, BY NAME (the Role lists no Secret), the policies by label; absent objects are fine. */
     static void removeObjects(KubernetesClient client, String namespace, String dataWarehouseId) {
         for (String role : List.of(WORKER, COORDINATOR)) {
             client.apps().deployments().inNamespace(namespace).withName(deploymentName(dataWarehouseId, role))
@@ -873,7 +880,52 @@ public class KubernetesManagedSqlEngineSchedulerAdapter implements ManagedSqlEng
         client.configMaps().inNamespace(namespace).withName(configName(dataWarehouseId)).delete();
         client.secrets().inNamespace(namespace).withName(secretName(dataWarehouseId)).delete();
         client.secrets().inNamespace(namespace).withName(pullSecretName(dataWarehouseId)).delete();
-        client.network().v1().networkPolicies().inNamespace(namespace).withName(resourceName(dataWarehouseId)).delete();
+        KubernetesUtils.deleteEach(client.network().v1().networkPolicies().inNamespace(namespace),
+                Map.of(KubernetesUtils.DATAWAREHOUSE_ID, dataWarehouseId));
+    }
+
+    /** Where the storage of the lake answers now; an unknown name, or a refused address: 400 {@code DATAWAREHOUSE_INVALID}. */
+    private static List<Map<String, Object>> storageAddresses(DedicatedEngineCatalogAdapter.Resolved lake) {
+        return lake.destinations().stream().flatMap(destination -> LowCodeEgress.addresses(destination,
+                message -> StandardErrorCodes.DATAWAREHOUSE_INVALID.wrapAsException(message), "dedicated engine iceberg catalog").stream()).toList();
+    }
+
+    @Override
+    public Mono<Boolean> followStorage(Tenant tenant, DataWarehouse dataWarehouse) {
+        return icebergCatalog(tenant, dataWarehouse)
+                .filter(Optional::isPresent)
+                .flatMap(lake -> existingTarget(tenant, dataWarehouse)
+                        .flatMap(target -> this.kubernetesClientFactory.usingKubeClient(target, client ->
+                                        followStorage(client, NamespaceUtils.targetNamespace(target), tenant, dataWarehouse, lake.get(), Instant.now()))
+                                .subscribeOn(Schedulers.boundedElastic())))
+                .defaultIfEmpty(false);
+    }
+
+    static boolean followStorage(KubernetesClient client, String namespace, Tenant tenant, DataWarehouse dataWarehouse,
+                                 DedicatedEngineCatalogAdapter.Resolved lake, Instant now) {
+        String engine = resourceName(dataWarehouse.getId());
+        List<Map<String, Object>> addresses = storageAddresses(lake);
+        var policies = client.network().v1().networkPolicies().inNamespace(namespace);
+        EngineStoragePolicies.Change change = EngineStoragePolicies.change(engine, addresses,
+                policies.withLabels(labels(tenant, dataWarehouse)).list().getItems(), now);
+        change.over().forEach(name -> policies.withName(name).delete());
+        Deployment coordinator = change.open() && readsThisStorage(client, namespace, dataWarehouse.getId(), lake)
+                ? client.apps().deployments().inNamespace(namespace).withName(deploymentName(dataWarehouse.getId(), COORDINATOR)).get() : null;
+        if (coordinator == null) {
+            return false;
+        }
+        policies.resource(EngineStoragePolicies.policy(tenant, dataWarehouse, namespace, addresses, ownerOf(coordinator))).create();
+        log.info("Dedicated SQL engine {}: its storage {} answers at {}, opened", dataWarehouse.getId(), lake.destinations(),
+                EngineStoragePolicies.opened(addresses));
+        return true;
+    }
+
+    /** The storage its configuration names: an engine without the lake, or set up for a former storage, keeps its rules. */
+    private static boolean readsThisStorage(KubernetesClient client, String namespace, String dataWarehouseId,
+                                            DedicatedEngineCatalogAdapter.Resolved lake) {
+        ConfigMap config = client.configMaps().inNamespace(namespace).withName(configName(dataWarehouseId)).get();
+        String catalog = config == null || config.getData() == null ? null : config.getData().get("iceberg.properties");
+        return catalog != null && catalog.lines().anyMatch(("s3.endpoint=" + lake.model().get("s3Endpoint"))::equals);
     }
 
     /** {@code spec.replicas} by PATCH (the Role grants patch on deployments, not the scale subresource nor update). */
@@ -938,6 +990,11 @@ public class KubernetesManagedSqlEngineSchedulerAdapter implements ManagedSqlEng
     public Mono<Void> start(Tenant tenant, DataWarehouse dataWarehouse, Mono<String> readOnlyPassword) {
         return ensureEnginePrincipal(tenant, dataWarehouse)
                 .then(Mono.defer(() -> rotateCredentialIfStopped(tenant, dataWarehouse, readOnlyPassword)))
+                // nobody followed the storage of a stopped engine; it starts without it all the same, the next pass opens it
+                .then(Mono.defer(() -> followStorage(tenant, dataWarehouse)).onErrorResume(e -> {
+                    log.warn("Dedicated SQL engine {}: started, the address of its storage is not opened yet ({})", dataWarehouse.getId(), e.toString());
+                    return Mono.empty();
+                }))
                 .then(Mono.defer(() -> scale(tenant, dataWarehouse, true)));
     }
 
@@ -1063,9 +1120,7 @@ public class KubernetesManagedSqlEngineSchedulerAdapter implements ManagedSqlEng
         }
         ConfigMap config = Serialization.unmarshal(
                 this.freemarkerRenderer.renderFromTemplateAsString("dwh.configmap.yaml.ftl", root), ConfigMap.class);
-        config.getMetadata().setOwnerReferences(List.of(new OwnerReferenceBuilder()
-                .withApiVersion("apps/v1").withKind("Deployment")
-                .withName(name).withUid(running.getMetadata().getUid()).build()));
+        config.getMetadata().setOwnerReferences(List.of(ownerOf(running)));
         Deployment rendered = client.apps().deployments().inNamespace(namespace)
                 .load(this.freemarkerRenderer.renderFromTemplate("dwh.deployment.yaml.ftl", root)).item();
         client.configMaps().inNamespace(namespace).withName(configName(dataWarehouseId)).delete();

@@ -84,6 +84,9 @@ class DedicatedEngineRotationTest {
         boolean served = true;
         /** ADR 0133: whether the engine is to ask graal-api before reading. */
         boolean decisions;
+        /** The name the platform gives to the storage, and where it answers. */
+        String s3Endpoint = "https://rgw.example.org";
+        String s3Address = "192.0.2.20:443";
 
         static String credential(int g) {
             return "t~engine-x:" + String.join("-", "secret", "engine", "g" + g);
@@ -114,13 +117,13 @@ class DedicatedEngineRotationTest {
             iceberg.put("oauthUri", "https://api.example.org/iceberg/t/v1/oauth/tokens");
             iceberg.put("scope", "polaris");
             iceberg.put("schema", "t_acme");
-            iceberg.put("s3Endpoint", "https://rgw.example.org");
+            iceberg.put("s3Endpoint", this.s3Endpoint);
             iceberg.put("s3Region", "us-east-1");
             iceberg.put("pathStyle", true);
             iceberg.put("writer", WRITER_USER);
             iceberg.put("reader", READER_USER);
             iceberg.put("apiPort", 8080);
-            return Mono.just(Optional.of(new Resolved(iceberg, credential(g), writer(g), reader(g), Set.of("192.0.2.20:443"),
+            return Mono.just(Optional.of(new Resolved(iceberg, credential(g), writer(g), reader(g), Set.of(this.s3Address),
                     this.decisions ? new Decisions(DECISIONS_URL, decisionKey(g)) : null)));
         }
 

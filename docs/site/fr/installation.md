@@ -102,6 +102,18 @@ Terminez par `POST /infrastructures/{id}/check`. Il demande au cluster, droit pa
 namespace. Les droits marqués `required: false` sont ceux dont un namespace de runs se passe : ici, `patch secrets` et
 les `statefulsets` doivent être accordés aussi.
 
+Un moteur dédié branché sur le lac lit les fichiers de ses tables à l'adresse du stockage objet
+(`polaris.storage.endpoint` dans les valeurs de la plateforme, par défaut `api.s3.endpointInternal`), et ses règles réseau
+n'ouvrent que cette adresse. L'API résout de nouveau ce nom chaque minute : un stockage qui se déplace est suivi sans
+redémarrage. Deux cas demandent un geste :
+
+- **un stockage dans le cluster** : selon le plugin réseau, une règle par adresse vise les pods ou l'adresse du Service. Si
+  les requêtes du moteur finissent en `DATAWAREHOUSE_QUERY_TIMEOUT`, mettez le stockage derrière un Service sans adresse
+  propre (`clusterIP: None`), dont le nom rend les adresses des pods, ou ajoutez une NetworkPolicy à vous qui laisse le
+  namespace du moteur les joindre : les règles s'additionnent ;
+- **un stockage dont le nom rend d'autres adresses à chaque réponse**, comme le point d'accès public d'un grand cloud :
+  ouvrez ses plages avec une NetworkPolicy à vous.
+
 Conséquence pratique : **la Data Platform ne peut pas s'installer avec un compte cluster-admin par accident**,
 et un audit de vos habilitations n'a pas à faire confiance à notre documentation — le rendu du chart
 se relit.

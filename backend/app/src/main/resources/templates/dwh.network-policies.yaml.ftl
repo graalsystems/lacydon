@@ -15,7 +15,8 @@
        this one; the pods of the TENANT that carry the membership label of THIS engine (${clientLabel}: ${name});
      - HTTP ${httpPort?c} (internal exchanges, signed by the shared secret) from the pods of THIS engine only.
      Egress: the cluster DNS, and the pods of THIS engine on ${httpPort?c}. Nothing else, except (ADR 0104, lot 2, when the
-     tenant's lake is wired) the graal-api pods (the Polaris relay) and the S3 endpoint (RGW) as an ipBlock /32 on its port.
+     tenant's lake is wired) the graal-api pods (the Polaris relay). This policy ISOLATES the engine and never changes: the
+     addresses of the object storage, which do change, are in policies of their own (EngineStoragePolicies, ADR 0113).
      Owned by the coordinator Deployment (ownerReference set in Java), engine labels for the cleanup. -->
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -84,9 +85,8 @@ spec:
       ports:
         - protocol: TCP
           port: ${httpPort?c}
-<#-- ADR 0104, lot 2: the iceberg catalog goes through the graal-api RELAY (Polaris is never reached directly) and reads/writes
-     the tables' files at the S3 endpoint (RGW), an ipBlock /32 on its port. The API pods are admitted only when their labels
-     are set (an empty selector would open the whole platform namespace). Nothing else. -->
+<#-- ADR 0104, lot 2: the iceberg catalog goes through the graal-api RELAY (Polaris is never reached directly). The API pods are
+     admitted only when their labels are set (an empty selector would open the whole platform namespace). -->
 <#if iceberg?? && platformApiLabels?size gt 0>
     - to:
         - namespaceSelector:
@@ -101,16 +101,6 @@ spec:
         - protocol: TCP
           port: ${iceberg.apiPort?c}
 </#if>
-<#list (icebergEgress)![] as egress>
-    - to:
-        - ipBlock:
-            cidr: ${egress.cidr}
-      ports:
-<#list egress.ports as port>
-        - protocol: TCP
-          port: ${port?c}
-</#list>
-</#list>
 <#-- ADR 0106, lot H2c: the hive catalog — the metastore, its KDCs (TCP), the declared namenode and datanodes,
  each
      as a /32 resolved at deployment on ITS port. Nothing else. -->

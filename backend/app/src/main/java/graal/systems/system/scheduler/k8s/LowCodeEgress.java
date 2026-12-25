@@ -20,6 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
 /**
  * The egress of a low-code run to the destinations of ITS secrets (orchestrator decision of
@@ -55,28 +56,36 @@ final class LowCodeEgress {
      * The same resolution for another caller (the {@code hive} catalog of a dedicated Trino, ADR 0106, lot H2c): its
      * refusals come out under ITS code, and the log says what the egress is opened for.
      */
-    static List<Map<String, Object>> resolve(Set<String> destinations, java.util.function.Function<String, RuntimeException> refusal, String what) {
+    static List<Map<String, Object>> resolve(Set<String> destinations, Function<String, RuntimeException> refusal, String what) {
         List<Map<String, Object>> egress = new ArrayList<>();
         for (String destination : destinations) {
-            int colon = destination.lastIndexOf(':');
-            String host = destination.substring(0, colon);
-            int port = Integer.parseInt(destination.substring(colon + 1));
-            InetAddress[] addresses;
-            try {
-                addresses = InetAddress.getAllByName(host);
-            } catch (UnknownHostException e) {
-                throw refusal.apply("The destination " + destination + " of a " + what + " does not resolve");
+            List<Map<String, Object>> addresses = addresses(destination, refusal, what);
+            log.info("Egress ({}) opened to {} ({} address(es))", what, destination, addresses.size());
+            egress.addAll(addresses);
+        }
+        return egress;
+    }
+
+    /** One {@code host:port}, without a log line: for the caller that asks again and again. */
+    static List<Map<String, Object>> addresses(String destination, Function<String, RuntimeException> refusal, String what) {
+        int colon = destination.lastIndexOf(':');
+        String host = destination.substring(0, colon);
+        int port = Integer.parseInt(destination.substring(colon + 1));
+        InetAddress[] addresses;
+        try {
+            addresses = InetAddress.getAllByName(host);
+        } catch (UnknownHostException e) {
+            throw refusal.apply("The destination " + destination + " of a " + what + " does not resolve");
+        }
+        List<Map<String, Object>> egress = new ArrayList<>();
+        for (InetAddress address : addresses) {
+            if (address.isLoopbackAddress() || address.isLinkLocalAddress() || address.isAnyLocalAddress() || address.isMulticastAddress()) {
+                throw refusal.apply("The destination " + destination + " resolves to a refused address");
             }
-            for (InetAddress address : addresses) {
-                if (address.isLoopbackAddress() || address.isLinkLocalAddress() || address.isAnyLocalAddress() || address.isMulticastAddress()) {
-                    throw refusal.apply("The destination " + destination + " resolves to a refused address");
-                }
-                Map<String, Object> entry = new LinkedHashMap<>();
-                entry.put("cidr", address.getHostAddress() + (address instanceof Inet6Address ? "/128" : "/32"));
-                entry.put("ports", List.of(port));
-                egress.add(entry);
-            }
-            log.info("Egress ({}) opened to {} ({} address(es), port {})", what, host, addresses.length, port);
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("cidr", address.getHostAddress() + (address instanceof Inet6Address ? "/128" : "/32"));
+            entry.put("ports", List.of(port));
+            egress.add(entry);
         }
         return egress;
     }
