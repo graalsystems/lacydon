@@ -114,6 +114,12 @@ certificat et le nom du serveur sont vérifiés).
 Synapse, DB2 et Oracle ; sans lui, il se connecte comme avant. Un job avec `require` ou `verify` face à
 un serveur sans TLS fonctionnait jusqu'ici, en clair : il échoue désormais.
 
+L'image Liquibase de la plateforme embarque les pilotes PostgreSQL et MariaDB (ce dernier sert aussi
+MySQL), et aucun autre. Pour Oracle, Synapse ou DB2, désignez une image à vous qui embarque le pilote, par
+exemple construite à partir de celle de la plateforme avec le jar du pilote ajouté dans
+`/opt/liquibase/lib` : le réglage est `api.runtimeImages.liquibase` dans les valeurs Helm
+(`GRAAL_RUNTIME_IMAGE_LIQUIBASE`). SQL Server n'a pas du tout de migration de base.
+
 **Oracle.** Sans `ssl_mode`, la connexion est en clair. Avec `require` ou `verify`, elle va vers un
 port TCPS de votre écouteur, souvent 2484 : indiquez ce port, le défaut reste 1521. Si TLS n'est pas
 possible, la connexion échoue : elle ne repasse jamais en clair. Le champ base est le nom de service.

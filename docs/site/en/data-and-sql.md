@@ -112,6 +112,12 @@ the name of the server are checked).
 Synapse, DB2 and Oracle; without it, it connects as before. A job with `require` or `verify` against a
 server without TLS worked until now, in clear: it now fails.
 
+The Liquibase image of the platform carries the drivers of PostgreSQL and MariaDB (the latter also serves
+MySQL) and no other. For Oracle, Synapse or DB2, name an image of your own that carries the driver, for
+instance one built from the platform's with the driver's jar added to `/opt/liquibase/lib`: the setting is
+`api.runtimeImages.liquibase` in the Helm values (`GRAAL_RUNTIME_IMAGE_LIQUIBASE`). SQL Server has no
+database migration at all.
+
 **Oracle.** Without `ssl_mode`, the connection is in clear. With `require` or `verify`, it goes to a
 TCPS port of your listener, often 2484: give that port, the default stays 1521. If TLS cannot be had,
 the connection fails: it never falls back to clear text. The database field is the service name.
