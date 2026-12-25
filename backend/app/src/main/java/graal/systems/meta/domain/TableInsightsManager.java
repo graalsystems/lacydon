@@ -111,7 +111,16 @@ public class TableInsightsManager implements TableInsightsInputPort {
     public Mono<TableStatistics> statistics(Tenant tenant, Layer layer, Database database, Table table) {
         return engine(tenant, layer, database, table).flatMap(engine -> technical().statistics(tenant, engine.namespace(), engine.name())
                 .switchIfEmpty(Mono.error(() -> gone(table)))
-                .flatMap(stats -> boundsAllowed(tenant).map(allowed -> allowed ? stats : stats.withoutBounds())));
+                .flatMap(stats -> boundsAllowed(tenant)
+                        .flatMap(allowed -> allowed ? visibleTo(tenant, engine, stats) : Mono.just(stats.withoutBounds()))));
+    }
+
+    /** The access rules of the table (ADR 0136); closed by default, like {@link #boundsAllowed}. */
+    private Mono<TableStatistics> visibleTo(Tenant tenant, TableEngine engine, TableStatistics stats) {
+        TablePreviewAdapter adapter = this.previews.getObject();
+        return Mono.defer(() -> adapter.visibleTo(tenant, engine, stats))
+                .defaultIfEmpty(stats.withoutBounds())
+                .onErrorResume(e -> Mono.just(stats.withoutBounds()));
     }
 
     /**

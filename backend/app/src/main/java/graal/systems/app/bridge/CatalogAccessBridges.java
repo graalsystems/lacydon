@@ -9,6 +9,7 @@ package graal.systems.app.bridge;
 
 import graal.systems.core.Tenant;
 import graal.systems.core.catalog.EngineTable;
+import graal.systems.core.catalog.TableDirectory;
 import graal.systems.core.catalog.TableEngine;
 import graal.systems.core.extension.LakeColumn;
 import graal.systems.core.extension.LakeTable;
@@ -77,6 +78,12 @@ public class CatalogAccessBridges {
                                 // It is there and the catalog does not say so: not a name nobody has ever known.
                                 .switchIfEmpty(now.isEmpty() ? Mono.empty() : Mono.error(() -> new IllegalStateException(
                                         "the catalog does not say the table " + table.qualifiedName()))));
+            }
+
+            @Override
+            public Flux<TableDirectory> sharing(Tenant tenant, TableEngine table, String place) {
+                return Mono.defer(() -> Mono.justOrEmpty(catalog.getIfAvailable()))
+                        .flatMapMany(port -> port.sharing(tenant, table, place));
             }
 
             private Mono<Boolean> readsEverything(Tenant tenant, String principalType, String principalId) {

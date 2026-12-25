@@ -67,8 +67,9 @@ public class IcebergRestConfig {
      */
     /** Lot L07 (F5.3): the tenant's Iceberg tables, for graal's catalog. */
     @Bean
-    public graal.systems.system.adapter.IcebergTableCatalogAdapter icebergTableListing(IcebergCatalogs catalogs, PolarisCatalog polarisCatalog) {
-        return new IcebergTableListing(catalogs, polarisCatalog);
+    public graal.systems.system.adapter.IcebergTableCatalogAdapter icebergTableListing(IcebergCatalogs catalogs, PolarisCatalog polarisCatalog,
+                                                                                      LakeFiles lakeFiles) {
+        return new IcebergTableListing(catalogs, polarisCatalog, lakeFiles::governed);
     }
 
     @Bean
@@ -88,10 +89,18 @@ public class IcebergRestConfig {
         return new IcebergRunTokenIssuer(icebergRunTokenAuthenticator.tokens(), jobs);
     }
 
+    /** ADR 0136: what the access rules of the lake ask before the files of a table are handed over. */
+    @Bean
+    public LakeFiles lakeFiles(org.springframework.beans.factory.ObjectProvider<graal.systems.system.port.LakeAccessInputPort> access,
+                               org.springframework.beans.factory.ObjectProvider<graal.systems.system.adapter.LakeCatalogAdapter> catalog,
+                               @Value("${graal.datawarehouse.trino.catalog:iceberg}") String engineCatalog) {
+        return new LakeFiles(access::getIfAvailable, catalog::getIfAvailable, engineCatalog.isBlank() ? "iceberg" : engineCatalog);
+    }
+
     @Bean
     public IcebergRestHandler icebergRestHandler(IcebergCatalogs catalogs, RbacService rbac, TenantManagerInputPort tenants,
                                                  RunTokenAuthenticator runTokens, JobManagerInputPort jobs,
-                                                 PolarisCatalog polarisCatalog,
+                                                 PolarisCatalog polarisCatalog, LakeFiles lakeFiles,
                                                  @Value("${graal.iceberg.sts-role-arn:}") String stsRoleArn,
                                                  @Value("${graal.iceberg.tenant-isolation-required:true}") boolean isolationRequired,
                                                  @Value("${graal.iceberg.polaris.run-relay:true}") boolean polarisRelay) {
@@ -100,7 +109,7 @@ public class IcebergRestConfig {
         TenantS3Isolation isolation = catalogs.enabled()
                 ? new TenantS3Isolation(catalogs.settings, stsRoleArn, catalogs.warehouseBucket()) : null;
         return new IcebergRestHandler(catalogs, rbac, tenants, runTokens.tokens(), jobs).withIsolation(isolation, isolationRequired)
-                .withPolaris(polarisCatalog, polarisRelay);
+                .withPolaris(polarisCatalog, polarisRelay).withLakeFiles(lakeFiles);
     }
 
     /** The relay of Polaris's Iceberg REST API for runs (rest mode), BEFORE the security chain. */
@@ -108,10 +117,11 @@ public class IcebergRestConfig {
     public IcebergPolarisRelay icebergPolarisRelay(PolarisCatalog polarisCatalog,
                                                    @Value("${graal.iceberg.polaris.run-relay:true}") boolean polarisRelay,
                                                    IcebergTablePurges icebergTablePurges, RunTokenAuthenticator icebergRunTokenAuthenticator,
-                                                   TenantManagerInputPort tenants) {
+                                                   TenantManagerInputPort tenants, LakeFiles lakeFiles) {
         // ADR 0117 (#446): no purge goes to Polaris; graal-api does it, at a capped rate.
         return new IcebergPolarisRelay(polarisCatalog, polarisRelay)
-                .withPurges(icebergTablePurges, icebergRunTokenAuthenticator, tenants);
+                .withPurges(icebergTablePurges, icebergRunTokenAuthenticator, tenants)
+                .withLakeFiles(lakeFiles, tenants);
     }
 
     // ── ADR 0117 (#446): table purges, done by graal-api and not by Polaris ─────────
@@ -281,11 +291,13 @@ public class IcebergRestConfig {
     /** The routes of the OIDC issuer (discovery, JWKS, tokens), BEFORE the security chain. */
     @Bean
     public IcebergOidcEndpoints icebergOidcEndpoints(PolarisCatalog polarisCatalog, RunTokenAuthenticator icebergRunTokenAuthenticator,
-                                                     TenantManagerInputPort tenants,
-                                                     @Value("${graal.iceberg.oidc.trino-client-secret:}") String trinoSecret) {
+                                                     TenantManagerInputPort tenants, LakeFiles lakeFiles,
+                                                     @Value("${graal.iceberg.oidc.trino-client-secret:}") String trinoSecret,
+                                                     @Value("${graal.iceberg.polaris.run-relay:true}") boolean polarisRelay) {
         // ADR 0104 lot 2: the dedicated Trino of a warehouse only obtains a token while the warehouse exists
         // (PolarisCatalog#engines).
-        return new IcebergOidcEndpoints(polarisCatalog, icebergRunTokenAuthenticator, tenants, trinoSecret);
+        return new IcebergOidcEndpoints(polarisCatalog, icebergRunTokenAuthenticator, tenants, trinoSecret)
+                .withLakeFiles(lakeFiles, polarisRelay);
     }
 
     /**

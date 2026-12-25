@@ -20,6 +20,7 @@ import graal.systems.core.reactive.Blocking;
 import graal.systems.system.TenantSchemas;
 import graal.systems.system.adapter.IcebergTableCatalogAdapter;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.iceberg.BlobMetadata;
 import org.apache.iceberg.DataFile;
 import org.apache.iceberg.FileScanTask;
@@ -55,8 +56,10 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 /**
  * Reading the Iceberg tables of the tenant's namespace ({@code t_<tenant>}) in the platform
@@ -79,15 +82,17 @@ public class IcebergTableListing implements IcebergTableCatalogAdapter {
     private final BooleanSupplier enabled;
     /** ADR 0087: in {@code rest} mode, Polaris is the source; {@code null} = JDBC catalog only. */
     private final PolarisCatalog polaris;
+    /** ADR 0136: an add-on module governs who sees what of the tables. */
+    private final BooleanSupplier governed;
 
     /**
      * The statistics key: (tenant, table, snapshot) and the current metadata file. A
      * snapshot's manifests do not change; the metadata file, however, does change without a new
      * snapshot when the schema evolves or an ANALYZE adds a statistics file (NDV) — so it
      * is in the key. Before: every call re-read ALL the manifests (up to {@value #MAX_FILES}
-     * files), which a catalog reader could replay at will.
+     * files), which a catalog reader could replay at will. Governed or not: not the same check.
      */
-    record StatisticsKey(String tenant, String table, long snapshotId, String metadataLocation) {
+    record StatisticsKey(String tenant, String table, long snapshotId, String metadataLocation, boolean governed) {
     }
 
     private final Cache<StatisticsKey, TableStatistics> statisticsCache = CacheBuilder.newBuilder()
@@ -96,7 +101,7 @@ public class IcebergTableListing implements IcebergTableCatalogAdapter {
             .build();
 
     /**
-     * Refusals of the manifest check ({@code rest} mode), under the same key: a refused snapshot
+     * Refusals of the manifest check ({@code rest} mode, or governed reads), under the same key: a refused snapshot
      * does not get its manifest list re-read on every call (security review of 6821dfd2).
      */
     private final Cache<StatisticsKey, RuntimeException> refusedStatistics = CacheBuilder.newBuilder()
@@ -112,18 +117,23 @@ public class IcebergTableListing implements IcebergTableCatalogAdapter {
     }
 
     public IcebergTableListing(IcebergCatalogs catalogs, PolarisCatalog polaris) {
-        this(catalogs::catalog, catalogs::enabled, polaris);
+        this(catalogs, polaris, () -> false);
+    }
+
+    public IcebergTableListing(IcebergCatalogs catalogs, PolarisCatalog polaris, BooleanSupplier governed) {
+        this(catalogs::catalog, catalogs::enabled, polaris, governed);
     }
 
     /** For tests: a supplied catalog (InMemoryCatalog). */
     public IcebergTableListing(Supplier<Catalog> catalog, BooleanSupplier enabled) {
-        this(catalog, enabled, null);
+        this(catalog, enabled, null, () -> false);
     }
 
-    IcebergTableListing(Supplier<Catalog> catalog, BooleanSupplier enabled, PolarisCatalog polaris) {
+    IcebergTableListing(Supplier<Catalog> catalog, BooleanSupplier enabled, PolarisCatalog polaris, BooleanSupplier governed) {
         this.catalog = catalog;
         this.enabled = enabled;
         this.polaris = polaris;
+        this.governed = governed;
     }
 
     /** The switchover flag (ADR 0084): graal's catalog is read from Polaris. */
@@ -357,18 +367,26 @@ public class IcebergTableListing implements IcebergTableCatalogAdapter {
                 // an empty table: nothing to re-read, nothing to keep
                 return statistics(table, MAX_FILES);
             }
-            StatisticsKey key = new StatisticsKey(tenant.getId(), name, snapshot.snapshotId(), metadataLocation(table));
+            boolean ownFilesOnly = this.governed.getAsBoolean();
+            StatisticsKey key = new StatisticsKey(tenant.getId(), name, snapshot.snapshotId(), metadataLocation(table), ownFilesOnly);
             TableStatistics cached = this.statisticsCache.getIfPresent(key);
             if (cached != null) {
                 return cached;
             }
-            if (rest()) {
+            if (rest() || ownFilesOnly) {
                 RuntimeException refused = this.refusedStatistics.getIfPresent(key);
                 if (refused != null) {
                     throw refused;
                 }
                 try {
-                    this.polaris.checkCurrentManifests(tenant, table);
+                    if (ownFilesOnly) {
+                        // A commit can name the manifests of another table: read with the platform's account, its bounds would
+                        // be shown as this one's, whatever is hidden of it.
+                        PolarisCatalog.checkManifests(table, directories(table), PolarisCatalog.MAX_MANIFEST_LIST_BYTES,
+                                IcebergRestHandler.MAX_MANIFESTS_PER_COMMIT);
+                    } else {
+                        this.polaris.checkCurrentManifests(tenant, table);
+                    }
                 } catch (org.apache.iceberg.exceptions.ForbiddenException | org.apache.iceberg.exceptions.BadRequestException e) {
                     this.refusedStatistics.put(key, e);
                     throw e;
@@ -378,6 +396,14 @@ public class IcebergTableListing implements IcebergTableCatalogAdapter {
             this.statisticsCache.put(key, computed);
             return computed;
         });
+    }
+
+    /** Where the table keeps its own files: its location and its write paths. */
+    private static List<String> directories(Table table) {
+        return Stream.concat(Stream.of(table.location()), IcebergRestHandler.LOCATION_PROPERTIES.stream().map(table.properties()::get))
+                .filter(Objects::nonNull)
+                .map(location -> StringUtils.stripEnd(location.replaceFirst("^s3a?://", "s3://"), "/") + "/")
+                .toList();
     }
 
     private static String metadataLocation(Table table) {

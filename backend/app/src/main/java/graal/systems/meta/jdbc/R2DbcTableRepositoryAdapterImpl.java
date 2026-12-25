@@ -21,6 +21,7 @@ import graal.systems.core.Tenant;
 import graal.systems.core.catalog.CatalogPrincipal;
 import graal.systems.core.catalog.GlossaryTermRef;
 import graal.systems.core.catalog.TableCertification;
+import graal.systems.core.catalog.TableDirectory;
 import graal.systems.core.catalog.TableEngine;
 import graal.systems.core.extension.LakeColumn;
 import graal.systems.core.extension.LakeTable;
@@ -445,6 +446,36 @@ public class R2DbcTableRepositoryAdapterImpl implements TableRepositoryAdapter {
     }
 
     private record KnownColumn(String tableId, String uuid, String name, String type, String classification, Integer fieldId) {
+    }
+
+    @Override
+    public Flux<TableDirectory> findSharing(Tenant tenant, TableEngine table, String place) {
+        // A table keeps its files at its location, and where its write paths say: the properties of an Iceberg table.
+        return this.databaseClient.sql("""
+                        with known as (
+                            select t.engine_name as name, rtrim(replace(l.location, 's3a://', 's3://'), '/') || '/' as directory
+                            from s_meta."table" t
+                            cross join lateral unnest(array[t.uri, t.properties ->> 'write.data.path',
+                                t.properties ->> 'write.metadata.path', t.properties ->> 'write.object-storage.path',
+                                t.properties ->> 'write.folder-storage.path']) as l(location)
+                            where t.tenant_id = :tenant_id and t.engine_catalog = :catalog and t.engine_namespace = :namespace
+                            and l.location is not null),
+                        place as (
+                            select directory from known where name = :name
+                            union select cast(:place as text))
+                        select distinct k.name, k.directory from known k
+                        where k.name <> :name and exists (select 1 from place p
+                            where starts_with(k.directory, p.directory) or starts_with(p.directory, k.directory))
+                        order by k.name, k.directory
+                        """)
+                .bind("tenant_id", tenant.getId())
+                .bind("catalog", table.catalog())
+                .bind("namespace", table.namespace())
+                .bind("name", table.name())
+                .bind("place", fromOrEmpty(place, String.class))
+                .map((row, meta) -> new TableDirectory(new TableEngine(table.catalog(), table.namespace(),
+                        row.get("name", String.class)), row.get("directory", String.class)))
+                .all();
     }
 
     /** The queryable engine tables of the granted tables: the one definition of "readable by the engine". */

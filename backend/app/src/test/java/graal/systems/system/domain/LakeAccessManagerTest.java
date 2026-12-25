@@ -12,6 +12,7 @@ package graal.systems.system.domain;
 import graal.systems.core.ServiceUnavailableException;
 import graal.systems.core.SharedErrorCodes;
 import graal.systems.core.Tenant;
+import graal.systems.core.catalog.TableDirectory;
 import graal.systems.core.catalog.TableEngine;
 import graal.systems.core.extension.LakeAccessListener;
 import graal.systems.core.extension.LakeAccessPolicy;
@@ -69,6 +70,11 @@ class LakeAccessManagerTest {
         @Override
         public Mono<LakeTable> refresh(Tenant tenant, TableEngine table) {
             return LakeAccessManagerTest.this.refreshed;
+        }
+
+        @Override
+        public Flux<TableDirectory> sharing(Tenant tenant, TableEngine table, String place) {
+            return Flux.error(new AssertionError("only the files of a table have a directory"));
         }
 
         @Override
@@ -363,7 +369,7 @@ class LakeAccessManagerTest {
     }
 
     @Test
-    @DisplayName("the whole table: read again from the engine, and refused when it is not found there")
+    @DisplayName("the whole table: read again from the engine, and refused when nobody has ever known it")
     void theWholeTable() {
         policy(Mono.just(LakeRestrictions.NONE));
         LakeReader reader = new LakeReader("acme", LakeReader.Type.USER, "u1", java.util.Set.of());

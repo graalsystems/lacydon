@@ -71,7 +71,7 @@ class CatalogBridgesTest {
                         .map(a -> "reader-warehouse".equals(a.getName()) && "dw-1".equals(inv.getArgument(2)))
                         .defaultIfEmpty(false));
         this.bridge = new CatalogBridges(mock(ObjectProvider.class), this.warehouses, new InternalCall("", "graal-internal", "platform-admin"),
-                this.rbac, "iceberg").metaTablePreviewBridge();
+                this.rbac, "iceberg").metaTablePreviewBridge(mock(ObjectProvider.class));
     }
 
     void warehouses(DataWarehouse... found) {

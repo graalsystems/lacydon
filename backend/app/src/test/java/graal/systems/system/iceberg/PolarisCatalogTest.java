@@ -728,6 +728,49 @@ class PolarisCatalogTest {
     }
 
     @Test
+    @DisplayName("rest mode, reads governed: the statistics never read the manifest of another table of the tenant")
+    void governedStatisticsKeepToTheirTable() throws Exception {
+        this.catalog.ensureTenantNamespace(this.energy).block();
+        org.apache.iceberg.inmemory.InMemoryFileIO files = new org.apache.iceberg.inmemory.InMemoryFileIO();
+        this.catalog.withFileIO(files);
+        IcebergCatalogs none = new IcebergCatalogs(new IcebergSettings("", "", "", "graal", "s3://graal-iceberg/", "", "", "us-east-1", "", "", ""));
+        java.util.concurrent.atomic.AtomicBoolean governed = new java.util.concurrent.atomic.AtomicBoolean();
+        IcebergTableListing listing = new IcebergTableListing(none, this.catalog, governed::get);
+        Reel reel = new Reel();
+        String p = "s3://graal-iceberg/t_energie_demo/";
+        reel.create("notes", null, p + "notes/data/1.parquet");
+        org.apache.iceberg.Table notes = reel.tables.get("notes");
+        // One that keeps its metadata elsewhere under the tenant's prefix: these are its own files too.
+        reel.create("apart", null);
+        org.apache.iceberg.Table apart = reel.tables.get("apart");
+        apart.updateProperties().set("write.metadata.path", p + "apart_metadata").commit();
+        reel.append("apart", p + "apart/data/1.parquet");
+        assertThat(apart.currentSnapshot().manifestListLocation()).startsWith(p + "apart_metadata/");
+        this.polaris.tables.put("t_energie_demo.notes", Reel.meta(notes));
+        this.polaris.tables.put("t_energie_demo.apart", Reel.meta(apart));
+        governed.set(true);
+        assertThat(listing.statistics(this.energy, "notes").block().recordCount()).isEqualTo(1L);
+        assertThat(listing.statistics(this.energy, "apart").block().recordCount()).isEqualTo(1L);
+
+        // A commit takes in a manifest that lies with another table.
+        org.apache.iceberg.ManifestWriter<org.apache.iceberg.DataFile> writer = org.apache.iceberg.ManifestFiles.write(2,
+                org.apache.iceberg.PartitionSpec.unpartitioned(),
+                files.newOutputFile(p + "salaries/metadata/" + java.util.UUID.randomUUID() + "-m0.avro"), null);
+        writer.add(org.apache.iceberg.DataFiles.builder(org.apache.iceberg.PartitionSpec.unpartitioned())
+                .withPath(p + "salaries/data/1.parquet").withFileSizeInBytes(10).withRecordCount(41)
+                .withFormat(org.apache.iceberg.FileFormat.PARQUET).build());
+        writer.close();
+        notes.newAppend().appendManifest(writer.toManifestFile()).commit();
+        this.polaris.tables.put("t_energie_demo.notes", Reel.meta(notes));
+        governed.set(false);
+        assertThat(listing.statistics(this.energy, "notes").block().recordCount()).isEqualTo(42L);
+        // What was computed before a module governed the reads is not served after.
+        governed.set(true);
+        assertThatThrownBy(() -> listing.statistics(this.energy, "notes").block())
+                .isInstanceOf(org.apache.iceberg.exceptions.ForbiddenException.class).hasMessageContaining(p + "salaries/metadata/");
+    }
+
+    @Test
     @DisplayName("rest mode: statistics refused beyond the facade bounds (list size, number of manifests), refusal kept in cache")
     void manifestBounds() {
         this.catalog.ensureTenantNamespace(this.energy).block();

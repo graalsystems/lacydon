@@ -10,10 +10,16 @@ package graal.systems.system.iceberg;
  */
 
 import com.nimbusds.jwt.JWTClaimsSet;
+import graal.systems.core.InternalException;
+import graal.systems.system.LakeSession;
+import graal.systems.system.TenantSchemas;
 import io.netty.channel.ChannelOption;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.iceberg.exceptions.BadRequestException;
+import org.apache.iceberg.exceptions.ForbiddenException;
 import org.springframework.core.Ordered;
 import org.springframework.core.io.buffer.DataBuffer;
+import org.springframework.core.io.buffer.DataBufferUtils;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -24,6 +30,7 @@ import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.WebFilter;
 import org.springframework.web.server.WebFilterChain;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.netty.http.client.HttpClient;
 import reactor.netty.resources.ConnectionProvider;
@@ -34,6 +41,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -73,6 +81,9 @@ import java.util.regex.Pattern;
  *       ({@value IcebergTablePurges#POLICY_KEY} = {@code admins}) refuses with 403 a purge requested by a run
  *       whose
  *       identity does not administer the tenant, BEFORE anything goes to Polaris.</li>
+ *   <li><strong>the access rules of the lake</strong> (ADR 0136): while an add-on module governs the reads, a run only
+ *       reaches the tables of which nothing is hidden from its identity, in the shapes of {@link LakeRelayRules}; its
+ *       token is then of an audience Polaris refuses, and the relay calls Polaris with one of its own.</li>
  * </ul>
  * <p>Like the other routes of {@code /iceberg/**}, it is INTERNAL: a request that came through an ingress gets
  * 404. In service, the {@code ForwardedHeaderTransformer} removes X-Forwarded-For and Forwarded before the
@@ -107,6 +118,9 @@ public class IcebergPolarisRelay implements WebFilter, Ordered {
     private RunTokenAuthenticator runTokens;
     private graal.systems.system.port.TenantManagerInputPort tenants;
 
+    /** ADR 0136: what the rules of the lake ask before a run reaches a table. */
+    private LakeFiles lakeFiles = LakeFiles.NONE;
+
     /** {@code enabled}: {@code graal.iceberg.polaris.run-relay}; false = 501, runs reach Polaris directly. */
     public IcebergPolarisRelay(PolarisCatalog catalog, boolean enabled) {
         this(catalog, enabled, WebClient.builder().clientConnector(new ReactorClientHttpConnector(
@@ -136,6 +150,13 @@ public class IcebergPolarisRelay implements WebFilter, Ordered {
         this.purges = purges;
         this.runTokens = runTokens;
         this.tenants = tenants;
+        return this;
+    }
+
+    /** The access rules of the lake (ADR 0136), asked of every table a run reaches through here. */
+    public IcebergPolarisRelay withLakeFiles(LakeFiles files, graal.systems.system.port.TenantManagerInputPort tenantRegistry) {
+        this.lakeFiles = files;
+        this.tenants = tenantRegistry;
         return this;
     }
 
@@ -174,10 +195,91 @@ public class IcebergPolarisRelay implements WebFilter, Ordered {
         String authorization = authorizations.size() == 1 ? authorizations.get(0) : null;
         Matcher table = HttpMethod.DELETE.equals(method) ? TABLE.matcher(tail) : null;
         boolean purge = table != null && table.matches() && purgeRequested(query) && this.purges != null;
-        return runTokenOf(tenantId, authorization).flatMap(valid -> !valid
-                ? error(exchange, HttpStatus.UNAUTHORIZED, "NotAuthorizedException", "a catalog token of a run of this tenant is required")
-                : purge ? purge(exchange, h, path, tail, query, authorization, tenantId, table.group(1), table.group(2))
-                : relay(exchange, method, h, path, tail, query, authorization, null));
+        return runTokenOf(tenantId, authorization).flatMap(valid -> {
+            if (!valid) {
+                return error(exchange, HttpStatus.UNAUTHORIZED, "NotAuthorizedException", "a catalog token of a run of this tenant is required");
+            }
+            JWTClaimsSet c = this.catalog.issuer().verifyRun(authorization.substring(7).trim(), Instant.now()).orElseThrow();
+            // A relay-only token (ADR 0136) stays here: Polaris gets one of the same principal that the run never sees.
+            String upstream = c.getAudience().contains(IcebergOidcIssuer.RELAY_AUDIENCE)
+                    ? "Bearer " + this.catalog.issuer().forPolaris(c, Instant.now()) : authorization;
+            java.util.function.Function<Flux<DataBuffer>, Mono<Void>> pass = content -> purge
+                    ? purge(exchange, h, path, tail, query, upstream, tenantId, table.group(1), table.group(2))
+                    : relay(exchange, method, h, path, tail, query, upstream, content, null);
+            RunTokens.Claims run = IcebergOidcEndpoints.claimsOf(c, tenantId);
+            // An engine asks the rules itself, table by table and column by column (ADR 0133).
+            if (run == null || !this.lakeFiles.governed()) {
+                return pass.apply(exchange.getRequest().getBody());
+            }
+            return governed(exchange, method, h, tail, tenantId, run, pass);
+        });
+    }
+
+    /**
+     * ADR 0136: the request of a run, relayed only once every table it reaches is open to the identity of the run, and,
+     * when the answer hands over its files, recorded.
+     */
+    private Mono<Void> governed(ServerWebExchange exchange, HttpMethod method, HttpHeaders h, String tail, String tenantId,
+                                RunTokens.Claims run, java.util.function.Function<Flux<DataBuffer>, Mono<Void>> pass) {
+        String encoding = h.getFirst(HttpHeaders.CONTENT_ENCODING);
+        boolean reads = LakeRelayRules.needsBody(method, tail);
+        if (reads && encoding != null && !"identity".equalsIgnoreCase(encoding)) {
+            return error(exchange, HttpStatus.BAD_REQUEST, "BadRequestException", "an encoded body is not relayed");
+        }
+        if (HttpMethod.POST.equals(method) && (h.getContentLength() < 0 || h.getContentLength() > MAX_BODY)) {
+            // Answered by relay(), which reads nothing of such a body.
+            return pass.apply(Flux.empty());
+        }
+        Mono<Optional<byte[]>> body = !reads ? Mono.just(Optional.empty())
+                : DataBufferUtils.join(exchange.getRequest().getBody(), (int) MAX_BODY).map(buffer -> {
+                    byte[] bytes = new byte[buffer.readableByteCount()];
+                    buffer.read(bytes);
+                    DataBufferUtils.release(buffer);
+                    return Optional.of(bytes);
+                }).defaultIfEmpty(Optional.of(new byte[0]));
+        LakeSession session = new LakeSession(LakeSession.Use.READ, LakeSession.Principal.CLIENT, run.clientId());
+        return body.flatMap(read -> this.tenants.findTenantById(tenantId)
+                        .switchIfEmpty(Mono.error(() -> new ForbiddenException("Not allowed")))
+                        .flatMap(tenant -> {
+                            LakeFiles.Caller caller = new LakeFiles.Caller(tenant, this.catalog.base() + TenantSchemas.of(tenant) + "/",
+                                    session, run.runId());
+                            List<LakeRelayRules.Asked> asked = LakeRelayRules.asked(method, tail, TenantSchemas.of(tenant), caller.root(),
+                                    read.orElse(null));
+                            // Every table first: a refusal of the second one leaves no record of the first.
+                            return Flux.fromIterable(asked).concatMap(a -> a.creation()
+                                            ? this.lakeFiles.create(caller, a.table(), false)
+                                            : a.record()
+                                            ? this.lakeFiles.exists(caller, a.table()).then(this.lakeFiles.check(caller, a.table()))
+                                            : this.lakeFiles.check(caller, a.table()))
+                                    .then(Flux.fromIterable(asked).filter(LakeRelayRules.Asked::record)
+                                            .concatMap(a -> a.creation()
+                                                    ? this.lakeFiles.create(caller, a.table(), true)
+                                                    : this.lakeFiles.open(caller, a.table()))
+                                            .then(Mono.just(read)));
+                        }))
+                .map(Optional::of)
+                .onErrorResume(e -> refused(exchange, tail, run, e).then(Mono.just(Optional.empty())))
+                .flatMap(allowed -> allowed.isEmpty() ? Mono.<Void>empty() : pass.apply(allowed.get()
+                        .map(bytes -> Flux.just((DataBuffer) exchange.getResponse().bufferFactory().wrap(bytes)))
+                        .orElseGet(() -> exchange.getRequest().getBody())));
+    }
+
+    /** A refusal says why; anything else means that nothing is known, and nothing is relayed. */
+    private Mono<Void> refused(ServerWebExchange exchange, String tail, RunTokens.Claims run, Throwable e) {
+        if (e instanceof ForbiddenException) {
+            return error(exchange, HttpStatus.FORBIDDEN, "ForbiddenException", e.getMessage());
+        }
+        if (e instanceof org.apache.iceberg.exceptions.NoSuchTableException) {
+            return error(exchange, HttpStatus.NOT_FOUND, "NoSuchTableException", e.getMessage());
+        }
+        if (e instanceof BadRequestException) {
+            return error(exchange, HttpStatus.BAD_REQUEST, "BadRequestException", e.getMessage());
+        }
+        if (e instanceof InternalException refusal && !(e instanceof graal.systems.core.ServiceUnavailableException)) {
+            return error(exchange, HttpStatus.FORBIDDEN, "ForbiddenException", refusal.getError().getMessage());
+        }
+        log.warn("Polaris relay: {} refused to run {}, the rules of the lake are not known ({})", tail, run.runId(), e.toString());
+        return error(exchange, HttpStatus.SERVICE_UNAVAILABLE, "ServiceUnavailableException", "lake access unavailable");
     }
 
     /** {@code purgeRequested=true} (any case) among the query parameters. */
@@ -240,7 +342,7 @@ public class IcebergPolarisRelay implements WebFilter, Ordered {
                             return Mono.just(java.util.Optional.empty());
                         })
                         .flatMap(target -> relay(exchange, HttpMethod.DELETE, h, path, tail, rewritten, authorization,
-                                target.isEmpty() ? null : Mono.defer(() -> this.purges.enqueue(tenantId, target.get(), requestedBy))
+                                exchange.getRequest().getBody(), target.isEmpty() ? null : Mono.defer(() -> this.purges.enqueue(tenantId, target.get(), requestedBy))
                                         .onErrorResume(e -> {
                                             log.error("Polaris relay: {} DELETED but its purge could not be queued — "
                                                     + "orphaned files under {} ({})", target.get().display(), target.get().location(), e.toString());
@@ -258,7 +360,7 @@ public class IcebergPolarisRelay implements WebFilter, Ordered {
 
     /** {@code afterSuccess}: run if Polaris answers 2xx, BEFORE writing the response (the purge queued). */
     private Mono<Void> relay(ServerWebExchange exchange, HttpMethod method, HttpHeaders h, String path, String tail,
-                             String query, String authorization, Mono<Void> afterSuccess) {
+                             String query, String authorization, Flux<DataBuffer> content, Mono<Void> afterSuccess) {
         if (HttpMethod.POST.equals(method) && (h.getContentLength() < 0 || h.getContentLength() > MAX_BODY)) {
             return h.getContentLength() < 0
                     ? error(exchange, HttpStatus.LENGTH_REQUIRED, "BadRequestException", "Content-Length required")
@@ -276,7 +378,7 @@ public class IcebergPolarisRelay implements WebFilter, Ordered {
             out.set(HttpHeaders.AUTHORIZATION, authorization);
         });
         WebClient.RequestHeadersSpec<?> request = HttpMethod.POST.equals(method)
-                ? spec.body((outputMessage, context) -> outputMessage.writeWith(exchange.getRequest().getBody()))
+                ? spec.body((outputMessage, context) -> outputMessage.writeWith(content))
                 : spec;
         return request.exchangeToMono(upstream -> {
                     Mono<Void> before = afterSuccess != null && upstream.statusCode().is2xxSuccessful() ? afterSuccess : Mono.empty();
@@ -313,7 +415,7 @@ public class IcebergPolarisRelay implements WebFilter, Ordered {
         if (issuer == null || authorization == null || !authorization.regionMatches(true, 0, "Bearer ", 0, 7)) {
             return Mono.just(false);
         }
-        JWTClaimsSet c = issuer.verify(authorization.substring(7).trim(), Instant.now()).orElse(null);
+        JWTClaimsSet c = issuer.verifyRun(authorization.substring(7).trim(), Instant.now()).orElse(null);
         if (c == null) {
             return Mono.just(false);
         }

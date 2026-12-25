@@ -1071,28 +1071,32 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
      * {@link IcebergRestHandler#MAX_COMMIT_CHECK} at most; beyond that, {@code BadRequestException}. BLOCKING.
      */
     void checkCurrentManifests(Tenant tenant, org.apache.iceberg.Table table) {
+        checkManifests(table, List.of(locationOfNamespace(TenantSchemas.of(tenant))), this.maxManifestListBytes, this.maxManifests);
+    }
+
+    /** {@link #checkCurrentManifests}, each under one of these directories ({@code s3://…/}). */
+    static void checkManifests(org.apache.iceberg.Table table, List<String> directories, long maxListBytes, int maxManifests) {
         org.apache.iceberg.Snapshot snapshot = table.currentSnapshot();
         if (snapshot == null) {
             return;
         }
         Instant deadline = Instant.now().plus(IcebergRestHandler.MAX_COMMIT_CHECK);
-        String prefix = locationOfNamespace(TenantSchemas.of(tenant));
         String list = snapshot.manifestListLocation();
         if (list != null) {
-            IcebergRestHandler.checkUnder(prefix, list);
+            IcebergRestHandler.checkUnder(directories, list);
             long length = table.io().newInputFile(list).getLength();
-            if (length > this.maxManifestListBytes) {
+            if (length > maxListBytes) {
                 throw new org.apache.iceberg.exceptions.BadRequestException(
-                        "Statistics refused: manifest list of %s bytes, at most %s are read", length, this.maxManifestListBytes);
+                        "Statistics refused: manifest list of %s bytes, at most %s are read", length, maxListBytes);
             }
         }
         List<org.apache.iceberg.ManifestFile> manifests = snapshot.allManifests(table.io());
-        if (manifests.size() > this.maxManifests) {
+        if (manifests.size() > maxManifests) {
             throw new org.apache.iceberg.exceptions.BadRequestException(
-                    "Statistics refused: %s manifests, at most %s are read", manifests.size(), this.maxManifests);
+                    "Statistics refused: %s manifests, at most %s are read", manifests.size(), maxManifests);
         }
         for (org.apache.iceberg.ManifestFile manifest : manifests) {
-            IcebergRestHandler.checkUnder(prefix, manifest.path());
+            IcebergRestHandler.checkUnder(directories, manifest.path());
         }
         if (Instant.now().isAfter(deadline)) {
             throw new org.apache.iceberg.exceptions.BadRequestException(

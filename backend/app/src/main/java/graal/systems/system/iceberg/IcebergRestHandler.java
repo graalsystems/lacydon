@@ -29,6 +29,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.iceberg.ManifestFile;
 import org.apache.iceberg.ManifestFiles;
 import org.apache.iceberg.MetadataUpdate;
+import org.apache.iceberg.UpdateRequirement;
 import org.apache.iceberg.Snapshot;
 import org.apache.iceberg.TableMetadata;
 import org.apache.iceberg.catalog.Namespace;
@@ -68,6 +69,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.net.URI;
 import java.time.Instant;
 import java.util.*;
+import java.util.function.Function;
 
 /**
  * graal-api's Iceberg REST facade (ADR 0021 D-O1, ADR 0029): the subset of Iceberg's
@@ -108,6 +110,8 @@ public class IcebergRestHandler {
     private PolarisCatalog polaris;
     /** Rest mode: runs reach Polaris through graal-api's relay ({@link IcebergPolarisRelay}), not directly. */
     private boolean polarisRelay;
+    /** ADR 0136: what the rules of the lake ask before files are handed over. */
+    private LakeFiles lakeFiles = LakeFiles.NONE;
     private final ObjectMapper mapper;
     private final JsonMapper json = JsonMapper.builder().build();
 
@@ -140,6 +144,12 @@ public class IcebergRestHandler {
     public IcebergRestHandler withPolaris(PolarisCatalog polaris, boolean relay) {
         this.polaris = polaris;
         this.polarisRelay = relay;
+        return this;
+    }
+
+    /** The access rules of the lake (ADR 0136): without an add-on module they ask nothing and change nothing. */
+    public IcebergRestHandler withLakeFiles(LakeFiles files) {
+        this.lakeFiles = files;
         return this;
     }
 
@@ -206,7 +216,10 @@ public class IcebergRestHandler {
     }
 
     public Mono<ServerResponse> createNamespace(ServerRequest request) {
-        return write(request, (tenant, catalog, body) -> {
+        return write(request, (tenant, body) -> ruled(() -> {
+            LakeRelayRules.guardLocations(this.json.readTree(body.isBlank() ? "{}" : body), null);
+            return Mono.empty();
+        }), (tenant, catalog, body) -> {
             CreateNamespaceRequest create = parse(body, CreateNamespaceRequest.class);
             guardNamespaceCreation(tenant, create);
             return CatalogHandlers.createNamespace(catalog, create);
@@ -229,7 +242,13 @@ public class IcebergRestHandler {
     }
 
     public Mono<ServerResponse> createTable(ServerRequest request) {
-        return write(request, (tenant, catalog, body) -> {
+        return write(request, (tenant, body) -> ruled(() -> {
+            Namespace ns = namespace(request, tenant);
+            CreateTableRequest create = parse(body, CreateTableRequest.class);
+            guardOwnDirectory(tenant, TableIdentifier.of(ns, create.name()), body);
+            // A staged creation answers with what it takes to write and read in the table's directory.
+            return caller(tenant).flatMap(c -> this.lakeFiles.create(c, create.name(), true));
+        }), (tenant, catalog, body) -> {
             Namespace ns = namespace(request, tenant);
             CreateTableRequest create = parse(body, CreateTableRequest.class);
             if (create.location() != null) {
@@ -244,7 +263,11 @@ public class IcebergRestHandler {
     }
 
     public Mono<ServerResponse> loadTable(ServerRequest request) {
-        return read(request, (tenant, catalog) -> withConfig(tenant, CatalogHandlers.loadTable(catalog, probedTable(request, tenant))));
+        return read(request, tenant -> ruled(() -> {
+            guardFrozenReads();
+            String table = probedTable(request, tenant).name();
+            return caller(tenant).flatMap(c -> this.lakeFiles.exists(c, table).then(this.lakeFiles.open(c, table)));
+        }), (tenant, catalog) -> withConfig(tenant, CatalogHandlers.loadTable(catalog, probedTable(request, tenant))));
     }
 
     public Mono<ServerResponse> tableExists(ServerRequest request) {
@@ -255,7 +278,14 @@ public class IcebergRestHandler {
     }
 
     public Mono<ServerResponse> updateTable(ServerRequest request) {
-        return write(request, (tenant, catalog, body) -> {
+        return write(request, (tenant, body) -> ruled(() -> {
+            TableIdentifier id = table(request, tenant);
+            guardOwnDirectory(tenant, id, body);
+            // The end of a staged creation: the table does not exist yet.
+            boolean creation = parse(body, UpdateTableRequest.class).requirements().stream()
+                    .anyMatch(UpdateRequirement.AssertTableDoesNotExist.class::isInstance);
+            return caller(tenant).flatMap(c -> creation ? this.lakeFiles.create(c, id.name(), false) : this.lakeFiles.check(c, id.name()));
+        }), (tenant, catalog, body) -> {
             TableIdentifier id = table(request, tenant);
             UpdateTableRequest update = parse(body, UpdateTableRequest.class);
             guardUpdates(tenant, this.catalogs.io(), update.updates());
@@ -264,7 +294,11 @@ public class IcebergRestHandler {
     }
 
     public Mono<ServerResponse> dropTable(ServerRequest request) {
-        return write(request, (tenant, catalog, body) -> {
+        // Dropped then created again, a table of the same name would take over the files it left.
+        return write(request, (tenant, body) -> ruled(() -> {
+            String table = table(request, tenant).name();
+            return caller(tenant).flatMap(c -> this.lakeFiles.check(c, table));
+        }), (tenant, catalog, body) -> {
             CatalogHandlers.dropTable(catalog, table(request, tenant));
             return null;
         });
@@ -387,15 +421,18 @@ public class IcebergRestHandler {
                     if (CommonActions.CATALOG_EDIT.equals(permission) && facadeWritesRefused()) {
                         return Mono.error(facadeFrozen());
                     }
-                    return guarded(request, permission, tenant -> {
-                        URI uri = URI.create(node.path("uri").asString(""));
-                        Map<String, List<String>> headers = new LinkedHashMap<>();
-                        JsonNode h = node.path("headers");
-                        for (String name : h.propertyNames()) {
-                            List<String> values = new ArrayList<>();
-                            h.path(name).forEach(v -> values.add(v.asString("")));
-                            headers.put(name, values);
+                    Function<Tenant, Mono<Void>> rules = tenant -> ruled(() -> {
+                        if (CommonActions.CATALOG_EDIT.equals(permission)) {
+                            return Mono.empty();
                         }
+                        guardFrozenReads();
+                        URI uri = URI.create(node.path("uri").asString(""));
+                        String key = guardS3Request(tenant, method, uri, headersOf(node));
+                        return guardRead(tenant, uri, key);
+                    });
+                    return guarded(request, permission, rules, tenant -> {
+                        URI uri = URI.create(node.path("uri").asString(""));
+                        Map<String, List<String>> headers = headersOf(node);
                         guardS3Request(tenant, method, uri, headers);
                         String region = StringUtils.defaultIfBlank(node.path("region").asString(""), this.catalogs.settings.s3Region());
                         Map<String, String> signed = signerFor(tenant).sign(method, uri, headers, region, Instant.now());
@@ -433,6 +470,81 @@ public class IcebergRestHandler {
             throw new org.apache.iceberg.exceptions.ServiceUnavailableException("Tenant storage isolation is unavailable");
         }
         return new S3RequestSigner(c.accessKey(), c.secretKey(), c.sessionToken());
+    }
+
+    private static Map<String, List<String>> headersOf(JsonNode signRequest) {
+        Map<String, List<String>> headers = new LinkedHashMap<>();
+        JsonNode h = signRequest.path("headers");
+        for (String name : h.propertyNames()) {
+            List<String> values = new ArrayList<>();
+            h.path(name).forEach(v -> values.add(v.asString("")));
+            headers.put(name, values);
+        }
+        return headers;
+    }
+
+    // ── The access rules of the lake (ADR 0136) ────────────────────────────────────────────────
+
+    /** Who is calling, as the rules know them. */
+    private Mono<LakeFiles.Caller> caller(Tenant tenant) {
+        return ReactiveSecurityContextHolder.getContext()
+                .map(SecurityContext::getAuthentication)
+                .flatMap(auth -> Mono.justOrEmpty(LakeFiles.sessionOf(auth).map(session -> new LakeFiles.Caller(tenant, allowedPrefix(tenant),
+                        session, RunTokenAuthenticator.isRunToken(auth) ? ((Jwt) auth.getPrincipal()).getClaimAsString("graal_run") : null))))
+                .switchIfEmpty(Mono.error(() -> new ForbiddenException("Not allowed")));
+    }
+
+    /** {@code ask} when a module governs the reads; otherwise nothing at all. A silent or failing module is a 503. */
+    private Mono<Void> ruled(java.util.function.Supplier<Mono<Void>> ask) {
+        return Mono.defer(() -> this.lakeFiles.governed() ? ask.get() : Mono.<Void>empty()).onErrorMap(IcebergRestHandler::refusal);
+    }
+
+    /** A refusal of a module keeps its words; what is not a clear answer is "unavailable", never an answer. */
+    private static Throwable refusal(Throwable e) {
+        if (e instanceof InternalException module) {
+            return module instanceof graal.systems.core.ServiceUnavailableException
+                    ? new org.apache.iceberg.exceptions.ServiceUnavailableException("Lake access is unavailable")
+                    : new ForbiddenException("%s", module.getError().getMessage());
+        }
+        if (e instanceof org.apache.iceberg.exceptions.RESTException || e instanceof ValidationException
+                || e instanceof NoSuchTableException || e instanceof NoSuchNamespaceException
+                || e instanceof tools.jackson.core.JacksonException || e instanceof IllegalArgumentException) {
+            return e;
+        }
+        log.warn("Iceberg facade: refused, the rules of the lake are not known ({})", e.toString());
+        return new org.apache.iceberg.exceptions.ServiceUnavailableException("Lake access is unavailable");
+    }
+
+    /** In rest mode Polaris holds the tables: what this catalog remembers of them is not what the rules describe. */
+    private void guardFrozenReads() {
+        if (this.polaris != null && this.polaris.rest()) {
+            throw new ForbiddenException("The reads of the lake are governed: read the tables through the catalog block of the run token");
+        }
+    }
+
+    /** A body may only designate the directory of its own table: see {@link LakeRelayRules#guardLocations}. */
+    private void guardOwnDirectory(Tenant tenant, TableIdentifier id, String body) {
+        LakeRelayRules.guardLocations(this.json.readTree(body), allowedPrefix(tenant) + id.name());
+    }
+
+    /** What a server may read otherwise than we do: "." and ".." segments, an empty one, a backslash. */
+    private static final java.util.regex.Pattern AMBIGUOUS_PATH = java.util.regex.Pattern.compile("(^|/)\\.\\.?(/|$)|//|\\\\");
+
+    /**
+     * A file, or a listing, is signed for reading only if every table it belongs to is open to the caller, dropped tables
+     * included. The path alone says which: a commit that names the files of another table opens nothing of it.
+     */
+    private Mono<Void> guardRead(Tenant tenant, URI uri, String key) {
+        String query = StringUtils.defaultString(uri.getRawQuery());
+        boolean listing = key.isEmpty();
+        String path = listing ? queryParams(query).get("prefix") : key;
+        String written = listing ? query : StringUtils.defaultString(uri.getRawPath());
+        if (written.contains("+") || written.contains(";") || AMBIGUOUS_PATH.matcher(path).find()) {
+            return Mono.error(new ForbiddenException("Refusing to sign the read of an ambiguous path"));
+        }
+        String place = "s3://" + this.catalogs.warehouseBucket() + "/" + path;
+        return caller(tenant).flatMap(c -> listing ? this.lakeFiles.list(c, place) : this.lakeFiles.openFile(c, place, Mono.defer(() ->
+                this.rbacService.hasPermission(tenant, CommonActions.TENANT, tenant.getId(), CommonActions.CATALOG_EDIT))));
     }
 
     // ── Guards ─────────────────────────────────────────────────────────────────────────────────
@@ -507,9 +619,14 @@ public class IcebergRestHandler {
 
     /** {@code location} under {@code prefix} ({@code s3://…/}), no {@code ..}; else 403. Shared with reverse reconcile. */
     static void checkUnder(String prefix, String location) {
+        checkUnder(List.of(prefix), location);
+    }
+
+    /** {@link #checkUnder(String, String)}, under one of these. */
+    static void checkUnder(List<String> prefixes, String location) {
         String normalized = StringUtils.removeEnd(location.replaceFirst("^s3a?://", "s3://"), "/") + "/";
-        if (!normalized.startsWith(prefix) || normalized.contains("/../")) {
-            throw new ForbiddenException("Location %s is outside of %s", location, prefix);
+        if (prefixes.stream().noneMatch(normalized::startsWith) || normalized.contains("/../")) {
+            throw new ForbiddenException("Location %s is outside of %s", location, String.join(", ", prefixes));
         }
     }
 
@@ -630,7 +747,7 @@ public class IcebergRestHandler {
      * ({@code x-amz-copy-source}), a public ACL, or a subresource ({@code ?acl}, {@code ?policy},
      * {@code ?tagging}, {@code ?retention}, {@code ?legal-hold}…) that the path guard does not see.
      */
-    void guardS3Request(Tenant tenant, String method, URI uri, Map<String, List<String>> headers) {
+    String guardS3Request(Tenant tenant, String method, URI uri, Map<String, List<String>> headers) {
         String m = StringUtils.defaultString(method).toUpperCase(java.util.Locale.ROOT);
         if (!Set.of("GET", "HEAD", "PUT", "DELETE", "POST").contains(m)) {
             throw new ForbiddenException("Refusing to sign a %s request", method);
@@ -682,7 +799,7 @@ public class IcebergRestHandler {
             if (!StringUtils.defaultString(params.get("prefix")).startsWith(prefix)) {
                 throw new ForbiddenException("Refusing to sign a bucket-level request outside of %s", prefix);
             }
-            return;
+            return decodedKey;
         }
         if (!decodedKey.startsWith(prefix)) {
             throw new ForbiddenException("Refusing to sign a request outside of %s", prefix);
@@ -695,6 +812,7 @@ public class IcebergRestHandler {
         if ("POST".equals(m) && !(params.containsKey("uploads") || params.containsKey("uploadId"))) {
             throw new ForbiddenException("Refusing to sign a POST other than a multipart upload");
         }
+        return decodedKey;
     }
 
     static int effectivePort(URI uri) {
@@ -762,20 +880,28 @@ public class IcebergRestHandler {
     }
 
     private Mono<ServerResponse> read(ServerRequest request, Read work) {
-        return respond(request.method().name(), guarded(request, CommonActions.CATALOG_READ, tenant -> work.apply(tenant, this.catalogs.catalog())));
+        return read(request, tenant -> Mono.empty(), work);
     }
 
-    private Mono<ServerResponse> write(ServerRequest request, Write work) {
+    /** {@code rules}: what is asked once the permission is checked, before the work. */
+    private Mono<ServerResponse> read(ServerRequest request, Function<Tenant, Mono<Void>> rules, Read work) {
+        return respond(request.method().name(),
+                guarded(request, CommonActions.CATALOG_READ, rules, tenant -> work.apply(tenant, this.catalogs.catalog())));
+    }
+
+    private Mono<ServerResponse> write(ServerRequest request, java.util.function.BiFunction<Tenant, String, Mono<Void>> rules, Write work) {
         if (facadeWritesRefused()) {
             return error(facadeFrozen());
         }
         return request.bodyToMono(String.class).defaultIfEmpty("")
-                .flatMap(body -> guarded(request, CommonActions.CATALOG_EDIT, tenant -> work.apply(tenant, this.catalogs.catalog(), body)))
+                .flatMap(body -> guarded(request, CommonActions.CATALOG_EDIT, tenant -> rules.apply(tenant, body),
+                        tenant -> work.apply(tenant, this.catalogs.catalog(), body)))
                 .transform(m -> respond(request.method().name(), m));
     }
 
     /** Tenant re-read, permission checked on the tenant, then the BLOCKING work on an elastic thread. */
-    private <T> Mono<T> guarded(ServerRequest request, String permission, java.util.function.Function<Tenant, T> work) {
+    private <T> Mono<T> guarded(ServerRequest request, String permission, Function<Tenant, Mono<Void>> rules,
+                                java.util.function.Function<Tenant, T> work) {
         if (!this.catalogs.enabled()) {
             return Mono.error(new FeatureDisabledException(IcebergCatalogs.FEATURE));
         }
@@ -783,7 +909,7 @@ public class IcebergRestHandler {
         return this.tenants.findTenantById(tenantId)
                 .switchIfEmpty(Mono.error(() -> new ForbiddenException("Not allowed")))  // uniform: neither "unknown tenant" nor 404 (debt 43)
                 .flatMap(tenant -> this.rbacService.doIfPermission(tenant, CommonActions.TENANT, tenant.getId(), permission,
-                        Blocking.call(() -> Optional.ofNullable(work.apply(tenant))))
+                        rules.apply(tenant).then(Blocking.call(() -> Optional.ofNullable(work.apply(tenant)))))
                         .flatMap(o -> o.map(Mono::just).orElseGet(Mono::empty)));
     }
 

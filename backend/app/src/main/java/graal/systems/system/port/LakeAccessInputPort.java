@@ -55,7 +55,8 @@ public interface LakeAccessInputPort {
 
     /**
      * What the reader sees of the table as a whole, for a read that tells the values of all its columns: the table is read
-     * again where the engine keeps it, and a table that is not found there is a refusal.
+     * again where the engine keeps it. One the engine has dropped is judged on what the catalog remembers of it; a name
+     * nobody has ever known is an error, never an authorisation.
      */
     Mono<LakeRestrictions> restrictionsOfWholeTable(Tenant tenant, LakeReader reader, TableEngine table);
 
