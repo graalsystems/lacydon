@@ -36,6 +36,10 @@ public enum StandardErrorCodes {
     /** 400: the assignment designates a resource absent from the tenant (type, id). */
     RESOURCE_NOT_FOUND("RESOURCE_NOT_FOUND", "Resource %s %s doesn't exist"),
     INTERNAL_ROLE("INTERNAL_ROLE", "Can not delete internal role %s"),
+    /** 400: a built-in role is what the platform ships. */
+    ROLE_READ_ONLY("ROLE_READ_ONLY", "Role %s is built in: its permissions can not be changed"),
+    /** 400: a custom role carries permissions of the catalogue ({@code GET /permissions/catalog}) only. */
+    UNKNOWN_PERMISSION("UNKNOWN_PERMISSION", "Permission %s can not be given to a role"),
     ASSIGNMENT_NOT_FOUND("ASSIGNMENT_NOT_FOUND", "Assignment %s doesn't exist"),
     /** 400 (lot KG2b): a PUBLIC client shared by all the users of the realm (console, CLI) receives no role. */
     ASSIGNMENT_PRINCIPAL_RESERVED("ASSIGNMENT_PRINCIPAL_RESERVED", "The client %s is shared by every user of the realm: it receives no role"),

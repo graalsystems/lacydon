@@ -47,9 +47,15 @@ public class LocalRbacServiceImpl extends AbstractRbacService {
 
     @Override
     public Mono<Boolean> hasPermission(Tenant tenant, Scope scope, String principalType, String principalId) {
-        return this.roleRepositoryAdapter.findPermissionsForPrincipalAndResource(tenant, principalType, principalId, scope.getType(), scope.getId())
+        return assignedPermissions(tenant, principalType, principalId, scope.getType(), scope.getId())
                 .collectList()
                 .map(r -> checkPermissions(scope.getPermission(), r));
+    }
+
+    @Override
+    protected Flux<String> assignedPermissions(Tenant tenant, String principalType, String principalId,
+                                               String resourceType, String resourceId) {
+        return this.roleRepositoryAdapter.findPermissionsForPrincipalAndResource(tenant, principalType, principalId, resourceType, resourceId);
     }
 
     @Override

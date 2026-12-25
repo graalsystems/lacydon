@@ -16,6 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.time.Instant;
+
 public interface RoleRepositoryAdapter {
 
     Flux<RoleAndAssignment> findRolesAssignedForResource(Tenant tenant, String type, String id);
@@ -32,6 +34,9 @@ public interface RoleRepositoryAdapter {
     Mono<RoleAssignment> createRoleAssignment(Tenant tenant, RoleAssignment roleAssignment);
 
     Mono<Role> updateRole(Tenant tenant, Role role);
+
+    /** Dates a change of the tenant's own role; 404 if it is not the tenant's. */
+    Mono<Void> touchRole(Tenant tenant, Role role, Instant updated);
 
     Mono<Void> deleteRole(Tenant tenant, Role role);
 

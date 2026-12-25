@@ -76,12 +76,18 @@ test('/$tenant/roles/new — creating a role leads to its detail page', async ({
 
   await page.locator('#field-name').fill('Data steward');
   await page.locator('#field-description').fill('Reads the catalog and the tables.');
+  await page.getByTestId('permission-picker').locator('[data-permission="/project/read"]').click();
   await shoot(page, 'wave2-role-new');
   await page.getByTestId('role-form-submit').click();
   await page.waitForURL(new RegExp(`/${TENANT}/roles/rol_data_steward`));
   await expect(page.getByTestId('role-detail')).toContainText('Data steward');
-  // A custom role can be deleted; a system role cannot.
+  // A custom role can be deleted and its permissions edited; a system role cannot.
   await expect(page.getByTestId('role-delete')).toBeVisible();
+  const picker = page.getByTestId('permission-picker');
+  await expect(picker.locator('[data-permission="/project/read"]')).toBeChecked();
+  await picker.locator('[data-permission="/job/read"]').click();
+  await page.getByTestId('role-permissions-save').click();
+  await expect(page.getByTestId('role-permissions-save')).toBeDisabled();
 
   expect(errors).toEqual([]);
 });
@@ -93,10 +99,12 @@ test('/$tenant/roles/$roleId — permissions, holders with Agent badge, live rev
   await page.waitForURL(/\/roles\/rol_project_contributor(\?|$)/);
 
   await expect(page.getByTestId('role-detail')).toBeVisible();
-  await expect(page.getByTestId('role-permissions').locator('li')).toHaveCount(8);
-  await expect(page.getByTestId('role-permissions')).toContainText('/job/run');
-  // No deletion permission: "it has no deletion tool".
-  await expect(page.getByTestId('role-permissions')).not.toContainText('/delete');
+  const permissions = page.getByTestId('role-permissions');
+  await expect(permissions.locator('[data-permission]')).toHaveCount(8);
+  await expect(permissions.locator('[data-permission="/job/run"]')).toBeVisible();
+  // No deletion permission: "it has no deletion tool". A built-in role offers no box to tick.
+  await expect(permissions.locator('[data-permission$="/delete"]')).toHaveCount(0);
+  await expect(page.getByTestId('permission-picker')).toHaveCount(0);
   await expect(page.getByTestId('role-delete')).toHaveCount(0);
   await shoot(page, 'wave2-role-detail');
 

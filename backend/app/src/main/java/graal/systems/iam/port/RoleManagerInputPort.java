@@ -16,6 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.util.List;
+
 public interface RoleManagerInputPort {
 
     Mono<Boolean> hasPermission(Tenant tenant, String permission, String resourceType, String resourceId);
@@ -25,6 +27,12 @@ public interface RoleManagerInputPort {
     Mono<Role> findRoleById(Tenant tenant, String id);
 
     Mono<Role> createRole(Tenant tenant, Role role);
+
+    /** Replaces the permissions of a custom role; the body is read only once the caller is allowed to write roles. */
+    Mono<List<String>> replacePermissionsForRole(Tenant tenant, String roleId, Mono<List<String>> permissions);
+
+    /** The permissions a custom role may carry. */
+    Flux<String> findPermissionCatalogue(Tenant tenant);
 
     Mono<Role> deleteRoleById(Tenant tenant, String id);
 

@@ -887,7 +887,15 @@ export const getRole = (roleId: string, signal?: AbortSignal) =>
 export const listRolePermissions = (roleId: string, signal?: AbortSignal) =>
   apiFetch<string[]>({ url: `/roles/${roleId}/permissions`, method: 'GET', signal });
 
-export type CreateRoleInput = { name: string; description?: string; type?: string };
+/** `GET /permissions/catalog` — the permissions a custom role may carry (`/tenant/admin` only). */
+export const listPermissionCatalogue = (signal?: AbortSignal) =>
+  apiFetch<string[]>({ url: '/permissions/catalog', method: 'GET', signal });
+
+/** `PUT /roles/{id}/permissions` replaces the whole list of a custom role; holders are affected at once. */
+export const replaceRolePermissions = (roleId: string, permissions: string[]) =>
+  apiFetch<string[]>({ url: `/roles/${roleId}/permissions`, method: 'PUT', data: permissions });
+
+export type CreateRoleInput = { name: string; description?: string; type?: string; permissions?: string[] };
 
 export const createRole = (input: CreateRoleInput) =>
   apiFetch<ContractRole>({ url: '/roles', method: 'POST', data: input, resource: 'role' });

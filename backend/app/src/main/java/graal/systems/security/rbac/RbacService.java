@@ -60,6 +60,12 @@ public interface RbacService {
 
     Mono<Boolean> hasPermission(Tenant tenant, Scope scope, String principalType, String principalId);
 
+    /**
+     * The permission patterns a principal holds on a resource: its own assignments and, for a user, those of the
+     * groups it is a member of. The same union that {@link #hasPermission(Tenant, Scope)} decides on.
+     */
+    Flux<String> effectivePermissions(Tenant tenant, String principalType, String principalId, String resourceType, String resourceId);
+
     <T> Mono<T> doIfPermission(Tenant tenant, Scope scope, String principalType, String principalId, Mono<T> mono);
 
     <T> Flux<T> doIfPermission(Tenant tenant, String type, String id, String permission, Flux<T> flux);

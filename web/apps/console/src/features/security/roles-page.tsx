@@ -114,7 +114,7 @@ export function RolesPage({ tenantId }: { tenantId: string }) {
         label: t('security.roles.new'),
         icon: PlusIcon,
         to: `/${tenantId}/roles/new`,
-        permission: '/role/create',
+        permission: '/tenant/admin',
         resource: { type: 'tenant', id: tenantId },
       }}
       secondaryActions={

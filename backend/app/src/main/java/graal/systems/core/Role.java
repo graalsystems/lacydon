@@ -11,6 +11,7 @@ package graal.systems.core;
  * #L%
  */
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.Data;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.annotation.Transient;
@@ -18,6 +19,7 @@ import org.springframework.data.domain.Persistable;
 
 import java.io.Serializable;
 import java.time.Instant;
+import java.util.List;
 
 /**
  * An instance of a role.
@@ -41,6 +43,11 @@ public class Role implements Serializable, Persistable<String> {
      * The type (internal, custom)
      */
     private String type;
+    /**
+     * The permissions of a custom role, set at creation; read back through {@code /roles/{id}/permissions}.
+     */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    private List<String> permissions;
     /**
      * Represent the instant of the creation of this role.
      */

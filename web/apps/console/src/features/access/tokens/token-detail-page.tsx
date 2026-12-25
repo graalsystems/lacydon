@@ -51,9 +51,8 @@ import { tokenEndpoint } from './token-snippets';
  * The secret is NEVER shown again — although the backend would return it (`access-api.ts`).
  *
  *   - Summary: client id, kind, owner, and the two snippets to plug in an agent.
- *   - Permissions (agent only): its assignments, their revocation (act 7b), and the grant of a role
- *     on a project. An API token does not have this tab: it acts with the permissions of its creator, and
- *     its own assignments are never consulted (FI-04 review).
+ *   - Permissions: its assignments, their revocation (act 7b), and the grant of a role on a project.
+ *     Both kinds are checked against their own assignments and nothing else.
  *   - Definition (agent only): `PATCH /identities/{id}`. The contract has no `PATCH` for
  *     an Application.
  */
@@ -106,13 +105,13 @@ export function TokenDetailPage({
       label: t('access.tokens.detail.tabs.summary'),
       content: () => <SummaryTab tenantId={tenantId} kind={kind} view={view} ownerName={ownerName} />,
     },
+    {
+      id: 'rights',
+      label: t('access.tokens.detail.tabs.rights'),
+      content: () => <RightsTab tenantId={tenantId} clientId={tokenId} />,
+    },
     ...(kind === 'agent'
       ? [
-          {
-            id: 'rights',
-            label: t('access.tokens.detail.tabs.rights'),
-            content: () => <RightsTab tenantId={tenantId} clientId={tokenId} />,
-          },
           {
             id: 'definition',
             label: t('access.tokens.detail.tabs.definition'),
@@ -141,7 +140,7 @@ export function TokenDetailPage({
       backTo={accessHref.tokens(tenantId)}
       state={{ isPending: query.isPending, error: query.error, found: !query.isSuccess || Boolean(view) }}
       tabs={tabs}
-      activeTab={kind === 'api' && tab !== 'summary' ? 'summary' : tab}
+      activeTab={kind === 'api' && tab === 'definition' ? 'summary' : tab}
       onTabChange={(next) =>
         onTabChange((['summary', 'rights', 'definition'] as const).find((id) => id === next) ?? 'summary')
       }
@@ -233,7 +232,7 @@ function SummaryTab({
   );
 }
 
-/** Permissions of an agent token, and the grant of a role on a project (`principal_type = client`). */
+/** Permissions of a token, and the grant of a role on a project (`principal_type = client`). */
 function RightsTab({ tenantId, clientId }: { tenantId: string; clientId: string }) {
   const { t } = useTranslation();
   const [granting, setGranting] = useState(false);

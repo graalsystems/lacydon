@@ -1531,6 +1531,17 @@ const SEED_ROLES: ContractRole[] = [
   },
 ];
 
+/** A few entries of `GET /permissions/catalog`: enough to tick and to group. */
+const PERMISSION_CATALOGUE = [
+  '/project/create',
+  '/project/read',
+  '/job/read',
+  '/job/edit',
+  '/secret/create',
+  '/secret/read',
+  '/group/read',
+];
+
 /** Patterns as `GET /roles/{id}/permissions` returns them: `/*` grants everything, `/job/*` all actions on jobs. */
 const ROLE_PERMISSIONS: Record<string, string[]> = {
   rol_tenant_admin: ['/*'],
@@ -1911,7 +1922,17 @@ export const db = {
   roles: () => state.roles,
   role: (roleId: string) => state.roles.find((role) => role.id === roleId),
   rolePermissions: (roleId: string) => state.rolePermissions[roleId] ?? [],
-  createRole: (input: { name: string; description?: string; type?: string }): ContractRole => {
+  permissionCatalogue: () => PERMISSION_CATALOGUE,
+  setRolePermissions: (roleId: string, permissions: string[]) => {
+    state.rolePermissions[roleId] = permissions;
+    return permissions;
+  },
+  createRole: (input: {
+    name: string;
+    description?: string;
+    type?: string;
+    permissions?: string[];
+  }): ContractRole => {
     const slug = input.name
       .trim()
       .toLowerCase()
@@ -1925,7 +1946,7 @@ export const db = {
       updated: new Date().toISOString(),
     };
     state.roles.push(role);
-    state.rolePermissions[role.id] = [];
+    state.rolePermissions[role.id] = input.permissions ?? [];
     return role;
   },
   deleteRole: (roleId: string): boolean => {

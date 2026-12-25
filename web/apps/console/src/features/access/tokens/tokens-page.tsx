@@ -14,8 +14,8 @@ import { accessHref, applicationsQuery, type TokenKind } from '../access-api';
  * `client_id`:
  *   - **agent token** (`/identities`): NO permission until a role is granted to it
  *     (measured in workstream 11) — the identity to give an AI agent (act 7b);
- *   - **personal API token** (`/applications`): it carries the `user` claim of its creator
- *     and acts with THEIR permissions (FI-04 review, `RbacIT:181`). The screen says so, without embellishing.
+ *   - **personal API token** (`/applications`): tied to the person who created it, but it acts
+ *     with its OWN assignments only (R2.1): none until a role is granted to it.
  *
  * No secret here: `redact` removes them before the cache (`access-api.ts`).
  */
@@ -101,14 +101,11 @@ export function TokensPage({ tenantId }: { tenantId: string }) {
       header: t('access.tokens.columns.rights'),
       align: 'end',
       sortValue: (row) => rights.get(row.id) ?? 0,
-      cell: (row) =>
-        row.kind === 'api' ? (
-          <span className="text-2xs text-muted-foreground">{t('access.tokens.inheritsShort')}</span>
-        ) : (
-          <span className="font-mono text-xs text-muted-foreground tabular-nums">
-            {assignments.data ? (rights.get(row.id) ?? 0) : '—'}
-          </span>
-        ),
+      cell: (row) => (
+        <span className="font-mono text-xs text-muted-foreground tabular-nums">
+          {assignments.data ? (rights.get(row.id) ?? 0) : '—'}
+        </span>
+      ),
     },
     {
       id: 'created',
