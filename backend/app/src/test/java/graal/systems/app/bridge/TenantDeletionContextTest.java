@@ -239,8 +239,9 @@ class TenantDeletionContextTest extends FullContextTest {
 
         assertThat(List.of(status, other.get())).contains(202).allMatch(s -> s == 202 || s == 404);
         Map<String, String> left = rowsOf(GONE);
-        assertThat(left.keySet().stream().filter(table -> !KEPT.contains(table)).toList())
-                .as("tables where the deleted organization still has rows").isEmpty();
+        List<String> remaining = left.keySet().stream().filter(table -> !KEPT.contains(table)).toList();
+        // Joined: the assertion elides a long list, and the whole of it is what one needs.
+        assertThat(remaining).as("tables where the deleted organization still has rows: %s", String.join(" ", remaining)).isEmpty();
         for (String table : KEPT) {
             // Still there as it was. The deletion itself may add to it: a running workspace is billed its last period.
             String row = gone.get(table).substring(1, gone.get(table).length() - 1);
