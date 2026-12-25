@@ -11,10 +11,12 @@ package graal.systems.app.context;
 
 import graal.systems.iam.PersonalToken;
 import graal.systems.iam.adapter.PersonalTokenRepositoryAdapter;
+import graal.systems.iam.port.PersonalTokenInputPort;
 import graal.systems.system.adapter.SqlEndpointAuthenticator;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -35,7 +37,10 @@ class PersonalTokenOffContextTest extends FullContextTest {
     PersonalTokenRepositoryAdapter repository;
 
     @Autowired
-    SqlEndpointAuthenticator sql;
+    PersonalTokenInputPort tokens;
+
+    @Autowired
+    ObjectProvider<SqlEndpointAuthenticator> sql;
 
     @AfterEach
     void clean() {
@@ -51,7 +56,10 @@ class PersonalTokenOffContextTest extends FullContextTest {
         assertThat(this.repository.createIfFewer(new PersonalToken(FullContext.TENANT_A, "i".repeat(16), "c7-user-a", "sub-a", "t",
                 Set.of("lake:query"), HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                 .digest(secret.getBytes(StandardCharsets.UTF_8))), "ssss", now, now.plusSeconds(600), null, null, null), 10).block()).isTrue();
-        assertThat(this.sql.authenticate("gp1." + FullContext.TENANT_A + "." + "i".repeat(16) + "." + secret).blockOptional()).isEmpty();
+        assertThat(this.tokens.authenticate("gp1." + FullContext.TENANT_A + "." + "i".repeat(16) + "." + secret, "lake:query")
+                .blockOptional()).isEmpty();
+        // Hence no SQL endpoint either: it does not start without somebody to ask.
+        assertThat(this.sql.getIfAvailable()).isNull();
 
         String[][] operations = {{"GET", "/api/v1/me/tokens"}, {"POST", "/api/v1/me/tokens"}, {"DELETE", "/api/v1/me/tokens/x"},
                 {"GET", "/api/v1/users/c7-user-a/tokens"}, {"DELETE", "/api/v1/users/c7-user-a/tokens/x"}};

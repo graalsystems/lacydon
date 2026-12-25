@@ -54,7 +54,7 @@ class LakeDecisionHandlerTest {
         when(provider.getIfAvailable()).thenReturn(keys);
         TenantManagerInputPort tenants = mock(TenantManagerInputPort.class);
         when(tenants.findTenantById(anyString())).thenAnswer(i -> Mono.just(LakeEngineFixture.tenant(i.getArgument(0))));
-        RouterFunction<ServerResponse> routes = new LakeDecisionConfig().lakeDecisionRouterFunction(port, tenants, provider);
+        RouterFunction<ServerResponse> routes = new LakeDecisionConfig().lakeDecisionRouterFunction(port, tenants, provider, false);
         return WebTestClient.bindToRouterFunction(routes).build();
     }
 

@@ -32,6 +32,12 @@ public final class LakeEngineFiles {
      */
     public static Map<String, byte[]> of(String decisionsUrl, String key, String readOnlyPassword, String writerPassword,
                                          String readerPassword, String host, String schema) {
+        return of(decisionsUrl, key, readOnlyPassword, writerPassword, readerPassword, host, schema, false);
+    }
+
+    /** {@code metadata}: the sessions of the lake also read the lists of a SQL driver (ADR 0139). */
+    public static Map<String, byte[]> of(String decisionsUrl, String key, String readOnlyPassword, String writerPassword,
+                                         String readerPassword, String host, String schema, boolean metadata) {
         Map<String, Object> root = DedicatedSqlEngineTemplateComplianceTest.model("trino", "coordinator");
         root.put("workers", 0);
         Map<String, Object> iceberg = new LinkedHashMap<>();
@@ -51,7 +57,7 @@ public final class LakeEngineFiles {
                 SelfSignedCertificate.generate(List.of(host), Instant.now()));
         KubernetesManagedSqlEngineSchedulerAdapter.withIcebergCatalog(root, secret, new DedicatedEngineCatalogAdapter.Resolved(
                 iceberg, "unused:unused", writerPassword, readerPassword, Set.of(),
-                new DedicatedEngineCatalogAdapter.Decisions(decisionsUrl, key)));
+                new DedicatedEngineCatalogAdapter.Decisions(decisionsUrl, key, metadata)));
         String configMap = new FreemarkerRenderer(Optional.empty()).renderFromTemplateAsString("dwh.configmap.yaml.ftl", root);
 
         Map<String, byte[]> files = new LinkedHashMap<>();

@@ -175,6 +175,58 @@ class AuditActionWebFilterTest {
         assertThat(registry.get("graal.audit.actions").tag("outcome", "lost").counter().count()).isEqualTo(1.0);
     }
 
+    /** The person of a personal token, as its owner is given to the rest of graal-api. */
+    private static InternalAuthentication holder() {
+        graal.systems.core.User user = new graal.systems.core.User();
+        user.setId("local-1");
+        user.setUsername("alice");
+        Jwt jwt = Jwt.withTokenValue("graal-personal-token").header("alg", "none").subject("alice-id").claim("azp", "personal-token").build();
+        return new InternalAuthentication("tenant-a", AuthenticationType.USER, user, jwt, List.of(), false, null);
+    }
+
+    @Test
+    @DisplayName("a query of the SQL endpoint: a READ by its person, on its data warehouse, under the engine's name for it")
+    void aQueryOfTheLakeIsRecorded() {
+        Port port = new Port(false);
+        port.delay = java.time.Duration.ofMillis(300);
+        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest
+                .post("https://sql.example.org/v1/statement").header("X-Real-IP", "198.51.100.4")
+                .header("Authorization", "Basic do-not-keep").body("select 'do-not-keep'"));
+        filter(port, true, new SimpleMeterRegistry()).lakeQuery(exchange, holder(), "dwh-1", "20261225_101010_00001_abcde").block();
+
+        // Awaited: when the answer leaves, the line is in the database.
+        assertThat(port.recorded).hasSize(1);
+        AuditAction line = port.recorded.getFirst();
+        assertThat(line.tenantId()).isEqualTo("tenant-a");
+        assertThat(line.principalType()).isEqualTo("USER");
+        assertThat(line.principalId()).as("the id the console's actions carry").isEqualTo("local-1");
+        assertThat(line.principalName()).isEqualTo("alice");
+        assertThat(line.azp()).as("through a personal token").isEqualTo("personal-token");
+        assertThat(line.actor()).isEqualTo(AuditAction.HUMAN);
+        assertThat(line.action()).as("as the console's queries").isEqualTo("/query/create");
+        assertThat(line.kind()).isEqualTo(AuditAction.READ);
+        assertThat(line.resourceType()).isEqualTo("datawarehouse");
+        assertThat(line.resourceId()).isEqualTo("dwh-1");
+        assertThat(line.externalRef()).isEqualTo("20261225_101010_00001_abcde");
+        assertThat(line.path()).isEqualTo("/v1/statement");
+        assertThat(line.ip()).isEqualTo("198.51.100.4");
+        assertThat(line.result()).isEqualTo(AuditAction.ALLOWED);
+        assertThat(line.toString()).doesNotContain("do-not-keep");
+    }
+
+    @Test
+    @DisplayName("a query of the SQL endpoint: no line when reads are not logged, and a lost line does not fail the query")
+    void aQueryOfTheLakeIsARead() {
+        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.post("https://sql.example.org/v1/statement"));
+        Port port = new Port(false);
+        filter(port, false, new SimpleMeterRegistry()).lakeQuery(exchange, holder(), "dwh-1", "q-1").block();
+        assertThat(port.recorded).isEmpty();
+
+        AuditActionWebFilter unavailable = filter(new Port(true), true, new SimpleMeterRegistry());
+        unavailable.lakeQuery(exchange, holder(), "dwh-1", "q-1").block();
+        assertThat(unavailable.lostCount()).isEqualTo(1);
+    }
+
     @Test
     @DisplayName("the response WAITS for its entry: when it has left, the entry is in the database (slow database)")
     void theResponseWaitsForItsLine() {

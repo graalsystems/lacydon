@@ -51,6 +51,13 @@ class LakeDecisions {
     /** The table procedures of the maintenance, as the engine names them. */
     private static final Set<String> MAINTENANCE_PROCEDURES = Set.of("OPTIMIZE", "EXPIRE_SNAPSHOTS", "REMOVE_ORPHAN_FILES");
 
+    static final String SYSTEM_CATALOG = "system";
+    /** What a SQL driver reads to list the catalogs, schemas, tables and columns; the engine filters each list. */
+    private static final Map<String, Set<String>> METADATA_VIEWS = Map.of(
+            "jdbc", Set.of("attributes", "catalogs", "columns", "procedure_columns", "procedures", "pseudo_columns",
+                    "schemas", "super_tables", "super_types", "table_types", "tables", "types", "udts"),
+            "metadata", Set.of("catalogs", "table_comments"));
+
     /** How long the answers of one query are kept; the engine asks them within a few seconds. */
     static final Duration KEPT = Duration.ofSeconds(60);
     private static final int KEPT_ENTRIES = 10_000;
@@ -70,7 +77,15 @@ class LakeDecisions {
     private final ExpiringMap<Key, Map.Entry<Map<String, String>, Mono<LakeRestrictions>>> restrictions;
     private final ExpiringMap<Key, Mono<LakeReader>> readers;
 
+    /** The sessions of the lake may read the lists a SQL driver reads (ADR 0139); only with the SQL endpoint. */
+    private final boolean metadataViews;
+
     LakeDecisions(LakeAccessInputPort lake, InstantSource clock) {
+        this(lake, clock, false);
+    }
+
+    LakeDecisions(LakeAccessInputPort lake, InstantSource clock, boolean metadataViews) {
+        this.metadataViews = metadataViews;
         this.lake = lake;
         this.restrictions = new ExpiringMap<>(clock, KEPT, KEPT_ENTRIES);
         this.readers = new ExpiringMap<>(clock, KEPT, KEPT_ENTRIES);
@@ -97,7 +112,8 @@ class LakeDecisions {
                         String.valueOf(EngineQuestion.text(q.resource().path("systemSessionProperty").path("name")))));
                 case "SetCatalogSessionProperty" -> Mono.just(caller.session().use() == LakeSession.Use.PLAN
                         && isPlanStatistics(q.resource().path("catalogSessionProperty")));
-                case "AccessCatalog", "ShowSchemas" -> Mono.just(isLakeCatalog(q.resource()));
+                case "AccessCatalog" -> Mono.just(isLakeCatalog(q.resource()) || isSystemForMetadata(caller, q.resource()));
+                case "ShowSchemas" -> Mono.just(isLakeCatalog(q.resource()));
                 case "ShowTables" -> Mono.just(isReadableSchema(tenant, q.resource().path("schema")));
                 case "ShowColumns" -> isListed(tenant, caller, q.resource().path("table"));
                 case "SelectFromColumns" -> select(tenant, warehouseId, caller, q);
@@ -131,6 +147,9 @@ class LakeDecisions {
         JsonNode resource = q.resource().path("table");
         String schema = EngineQuestion.text(resource.path("schemaName"));
         String name = EngineQuestion.text(resource.path("tableName"));
+        if (isMetadataView(caller, resource) && resource.path("columns").isArray()) {
+            return Mono.just(true);
+        }
         if (!isLakeCatalogOf(resource) || schema == null || name == null || !resource.path("columns").isArray()) {
             return Mono.just(false);
         }
@@ -431,6 +450,20 @@ class LakeDecisions {
     private static boolean isPlanStatistics(JsonNode property) {
         return LakeSession.PLAN_STATISTICS.equals(EngineQuestion.text(property.path("catalogName")) + "."
                 + EngineQuestion.text(property.path("propertyName")));
+    }
+
+    /** For a reading or planning session only: a job writes, it lists nothing. */
+    private boolean isSystemForMetadata(LakeCaller caller, JsonNode resource) {
+        return this.metadataViews && caller.kind() == LakeCaller.Kind.READER
+                && SYSTEM_CATALOG.equals(EngineQuestion.text(resource.path("catalog").path("name")));
+    }
+
+    private boolean isMetadataView(LakeCaller caller, JsonNode table) {
+        String schema = EngineQuestion.text(table.path("schemaName"));
+        String name = EngineQuestion.text(table.path("tableName"));
+        return this.metadataViews && caller.kind() == LakeCaller.Kind.READER && schema != null && name != null
+                && SYSTEM_CATALOG.equals(EngineQuestion.text(table.path("catalogName")))
+                && METADATA_VIEWS.getOrDefault(schema, Set.of()).contains(name);
     }
 
     private static boolean isLakeCatalogOf(JsonNode resource) {

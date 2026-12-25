@@ -259,6 +259,24 @@ public class AuditActionWebFilter implements WebFilter, Ordered {
         }
     }
 
+    /**
+     * A query of the lake through the SQL endpoint (ADR 0139): its host has an authentication of its own and is served
+     * before the security chain, so that this filter never sees it. The same action as a query of the console, written at
+     * the same point; a read, hence under the same setting as the other reads. The reference is the engine's name for
+     * the query, never its text.
+     */
+    public Mono<Void> lakeQuery(ServerWebExchange exchange, Authentication caller, String dataWarehouseId, String queryId) {
+        AuditAction line = this.journalReads
+                ? build(exchange.getRequest(), caller, 200, null, null, RequestIdWebFilter.requestId(exchange)) : null;
+        return line == null ? Mono.empty() : submit(line.toBuilder()
+                .action("/query/create")
+                .resourceType("datawarehouse")
+                .resourceId(cut(dataWarehouseId, 255))
+                .kind(AuditAction.READ)
+                .externalRef(cut(queryId, 256))
+                .build());
+    }
+
     AuditAction build(ServerHttpRequest request, Authentication authentication, int status,
                       AuditTrail.Denial denial, String createdId, String requestId) {
         return build(request, authentication, status, denial, createdId, requestId, null);

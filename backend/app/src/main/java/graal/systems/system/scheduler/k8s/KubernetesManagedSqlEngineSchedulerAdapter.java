@@ -724,7 +724,7 @@ public class KubernetesManagedSqlEngineSchedulerAdapter implements ManagedSqlEng
         secret.put("password.db", b64(passwords + DedicatedEngineCatalogAdapter.WRITER_USER + ":" + bcrypt.encode(iceberg.writerPassword()) + "\n"
                 + DedicatedEngineCatalogAdapter.READER_USER + ":" + bcrypt.encode(iceberg.readerPassword()) + "\n"));
         if (iceberg.decisions() != null) {
-            root.put("decisions", Map.of("url", iceberg.decisions().url()));
+            root.put("decisions", Map.of("url", iceberg.decisions().url(), "metadata", iceberg.decisions().metadata()));
             secret.put(DedicatedEngineCatalogAdapter.DECISIONS_KEY, b64(opaContext(iceberg.decisions())));
         }
     }
@@ -1095,7 +1095,7 @@ public class KubernetesManagedSqlEngineSchedulerAdapter implements ManagedSqlEng
             root.put("iceberg", iceberg.model());
             t.getT2().ifPresent(hive -> root.put("hive", hive.model()));
             if (iceberg.decisions() != null) {
-                root.put("decisions", Map.of("url", iceberg.decisions().url()));
+                root.put("decisions", Map.of("url", iceberg.decisions().url(), "metadata", iceberg.decisions().metadata()));
             }
             return root;
         });

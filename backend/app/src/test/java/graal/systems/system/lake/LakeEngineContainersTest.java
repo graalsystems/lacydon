@@ -90,7 +90,7 @@ class LakeEngineContainersTest {
         when(provider.getIfAvailable()).thenReturn(keys);
         TenantManagerInputPort tenants = mock(TenantManagerInputPort.class);
         when(tenants.findTenantById(anyString())).thenAnswer(i -> Mono.just(LakeEngineFixture.tenant(i.getArgument(0))));
-        RouterFunction<ServerResponse> routes = new LakeDecisionConfig().lakeDecisionRouterFunction(LAKE.port(true), tenants, provider);
+        RouterFunction<ServerResponse> routes = new LakeDecisionConfig().lakeDecisionRouterFunction(LAKE.port(true), tenants, provider, false);
         RouterFunction<ServerResponse> seeding = routes.filter((request, next) -> request.bodyToMono(String.class).defaultIfEmpty("")
                 .flatMap(body -> {
                     JsonNode question = LakeEngineFixture.JSON.readTree(body);

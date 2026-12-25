@@ -89,7 +89,8 @@ class GraalMigrationsChecksumsFromLiquibase5Test {
         // 2026-12-25: ix_table_engine_name, the index of the questions of the engine about a table (1 changeset).
         // 2026-12-25, ADR 0138: iam-updates-1.16-personal-tokens (1 changeset).
         // 2026-12-25, ADR 0140: data_connection.kind, the declared kind of a module's database (1 changeset).
-        assertThat(expected).hasSize(410);
+        // 2026-12-25, ADR 0139: lake_sql_query, the statements of the SQL endpoint for BI tools (1 changeset).
+        assertThat(expected).hasSize(411);
 
         ReplicaTestDatabase db = ReplicaTestDatabase.create("migrations_checksums_from_5");
         migrate(db);

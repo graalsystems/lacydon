@@ -100,6 +100,8 @@ public class WorkloadsModule {
             graal.systems.system.iceberg.IcebergRestConfig.class,
             // The questions of the dedicated engines before they read (ADR 0133), same flag: /api/v1/lake-decisions.
             graal.systems.system.lake.LakeDecisionConfig.class,
+            // The SQL endpoint for BI tools (ADR 0139), same flag; graal.lake.sql-endpoint.enabled is false by default.
+            graal.systems.system.api.sqlendpoint.SqlEndpointConfig.class,
             // The login theme of a tenant's realm (F9.11, 2026-10-10), same flag.
             graal.systems.system.keycloak.KeycloakThemeConfig.class,
             graal.systems.system.connection.ConnectionProbeConfig.class,

@@ -802,6 +802,7 @@ R2dbcSessionRepositoryAdapterImpl
 R2dbcSingleUseRepositoryAdapterImpl
 R2dbcSlaRepositoryAdapterImpl
 R2dbcSocialRepositoryAdapterImpl
+R2dbcSqlEndpointQueryRepositoryAdapterImpl
 R2dbcStreamRepositoryAdapterImpl
 R2dbcStyleRepositoryAdapterImpl
 R2dbcTenantRegistryAdapterImpl
@@ -929,6 +930,7 @@ RouterFunction <- RestApiConfig#usageMetricsRouterFunction
 RouterFunction <- ScimApiConfiguration#scimRouterFunction
 RouterFunction <- SecretsRotationRoutes#secretsRotationRoutes
 RouterFunction <- SocialRestApiConfig#socialApiRouterFunction
+RouterFunction <- SqlEndpointConfig#sqlEndpointRouterFunction
 RouterFunction <- YarnBridgeConfig#yarnBridgeRouterFunction
 RouterFunctionMapping <- DelegatingWebFluxConfiguration#routerFunctionMapping
 RsaKeyConversionServicePostProcessor <- WebFluxSecurityConfiguration#conversionServicePostProcessor
@@ -1014,6 +1016,11 @@ SpanExporters <- OpenTelemetryTracingAutoConfiguration#spanExporters
 SpanLimits <- OpenTelemetryTracingAutoConfiguration#otelSpanLimits
 SpanProcessors <- OpenTelemetryTracingAutoConfiguration#spanProcessors
 SpelValueExpressionResolver <- ObservationAutoConfiguration#spelValueExpressionResolver
+SqlEndpointConfig
+SqlEndpointConfig.SqlEndpointParts <- SqlEndpointConfig#sqlEndpointParts
+SqlEndpointFilter <- SqlEndpointConfig#sqlEndpointFilter
+SqlEndpointSettings <- SqlEndpointConfig#sqlEndpointSettings
+SqlEndpointSweeper <- SqlEndpointConfig#sqlEndpointSweeper
 SqlEngineConfig
 SqlInitializationProperties
 SqlJobRunner

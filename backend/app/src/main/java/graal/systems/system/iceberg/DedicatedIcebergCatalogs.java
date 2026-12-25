@@ -68,6 +68,11 @@ public class DedicatedIcebergCatalogs implements DedicatedEngineCatalogAdapter, 
     private final ObjectProvider<LakeAccessInputPort> lake;
     /** {@code always}: engines ask before each read even when no module narrows or records them. */
     private final boolean decisionsAlways;
+    /**
+     * The SQL endpoint for BI tools (ADR 0139) only serves an engine that asks: turning it on implies {@code always},
+     * and opens to the sessions of the lake the lists a driver reads.
+     */
+    private boolean sqlEndpoint;
 
     public DedicatedIcebergCatalogs(ObjectProvider<PolarisCatalog> polaris, ObjectProvider<IcebergCatalogs> catalogs,
                                     @Value("${graal.iceberg.s3-path-style:true}") boolean pathStyle,
@@ -86,6 +91,11 @@ public class DedicatedIcebergCatalogs implements DedicatedEngineCatalogAdapter, 
         this.pathStyle = pathStyle;
         this.warehouses = warehouses;
         this.apiPort = apiPort;
+    }
+
+    @Value("${graal.lake.sql-endpoint.enabled:false}")
+    void setSqlEndpoint(boolean enabled) {
+        this.sqlEndpoint = enabled;
     }
 
     /** Polaris master of the catalog, reachable, with a signing key: otherwise no {@code iceberg} catalog. */
@@ -134,8 +144,8 @@ public class DedicatedIcebergCatalogs implements DedicatedEngineCatalogAdapter, 
                     + ":" + issuer.engineSecret(tenantId, dwhId, g);
             // ADR 0113, follow-up 2: graal_writer and graal_reader accounts follow the SAME generation as the engine secret.
             LakeAccessInputPort reads = this.lake.getIfAvailable();
-            Decisions decisions = this.decisionsAlways || (reads != null && reads.isGoverned())
-                    ? new Decisions(api + "/api/v1/lake-decisions/" + tenantId + "/" + dwhId, issuer.engineDecisionKey(tenantId, dwhId, g))
+            Decisions decisions = this.decisionsAlways || this.sqlEndpoint || (reads != null && reads.isGoverned())
+                    ? new Decisions(api + "/api/v1/lake-decisions/" + tenantId + "/" + dwhId, issuer.engineDecisionKey(tenantId, dwhId, g), this.sqlEndpoint)
                     : null;
             return Optional.of(new Resolved(model, credential, issuer.engineWriterPassword(tenantId, dwhId, g),
                     issuer.engineReaderPassword(tenantId, dwhId, g),

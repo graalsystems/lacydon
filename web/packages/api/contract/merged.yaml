@@ -15899,6 +15899,55 @@ paths:
           description: Method Not Allowed
         '500':
           description: Internal Server Error
+  /me/sql-endpoint:
+    get:
+      tags:
+        - datawarehouse
+      summary: What to type into a BI tool to query the lake (ADR 0139)
+      operationId: describeSqlEndpoint
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.sqlendpoint+json:
+              schema:
+                $ref: '#/components/schemas/SqlEndpoint'
+        '404':
+          description: No data warehouse of the organization that the caller may use
+        '501':
+          description: "Not Implemented: the SQL endpoint is off (code feature_disabled)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
   /datawarehouses:
     get:
       tags:
@@ -43915,6 +43964,22 @@ components:
           type: string
         error:
           type: string
+    SqlEndpoint:
+      type: object
+      properties:
+        host:
+          type: string
+        port:
+          type: integer
+          format: int32
+        catalog:
+          type: string
+        user_name:
+          type: string
+          description: Any name does, the password alone says who connects.
+        restart_required:
+          type: boolean
+          description: Present when the engine must be restarted before this endpoint can serve it.
     TableMaintenanceRequest:
       type: object
       required:
