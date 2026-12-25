@@ -272,6 +272,9 @@ class ConnectionBindingsTest {
         assertThat(ConnectionBindings.dsn("mariadb", "ma.example", 3306, "d", "u", null, null, null)).isEqualTo("mariadb://u@ma.example:3306/d");
         assertThat(ConnectionBindings.dsn("sqlserver", "ms.example", 1433, "d", "u", "p", null, null)).isEqualTo("mssql://u:p@ms.example:1433/d");
         assertThat(ConnectionBindings.dsn("oracle", "ora.example", 1521, "svc", "u", "p", null, null)).isEqualTo("oracle://u:p@ora.example:1521/svc");
+        assertThat(ConnectionBindings.dsn("oracle", "ora.example", 2484, "svc", "u", "p", "require", null)).isEqualTo("tcps://u:p@ora.example:2484/svc");
+        assertThat(ConnectionBindings.dsn("oracle", "ora.example", 2484, "svc", "u", "p", "verify-full", null)).isEqualTo("tcps://u:p@ora.example:2484/svc");
+        assertThat(ConnectionBindings.dsn("oracle", "ora.example", 1521, "svc", "u", "p", "disable", null)).startsWith("oracle://");
         assertThat(ConnectionBindings.dsn("postgresql", "::1", 5432, null, null, null, null, null)).isEqualTo("postgresql://[::1]:5432");
         assertThat(ConnectionBindings.libpqSslMode("verify")).isEqualTo("verify-full");
         assertThat(ConnectionBindings.libpqSslMode(null)).isNull();

@@ -79,13 +79,15 @@ export const connectionsFr = {
     type: 'Type',
     host: 'Hôte',
     port: 'Port',
-    portHelp: 'Vide : le port par défaut du type (5432, 3306, 1433, 1521, 22, 9870, 9083).',
+    portHelp:
+      'Vide : le port par défaut du type (5432, 3306, 1433, 1521, 22, 9870, 9083). Oracle chiffré écoute en général sur 2484.',
     database: 'Base',
     databaseHelp: 'Oracle : le nom de service.',
     schema: 'Schéma',
     username: 'Utilisateur',
     sslMode: 'Chiffrement',
-    sslModeHelp: 'Oracle n’accepte que « sans chiffrement ».',
+    sslModeHelp:
+      'Oracle : sans réglage, pas de chiffrement. Chiffré, le port est le port TCPS de l’écouteur, souvent 2484.',
     rpcPort: 'Port RPC',
     hiveVersion: 'Version de Hive',
     hiveVersionHelp:

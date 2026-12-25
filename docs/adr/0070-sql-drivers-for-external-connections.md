@@ -26,7 +26,7 @@ advertises PostgreSQL, Oracle, SQL Server and MySQL (F1.1).
    **unmodified**, loaded dynamically: the LGPL imposes nothing further on the product.
 2. **ojdbc11 and oracledb**: de facto permissive licenses (free redistribution, no copyleft),
    none is AGPL, SSPL or BSL (rule of the brief). Oracle TLS (TCPS, wallet) is out of
-   scope: `ssl_mode` `require|verify` is **refused** for Oracle rather than ignored.
+   scope: `ssl_mode` `require|verify` is **refused** for Oracle rather than ignored (changed by ADR 0141).
 3. **`ssl_mode`** (`disable|require|verify`, additive `NON_EMPTY`) is translated per driver; SQL Server is
    encrypted and verified by default; `allowPublicKeyRetrieval` (MySQL without TLS) is only set if
    the user chose `disable`.

@@ -101,6 +101,31 @@ rows follow. With rights on some databases or tables only, a query runs when you
 it names, written `iceberg.schema.table`; a refusal says which one stopped it. The full walkthrough, from a CSV file to the query, is in the guide
 [Ingest a CSV and query it in SQL](/en/docs/data-platform/guides/csv-to-sql).
 
+## External databases: encryption
+
+A SQL warehouse or a data connection can point to a database you already run: PostgreSQL, MySQL,
+MariaDB, SQL Server or Oracle. `ssl_mode` says how graal-api talks to it: `disable` (in clear),
+`require` (encrypted, the certificate is not checked) or `verify` (encrypted, and the certificate and
+the name of the server are checked).
+
+**Oracle.** Without `ssl_mode`, the connection is in clear. With `require` or `verify`, it goes to a
+TCPS port of your listener, often 2484: give that port, the default stays 1521. If TLS cannot be had,
+the connection fails: it never falls back to clear text. The database field is the service name.
+
+What it does not do:
+
+- There is no field for a private certificate authority. `verify` uses the trust store of the Java
+  runtime of graal-api.
+- No client certificate, no Oracle wallet.
+- A job (Sqoop, database migration, a job bound to the connection) checks the certificate with its own
+  trust store, also when the connection says `require`: a job cannot skip the check. With a
+  self-signed certificate it fails.
+- A low-code flow says it differently: in PySpark `require` still checks the certificate, and in Pandas
+  `verify` needs a host name, not an IP address.
+- A job that receives the connection as variables must use them: `_JDBC_URL` says `tcps`, and
+  `_SSLMODE` says what is expected. Over TLS, `_URL` starts with `tcps://` instead of `oracle://`, so
+  that a client which would connect in clear cannot use it as it is.
+
 ## Managed stores: graph, vectors, search
 
 Next to the lakehouse, the platform deploys **managed non-SQL stores**, attached to a project:

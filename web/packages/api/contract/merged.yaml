@@ -44823,7 +44823,7 @@ components:
           type: string
           description: >-
             Connection encryption: disable, require (encrypted, certificate not verified) or verify
-            (encrypted and verified). Absent: the driver default. Oracle accepts disable only;
+            (encrypted and verified). Absent: the driver default. Oracle goes over TCPS when encrypted;
             Snowflake accepts verify only (always encrypted and verified); DB2 require verifies the
             certificate chain but not the host name, verify both.
           enum:

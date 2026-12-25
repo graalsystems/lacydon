@@ -26,6 +26,7 @@ import graal.systems.system.LowCodeCredentials;
 import graal.systems.system.MariaDBOptions;
 import graal.systems.system.MySQLOptions;
 import graal.systems.system.OAuthTokens;
+import graal.systems.system.OracleOptions;
 import graal.systems.system.PostgreSQLOptions;
 import graal.systems.system.StandardErrorCodes;
 import graal.systems.system.port.DataConnectionManagerInputPort;
@@ -558,6 +559,9 @@ public class ConnectionBindings {
      *       with it, read {@code _HOST}, {@code _PORT}, {@code _USER}, {@code _PASSWORD} and pass {@code
      *       ssl_ca=_SSLROOTCERT}, {@code ssl_verify_identity=True} (ADR 0109). Without a certificate: no
      *       parameter, as before;</li>
+     *   <li>Oracle over TLS (ADR 0141): the scheme is {@code tcps}, Oracle's own word for it. No URL parameter
+     *       makes python-oracledb under SQLAlchemy use TLS, so {@code oracle://} would let such a client connect
+     *       in clear: an unknown scheme fails instead;</li>
      *   <li>the others: none; {@code _SSLMODE} and {@code _SSLROOTCERT} carry them.</li>
      * </ul>
      */
@@ -567,7 +571,7 @@ public class ConnectionBindings {
             case DataConnection.MYSQL -> "mysql";
             case DataConnection.MARIADB -> "mariadb";
             case DataConnection.SQLSERVER -> "mssql";
-            case DataConnection.ORACLE -> "oracle";
+            case DataConnection.ORACLE -> OracleOptions.tls(sslMode) ? "tcps" : "oracle";
             default -> throw new IllegalArgumentException("type " + type);
         };
         StringBuilder s = new StringBuilder(scheme).append("://");

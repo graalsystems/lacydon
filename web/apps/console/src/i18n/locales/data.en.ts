@@ -79,13 +79,15 @@ export const connectionsEn: DeepStrings<typeof connectionsFr> = {
     type: 'Type',
     host: 'Host',
     port: 'Port',
-    portHelp: 'Empty: the type’s default port (5432, 3306, 1433, 1521, 22, 9870, 9083).',
+    portHelp:
+      'Empty: the type’s default port (5432, 3306, 1433, 1521, 22, 9870, 9083). Encrypted Oracle usually listens on 2484.',
     database: 'Database',
     databaseHelp: 'Oracle: the service name.',
     schema: 'Schema',
     username: 'User',
     sslMode: 'Encryption',
-    sslModeHelp: 'Oracle only accepts “no encryption”.',
+    sslModeHelp:
+      'Oracle: the driver default is no encryption. Encrypted, the port is the listener’s TCPS port, often 2484.',
     rpcPort: 'RPC port',
     hiveVersion: 'Hive version',
     hiveVersionHelp:

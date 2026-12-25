@@ -103,6 +103,31 @@ L'opération n'accepte qu'**une instruction de lecture** (`SELECT`, `WITH`, `VAL
 s'exécute quand vous pouvez lire toutes les tables qu'elle nomme, écrites `iceberg.schema.table` ; un refus dit laquelle l'a arrêtée. Le parcours complet, du fichier CSV à la requête, est dans le
 guide [Ingérer un CSV et l'interroger en SQL](/docs/data-platform/guides/csv-to-sql).
 
+## Bases externes : le chiffrement
+
+Un entrepôt SQL ou une connexion de données peut désigner une base que vous exploitez déjà :
+PostgreSQL, MySQL, MariaDB, SQL Server ou Oracle. `ssl_mode` dit comment graal-api lui parle :
+`disable` (en clair), `require` (chiffré, le certificat n'est pas vérifié) ou `verify` (chiffré, et le
+certificat et le nom du serveur sont vérifiés).
+
+**Oracle.** Sans `ssl_mode`, la connexion est en clair. Avec `require` ou `verify`, elle va vers un
+port TCPS de votre écouteur, souvent 2484 : indiquez ce port, le défaut reste 1521. Si TLS n'est pas
+possible, la connexion échoue : elle ne repasse jamais en clair. Le champ base est le nom de service.
+
+Ce que cela ne fait pas :
+
+- Aucun champ pour une autorité de certification privée. `verify` utilise le magasin de confiance de
+  l'environnement Java de graal-api.
+- Ni certificat client, ni wallet Oracle.
+- Un job (Sqoop, migration de base, job lié à la connexion) vérifie le certificat avec son propre
+  magasin de confiance, même quand la connexion dit `require` : un job ne peut pas sauter cette
+  vérification. Avec un certificat auto-signé, il échoue.
+- Un flux low-code diffère : en PySpark, `require` vérifie quand même le certificat, et en Pandas,
+  `verify` demande un nom d'hôte, pas une adresse IP.
+- Un job qui reçoit la connexion en variables doit les utiliser : `_JDBC_URL` dit `tcps`, et
+  `_SSLMODE` dit ce qui est attendu. Avec TLS, `_URL` commence par `tcps://` et non `oracle://`, pour
+  qu'un client qui se connecterait en clair ne puisse pas l'utiliser tel quel.
+
 ## Magasins gérés : graphe, vecteurs, recherche
 
 À côté du lakehouse, la plateforme déploie des **magasins non SQL gérés**, rattachés à un projet :
