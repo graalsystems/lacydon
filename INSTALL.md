@@ -136,6 +136,8 @@ in `backend/ENV.md`.
 | `KEYCLOAK_FEDERATED_CLIENT_ID` | no | id of the federation client |
 | `SMTP_USERNAME`, `SMTP_PASSWORD` | if `api.smtp.auth: "true"` | SMTP relay account |
 
+With `--set api.saltKeyFrom=external`, the two `GRAAL_SECRETS_*SALT_KEY*` rows do not apply: the chart neither mounts nor requires them, and something else must give the root to `graal-api` (ADR 0142).
+
 ```sh
 r() { openssl rand -hex 24; }
 kubectl -n graal create secret generic graal-secrets \

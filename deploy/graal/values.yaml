@@ -930,6 +930,21 @@ api:
   #   extraEnv: { GRAAL_CONNECTIONS_ALLOWED_CIDRS: "10.20.0.0/16" }
   extraEnv: {}
 
+  # ── Where the root of the vault comes from (ADR 0142) ────────────────────────────
+  # `secret` (default): `GRAAL_SECRETS_SALT_KEY` (and, during a rotation, `GRAAL_SECRETS_PREVIOUS_SALT_KEYS`) come from
+  # the application Secret. `external`: the chart mounts neither and requires neither; something else MUST give
+  # graal-api the property `graal.secrets.salt-key` when it starts (an add-on module, an injector in front of the
+  # process), or graal-api refuses to start. An existing installation keeps the SAME root: another one opens nothing.
+  saltKeyFrom: secret
+
+  # ── Volumes of graal-api this chart has no value for ─────────────────────────────
+  # Added as they are to the pod and to the `api` container: a file a setting of `extraEnv` points at, a socket, a
+  # directory a library writes into. The root filesystem of the container is read-only. For example:
+  #   extraVolumes: [{ name: root-access, secret: { secretName: graal-root-access, defaultMode: 0440 } }]
+  #   extraVolumeMounts: [{ name: root-access, mountPath: /etc/graal/root-access, readOnly: true }]
+  extraVolumes: []
+  extraVolumeMounts: []
+
   # ── Secrets: INFISICAL name → name READ by the application ─────────────────────
   # `envFrom: secretRef` injects the keys under the name the Secret carries and cannot
   # rename. The vault follows `backend/ENV.md`, the application reads

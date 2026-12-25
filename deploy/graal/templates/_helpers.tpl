@@ -287,7 +287,10 @@ without which nothing works are non-optional AND in
 `api.requiredSecretKeys`, where the preflight guard names them when it stops.
 */}}
 {{- define "graal.appSecretEnv" -}}
+{{- $external := eq (include "graal.saltKeyFrom" .) "external" }}
+{{- $rootKeys := include "graal.rootKeyNames" . | fromJsonArray }}
 {{- range .Values.api.secretEnv }}
+{{- if not (and $external (has .name $rootKeys)) }}
 - name: {{ .name }}
   valueFrom:
     secretKeyRef:
@@ -297,6 +300,21 @@ without which nothing works are non-optional AND in
       optional: true
       {{- end }}
 {{- end }}
+{{- end }}
+{{- end -}}
+
+{{/* `api.saltKeyFrom` (ADR 0142): a typo must not read as "secret" nor as "external". */}}
+{{- define "graal.saltKeyFrom" -}}
+{{- $from := toString .Values.api.saltKeyFrom }}
+{{- if not (has $from (list "secret" "external")) }}
+{{- fail (printf "graal: api.saltKeyFrom is %q: it must be secret or external" $from) }}
+{{- end }}
+{{- $from }}
+{{- end -}}
+
+{{/* The root of the vault and its previous values, by the names the application reads. */}}
+{{- define "graal.rootKeyNames" -}}
+["GRAAL_SECRETS_SALT_KEY","GRAAL_SECRETS_PREVIOUS_SALT_KEYS"]
 {{- end -}}
 
 {{/*
@@ -329,6 +347,10 @@ for its part, receives these same values renamed by `graal.appSecretEnv`.
   lets the failure through. The condition states exactly the rule.
 */ -}}
 {{- $required := .Values.api.requiredSecretKeys }}
+{{- if eq (include "graal.saltKeyFrom" .) "external" }}
+{{- /* The vault may still hold the value: it is no longer the pod's to require. */}}
+{{- $required = without $required "GRAAL_SECRETS_SALT_KEY" "GRAAL_SECRETS_PREVIOUS_SALT_KEYS" }}
+{{- end }}
 {{- if eq (toString .Values.api.smtp.auth) "true" }}
 {{- $required = concat $required (list "SMTP_USERNAME" "SMTP_PASSWORD") }}
 {{- end }}

@@ -1,0 +1,9 @@
+{{- /* SPDX-License-Identifier: Apache-2.0 */ -}}
+{{- if eq (include "graal.saltKeyFrom" .) "external" -}}
+The root of the vault is NOT read from the Secret (api.saltKeyFrom: external).
+
+Something else must give graal-api the property graal.secrets.salt-key when it starts (an add-on module, an injector in
+front of the process); without it graal-api refuses to start. The chart mounts neither GRAAL_SECRETS_SALT_KEY nor
+GRAAL_SECRETS_PREVIOUS_SALT_KEYS. On an existing installation it must be the SAME root: another one opens none of the
+secrets already stored. See docs/adr/0142-the-root-of-the-vault-may-come-from-elsewhere.md.
+{{- end }}

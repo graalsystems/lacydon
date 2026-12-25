@@ -939,6 +939,49 @@ print(*(e["value"] for c in api["spec"]["template"]["spec"]["containers"] for e 
   [[ "${seen}" == *"must be a string"* ]] || fail "graal: api.extraEnv, a number: ${seen}"
   echo "  reaches the container; a number and a name that looks like a secret are refused"
 fi
+# ── 17th layer: the root of the vault may come from elsewhere than the Secret (ADR 0142) ─────────────────────
+if [[ " ${CHARTS[*]} " == *" graal "* ]]; then
+  echo "══ graal: where the root of the vault comes from (api.saltKeyFrom, api.extraVolumes)"
+  mapfile -t sets < <(graal_sets_for deploy/graal/values-vanilla.example.yaml)
+  root_render() { helm template graal deploy/graal --namespace graal -f deploy/graal/values-vanilla.example.yaml "${sets[@]}" "$@"; }
+  # The notes, as one JSON string. `helm template` leaves them out and `helm install --dry-run` asks a cluster: a copy of
+  # the chart renders them as one more template.
+  chart_notes() {
+    local copy status; copy="$(mktemp -d)"; cp -R deploy/graal "${copy}/graal"
+    { printf '{{- define "check.notes" }}'; cat deploy/graal/templates/NOTES.txt; printf '{{- end }}\nnotes: {{ include "check.notes" . | toJson }}\n'; } > "${copy}/graal/templates/check-notes.yaml"
+    helm template graal "${copy}/graal" --show-only templates/check-notes.yaml --namespace graal -f deploy/graal/values-vanilla.example.yaml "${sets[@]}" "$@" | sed -n '/^notes: /p'
+    status="${PIPESTATUS[0]}"; rm -rf "${copy}"; return "${status}"
+  }
+  # What the pod of graal-api is given: root variables of the container, root keys the guard requires, added volumes.
+  root_of() {
+    root_render "$@" | python3 -c '
+import re, sys, yaml
+spec = [d for d in yaml.safe_load_all(sys.stdin) if d and d["kind"] == "Deployment" and d["metadata"]["name"] == "graal-api"][0]["spec"]["template"]["spec"]
+api = [c for c in spec["containers"] if c["name"] == "api"][0]
+roots = ("GRAAL_SECRETS_SALT_KEY", "GRAAL_SECRETS_PREVIOUS_SALT_KEYS")
+env = [e["name"] for e in api["env"] if e["name"] in roots]
+guard = next(c for c in spec["initContainers"] if c["name"] == "preflight-secrets")["command"][-1]
+required = [k for k in roots if k in re.search(r"for k in (.*); do", guard).group(1).split()]
+added = [v["name"] for v in spec["volumes"] if v["name"] == "root-access"] + [m["mountPath"] for m in api["volumeMounts"] if m["name"] == "root-access"]
+others = sum(e["name"] == "GRAAL_INTERNAL_CLIENT_SECRET" for e in api["env"])
+print("env=" + ",".join(env), "required=" + ",".join(required), "added=" + ",".join(added), "others=%d" % others)'
+  }
+  seen="$(root_of)"
+  [[ "${seen}" == "env=GRAAL_SECRETS_SALT_KEY,GRAAL_SECRETS_PREVIOUS_SALT_KEYS required=GRAAL_SECRETS_SALT_KEY added= others=1" ]] \
+    || fail "graal: by default the root of the vault comes from the Secret, seen '${seen}'"
+  seen="$(root_of --set api.saltKeyFrom=external)"
+  [[ "${seen}" == "env= required= added= others=1" ]] || fail "graal: api.saltKeyFrom=external, seen '${seen}'"
+  for wrong in externl ""; do
+    seen="$(root_render --set-string "api.saltKeyFrom=${wrong}" 2>&1 >/dev/null)" && fail "graal: api.saltKeyFrom accepts '${wrong}'"
+    [[ "${seen}" == *"it must be secret or external"* ]] || fail "graal: api.saltKeyFrom='${wrong}': ${seen}"
+  done
+  seen="$(root_of --set-json 'api.extraVolumes=[{"name":"root-access","emptyDir":{}}]' \
+    --set-json 'api.extraVolumeMounts=[{"name":"root-access","mountPath":"/etc/graal/root-access","readOnly":true}]')"
+  [[ "${seen}" == *"added=root-access,/etc/graal/root-access others=1" ]] || fail "graal: api.extraVolumes and extraVolumeMounts, seen '${seen}'"
+  [[ "$(chart_notes --set api.saltKeyFrom=external)" == *"Something else must give graal-api"* ]] || fail "graal: with an external root, the notes do not say who provides it"
+  [[ "$(chart_notes)" == 'notes: ""' ]] || fail "graal: the notes of an ordinary installation are not empty: $(chart_notes)"
+  echo "  Secret by default; external: neither mounted nor required; anything else refused; volumes added; notes"
+fi
 if [[ " ${CHARTS[*]} " == *" keycloak "* ]]; then
   echo "══ keycloak: additional console URLs of the admin realm (urls.consoleAliases)"
   for variant in alias defaut; do
