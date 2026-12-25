@@ -111,12 +111,14 @@ class ContractStabilityTest {
     // recounted with the parser (PyYAML) on merged.yaml: 362, 581, 494 (361, 580, 492 on main before this lot).
     // Custom roles that carry permissions: GET /permissions/catalog (+1 path, +1 operation) and
     // PUT /roles/{roleId}/permissions (+1 operation) — with the line above: 363, 583.
-    private static final int PATHS = 363;
-    private static final int OPERATIONS = 583;
+    // 2026-12-24 (ADR 0135): maintenance of a lake table (+2 paths, +3 operations, +3 schemas TableMaintenance*);
+    // with the lines above: 365, 586, 497.
+    private static final int PATHS = 365;
+    private static final int OPERATIONS = 586;
     // 2026-11-14 (ADR 0118): DbmateOptions (+1 schema) — 343, 545, 469.
     // 2026-12-12 (ADR 0120): the ecphoria engine — EcphoriaDataStoreOptions, EcphoriaEmbedding, EcphoriaClientKey,
     // EcphoriaExternalClient (+4 schemas, no path) — recounted with the parser (PyYAML) on merged.yaml: 360, 579, 492.
-    private static final int SCHEMAS = 494;
+    private static final int SCHEMAS = 497;
 
     private static final Set<String> HTTP_METHODS =
             Set.of("get", "put", "post", "delete", "patch", "head", "options", "trace");

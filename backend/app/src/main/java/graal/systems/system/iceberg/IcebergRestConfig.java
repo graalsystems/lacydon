@@ -155,6 +155,50 @@ public class IcebergRestConfig {
                 () -> polarisCatalog.enabled() && polarisCatalog.rest());
     }
 
+    // ── ADR 0135: maintenance of lake tables, on the tenant's dedicated Trino ──────
+
+    @Bean
+    public IcebergMaintenanceSettings icebergMaintenanceSettings(
+            @Value("${graal.iceberg.maintenance.enabled:true}") boolean enabled,
+            @Value("${graal.iceberg.maintenance.interval:PT10S}") java.time.Duration interval,
+            @Value("${graal.iceberg.maintenance.concurrency:4}") int concurrency,
+            @Value("${graal.iceberg.maintenance.statement-timeout:PT1H}") java.time.Duration statementTimeout,
+            @Value("${graal.iceberg.maintenance.lease:PT10M}") java.time.Duration lease,
+            @Value("${graal.iceberg.maintenance.engine-wait:PT24H}") java.time.Duration engineWait,
+            @Value("${graal.iceberg.maintenance.engine-retry:PT1M}") java.time.Duration engineRetry,
+            @Value("${graal.iceberg.maintenance.conflict-retry:PT30S}") java.time.Duration conflictRetry,
+            @Value("${graal.iceberg.maintenance.max-takeovers:3}") int maxTakeovers,
+            @Value("${graal.iceberg.maintenance.history-retention-days:180}") int historyRetentionDays) {
+        return new IcebergMaintenanceSettings(enabled, interval, concurrency, statementTimeout, lease, engineWait, engineRetry,
+                conflictRetry, maxTakeovers, java.time.Duration.ofDays(historyRetentionDays));
+    }
+
+    @Bean
+    public R2dbcIcebergMaintenanceStore icebergMaintenanceStore(org.springframework.r2dbc.core.DatabaseClient databaseClient) {
+        return new R2dbcIcebergMaintenanceStore(databaseClient);
+    }
+
+    /** The input port: add-on modules may call it to plan maintenance. */
+    @Bean
+    public IcebergMaintenances icebergMaintenances(R2dbcIcebergMaintenanceStore icebergMaintenanceStore,
+                                                   org.springframework.beans.factory.ObjectProvider<graal.systems.system.adapter.IcebergMaintenanceEngineAdapter> engine,
+                                                   IcebergMaintenanceSettings icebergMaintenanceSettings) {
+        return new IcebergMaintenances(icebergMaintenanceStore,
+                engine.getIfAvailable(() -> graal.systems.system.adapter.IcebergMaintenanceEngineAdapter.ABSENT), icebergMaintenanceSettings);
+    }
+
+    @Bean
+    public IcebergMaintenanceWorker icebergMaintenanceWorker(
+            R2dbcIcebergMaintenanceStore icebergMaintenanceStore,
+            org.springframework.beans.factory.ObjectProvider<graal.systems.system.adapter.IcebergMaintenanceEngineAdapter> engine,
+            TenantManagerInputPort tenants,
+            org.springframework.beans.factory.ObjectProvider<graal.systems.jdbc.cluster.LeaderElection> leadership,
+            IcebergMaintenanceSettings icebergMaintenanceSettings) {
+        return new IcebergMaintenanceWorker(icebergMaintenanceStore,
+                engine.getIfAvailable(() -> graal.systems.system.adapter.IcebergMaintenanceEngineAdapter.ABSENT), tenants,
+                leadership.getIfAvailable(() -> graal.systems.jdbc.cluster.LeaderElection.ALWAYS), icebergMaintenanceSettings);
+    }
+
     // ── ADR 0087 : Polaris, catalogue Iceberg REST ─────────────────────────────────────────────
 
     @Bean

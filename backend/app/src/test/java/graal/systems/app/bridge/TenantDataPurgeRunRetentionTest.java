@@ -18,6 +18,7 @@ import graal.systems.iam.adapter.LocalUserRepositoryAdapter;
 import graal.systems.iam.adapter.RoleRepositoryAdapter;
 import graal.systems.iam.adapter.ScimConfigurationRepositoryAdapter;
 import graal.systems.system.port.RunRetentionManagerInputPort;
+import graal.systems.system.port.TableMaintenanceInputPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -38,6 +39,7 @@ class TenantDataPurgeRunRetentionTest {
     private TenantResourcePurge resources;
     private RunRetentionManagerInputPort retention;
     private ScimConfigurationRepositoryAdapter scim;
+    private TableMaintenanceInputPort maintenances;
     private TenantRowPurge rows;
 
     @BeforeEach
@@ -55,6 +57,8 @@ class TenantDataPurgeRunRetentionTest {
         this.rows = Mockito.mock(TenantRowPurge.class);
         Mockito.when(this.rows.purge(this.tenant)).thenReturn(Mono.empty());
         Mockito.when(this.scim.deleteConfiguration("t-1")).thenReturn(Mono.just(true));
+        this.maintenances = Mockito.mock(TableMaintenanceInputPort.class);
+        Mockito.when(this.maintenances.forgetTenant("t-1")).thenReturn(Mono.empty());
         Mockito.when(this.resources.purge(this.tenant)).thenReturn(Mono.empty());
         Mockito.when(this.roles.deleteRoleAssignments(this.tenant)).thenReturn(Mono.just(33L));
         Mockito.when(this.users.deleteUsers(this.tenant)).thenReturn(Mono.empty());
@@ -69,10 +73,12 @@ class TenantDataPurgeRunRetentionTest {
         Mockito.when(provider.getIfAvailable()).thenReturn(port);
         ObjectProvider<ScimConfigurationRepositoryAdapter> scimProvider = Mockito.mock(ObjectProvider.class);
         Mockito.when(scimProvider.getIfAvailable()).thenReturn(this.scim);
+        ObjectProvider<TableMaintenanceInputPort> maintenanceProvider = Mockito.mock(ObjectProvider.class);
+        Mockito.when(maintenanceProvider.getIfAvailable()).thenReturn(this.maintenances);
         ObjectProvider<TenantDataOwner> moduleProvider = Mockito.mock(ObjectProvider.class);
         Mockito.when(moduleProvider.orderedStream()).thenAnswer(call -> java.util.stream.Stream.of(modules));
-        return new TenantDataPurge(this.users, this.groups, this.identities, this.providers, this.roles, this.resources, provider, scimProvider,
-                moduleProvider, this.rows);
+        return new TenantDataPurge(this.users, this.groups, this.identities, this.providers, this.roles, this.resources, provider,
+                scimProvider, maintenanceProvider, moduleProvider, this.rows);
     }
 
     @Test
@@ -81,6 +87,14 @@ class TenantDataPurgeRunRetentionTest {
         StepVerifier.create(purge(null).purge(this.tenant)).verifyComplete();
 
         Mockito.verify(this.scim).deleteConfiguration("t-1");
+    }
+
+    @Test
+    @DisplayName("ADR 0135: the maintenance queue and history go away with the tenant")
+    void forgetsTheTableMaintenances() {
+        StepVerifier.create(purge(null).purge(this.tenant)).verifyComplete();
+
+        Mockito.verify(this.maintenances).forgetTenant("t-1");
     }
 
     @Test

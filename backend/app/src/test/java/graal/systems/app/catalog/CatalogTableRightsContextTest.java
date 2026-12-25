@@ -35,6 +35,7 @@ class CatalogTableRightsContextTest extends FullContextTest {
 
     private static final String TENANT = FullContext.TENANT_A;
     private static final String CATALOG_OWNER = "0000-0000-0000-0047";
+    private static final String CATALOG_CONTRIBUTOR = "0000-0000-0000-0048";
     private static final String CATALOG_READER = "0000-0000-0000-0049";
     private static final String TENANT_MEMBER = "0000-0000-0000-0003";
     private static final String DATA_WAREHOUSE_READER = "0000-0000-0000-0040";
@@ -159,6 +160,31 @@ class CatalogTableRightsContextTest extends FullContextTest {
                 + "&principal_type=user&principal_id=" + user);
         assertStatus(shown, 200);
         return shown.getResponseBody();
+    }
+
+    @Test
+    @DisplayName("maintenance follows the right on the table: its editor passes the check, a reader and a neighbour's editor do not")
+    void maintenanceFollowsTheRightOnTheTable() {
+        FullContext.sql(assignment(CATALOG_CONTRIBUTOR, this.member, "user", this.table, "catalog"),
+                assignment(CATALOG_READER, this.grouped, "user", this.table, "catalog"));
+
+        // Past the permission, the table of this harness has no lake: anything but 403.
+        assertThat(maintain(this.member, this.table).getStatus().value()).isNotEqualTo(403);
+        assertStatus(maintain(this.grouped, this.table), 403);
+        assertThat(get(this.grouped, maintenance(this.table)).getStatus().value()).isNotEqualTo(403);
+        assertThat(maintain(this.owner, this.sibling).getStatus().value()).isNotEqualTo(403);
+        assertStatus(maintain(this.member, this.sibling), 403);
+    }
+
+    private String maintenance(String table) {
+        return tables(this.layer, this.database) + "/" + table + "/maintenance";
+    }
+
+    private EntityExchangeResult<String> maintain(String user, String table) {
+        return this.client.post().uri("/api/v1" + maintenance(table)).contentType(MediaType.APPLICATION_JSON).accept(MediaType.ALL)
+                .header("Authorization", "Bearer " + token(user)).header("X-Tenant", TENANT)
+                .bodyValue("{\"operations\":[\"optimize\"]}")
+                .exchange().expectBody(String.class).returnResult();
     }
 
     @Test

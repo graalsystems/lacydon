@@ -11,6 +11,12 @@ package graal.systems.system.sql;
  * #L%
  */
 
+import graal.systems.system.adapter.EngineWriterCredentialsAdapter;
+import graal.systems.system.adapter.IcebergCatalogAccessAdapter;
+import graal.systems.system.port.DataWarehouseManagerInputPort;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 
@@ -22,4 +28,17 @@ import org.springframework.context.annotation.Import;
 @Configuration(proxyBeanMethods = false)
 @Import({JdbcDataWarehouseSqlAdapter.class, JdbcConnectionProbe.class})
 public class SqlEngineConfig {
+
+    /**
+     * ADR 0135: the table procedures of the lake, on the tenant's Trino. Declared here, beside the SQL adapter it
+     * uses; the maintenance queue only knows the port.
+     */
+    @Bean
+    public TrinoTableMaintenance icebergMaintenanceEngine(ObjectProvider<JdbcDataWarehouseSqlAdapter> jdbc,
+                                                          ObjectProvider<EngineWriterCredentialsAdapter> writers,
+                                                          ObjectProvider<DataWarehouseManagerInputPort> warehouses,
+                                                          ObjectProvider<IcebergCatalogAccessAdapter> catalog,
+                                                          @Value("${keycloak.issuers:}") String issuerOrigin) {
+        return new TrinoTableMaintenance(jdbc, writers, warehouses, catalog, issuerOrigin);
+    }
 }

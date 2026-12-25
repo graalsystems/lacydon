@@ -27,6 +27,7 @@ import { LineageDepthSelect, LineageGraphLink, LineageGraphView } from '../linea
 import { DEFAULT_DEPTH, lineageDatasetsQuery } from '../lineage/lineage-api';
 import { QualityBadge } from '../lineage/quality-badge';
 import { cellText } from '../warehouses/sql-query';
+import { TableMaintenanceBlock } from './table-maintenance';
 import {
   catalogChildrenQuery,
   childPath,
@@ -481,8 +482,15 @@ export function TableStatisticsTab({
   const statistics = useQuery({ ...tableStatisticsQuery(tenantId, path), enabled: engine });
   if (!table) return <ResourceState kind="loading" rows={4} />;
   if (!engine) return <NoEngine />;
+  const maintenance = <TableMaintenanceBlock tenantId={tenantId} path={path} tableId={table.id} />;
   if (statistics.isPending) return <ResourceState kind="loading" rows={6} />;
-  if (statistics.error) return <TabError error={statistics.error} />;
+  if (statistics.error)
+    return (
+      <>
+        <TabError error={statistics.error} />
+        {maintenance}
+      </>
+    );
   const data = statistics.data;
   const number = (value: number | undefined) =>
     value === undefined ? '—' : formatNumber(value, i18n.language);
@@ -603,6 +611,7 @@ export function TableStatisticsTab({
         }}
         testId="catalog-column-statistics"
       />
+      {maintenance}
     </TabFrame>
   );
 }

@@ -28,6 +28,8 @@ public enum StandardErrorCodes {
     NOT_IMPLEMENTED("NOT_IMPLEMENTED", "Not implemented"),
     UNAUTHORIZED("UNAUTHORIZED", "Not authorized, %s required"),
     UNKNOWN("UNKNOWN", "Unknown error"),
+    // ADR 0135: maintenance of lake tables.
+    TABLE_MAINTENANCE_NOT_FOUND("TABLE_MAINTENANCE_NOT_FOUND", "Maintenance not found"),
     // 2026-10-19: the governance layer.
     TABLE_WITHOUT_ENGINE("TABLE_WITHOUT_ENGINE", "Table %s has no engine reference (only tables of the engine catalog have snapshots, statistics and a preview)"),
     LAYER_NOT_SYNCHRONIZED("LAYER_NOT_SYNCHRONIZED", "Layer %s is not synchronized with an engine catalog (only the iceberg layer is)"),

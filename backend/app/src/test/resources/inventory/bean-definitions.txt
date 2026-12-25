@@ -341,6 +341,9 @@ HttpHandlerAutoConfiguration.AnnotationConfig
 HttpStepExecutor
 IamBridges
 IcebergCatalogs <- IcebergRestConfig#icebergCatalogs
+IcebergMaintenanceSettings <- IcebergRestConfig#icebergMaintenanceSettings
+IcebergMaintenanceWorker <- IcebergRestConfig#icebergMaintenanceWorker
+IcebergMaintenances <- IcebergRestConfig#icebergMaintenances
 IcebergMigrationSources
 IcebergOidcEndpoints <- IcebergRestConfig#icebergOidcEndpoints
 IcebergPolarisRelay <- IcebergRestConfig#icebergPolarisRelay
@@ -750,6 +753,7 @@ R2dbcEventRepositoryAdapterImpl
 R2dbcExperimentRepositoryAdapterImpl
 R2dbcFirewallRuleRepositoryAdapterImpl
 R2dbcGraphRepositoryAdapterImpl
+R2dbcIcebergMaintenanceStore <- IcebergRestConfig#icebergMaintenanceStore
 R2dbcIcebergPurgeStore <- IcebergRestConfig#icebergPurgeStore
 R2dbcIdempotencyRepositoryAdapterImpl
 R2dbcInfrastructureRepositoryAdapterImpl
@@ -1030,6 +1034,8 @@ SupportRepositoryConfig
 SystemBridges
 SystemMetricsAutoConfiguration
 TableInsightsManager
+TableMaintenanceAccess
+TableMaintenanceAdapter <- CatalogBridges#metaTableMaintenanceBridge
 TablePreviewAdapter <- CatalogBridges#metaTablePreviewBridge
 TaskExecutionAutoConfiguration
 TaskExecutionProperties
@@ -1110,6 +1116,7 @@ TransactionalOperator <- TransactionAutoConfiguration#transactionalOperator
 TriggerHandler
 TriggerManager
 TriggerSensor
+TrinoTableMaintenance <- SqlEngineConfig#icebergMaintenanceEngine
 UnlimitedTrialReconciler
 UptimeMetrics <- SystemMetricsAutoConfiguration#uptimeMetrics
 UsageHandler

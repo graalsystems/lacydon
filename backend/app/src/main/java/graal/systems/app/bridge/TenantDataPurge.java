@@ -18,6 +18,7 @@ import graal.systems.iam.adapter.LocalUserRepositoryAdapter;
 import graal.systems.iam.adapter.RoleRepositoryAdapter;
 import graal.systems.iam.adapter.ScimConfigurationRepositoryAdapter;
 import graal.systems.system.port.RunRetentionManagerInputPort;
+import graal.systems.system.port.TableMaintenanceInputPort;
 import graal.systems.tenant.adapter.TenantDataPurgeAdapter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -59,6 +60,8 @@ public class TenantDataPurge implements TenantDataPurgeAdapter {
      * a token that is still accepted. Optional, like retention: IAM storage can be switched off by its flag.
      */
     private final ObjectProvider<ScimConfigurationRepositoryAdapter> scimConfigurations;
+    /** ADR 0135: the queue and history of table maintenance. Optional, like the other {@code system} ports. */
+    private final ObjectProvider<TableMaintenanceInputPort> tableMaintenances;
     /** ADR 0130: what the add-on modules keep about the tenant. */
     private final ObjectProvider<TenantDataOwner> modules;
     /** Every other row the tenant owns, last: the managers and the modules above still need theirs. */
@@ -83,6 +86,11 @@ public class TenantDataPurge implements TenantDataPurgeAdapter {
                     RunRetentionManagerInputPort retention = this.runRetention.getIfAvailable();
                     return retention == null ? Mono.<Void>empty()
                             : erase(tenant, "run logs and reports", retention.forgetTenant(tenant));
+                }))
+                .then(Mono.defer(() -> {
+                    TableMaintenanceInputPort maintenances = this.tableMaintenances.getIfAvailable();
+                    return maintenances == null ? Mono.<Void>empty()
+                            : erase(tenant, "table maintenances", maintenances.forgetTenant(tenant.getId()));
                 }))
                 .thenMany(Flux.fromStream(this.modules::orderedStream))
                 .concatMap(module -> erase(tenant, "data of the module class " + module.getClass().getName(),

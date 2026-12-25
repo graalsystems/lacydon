@@ -13,6 +13,7 @@ import graal.systems.core.NothingWrittenException;
 import graal.systems.core.SharedErrorCodes;
 import graal.systems.core.Table;
 import graal.systems.core.Tenant;
+import graal.systems.core.catalog.TableMaintenance;
 import graal.systems.meta.GlossaryTerm;
 import graal.systems.meta.StandardErrorCodes;
 import graal.systems.meta.TableSearchQuery;
@@ -20,6 +21,7 @@ import graal.systems.meta.port.CatalogSyncInputPort;
 import graal.systems.meta.port.GlossaryManagerInputPort;
 import graal.systems.meta.port.MetaManagerInputPort;
 import graal.systems.meta.port.TableInsightsInputPort;
+import graal.systems.meta.port.TableMaintenanceAccessInputPort;
 import graal.systems.rest.JsonUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,6 +31,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.server.ServerRequest;
 import org.springframework.web.reactive.function.server.ServerResponse;
 import reactor.core.publisher.Mono;
+import java.util.ArrayList;
+import java.util.List;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -47,6 +52,7 @@ public class CatalogGovernanceHandler {
     static final MediaType SNAPSHOT = MediaType.parseMediaType("application/vnd.graal.systems.v1.tablesnapshot+json;charset=UTF-8");
     static final MediaType STATISTICS = MediaType.parseMediaType("application/vnd.graal.systems.v1.tablestatistics+json;charset=UTF-8");
     static final MediaType PREVIEW = MediaType.parseMediaType("application/vnd.graal.systems.v1.tablepreview+json;charset=UTF-8");
+    static final MediaType MAINTENANCE = MediaType.parseMediaType("application/vnd.graal.systems.v1.tablemaintenance+json;charset=UTF-8");
     static final MediaType USAGE = MediaType.parseMediaType("application/vnd.graal.systems.v1.tableusage+json;charset=UTF-8");
     static final MediaType FACETS = MediaType.parseMediaType("application/vnd.graal.systems.v1.tablefacets+json;charset=UTF-8");
     static final MediaType TERM = MediaType.parseMediaType("application/vnd.graal.systems.v1.glossaryterm+json;charset=UTF-8");
@@ -56,6 +62,7 @@ public class CatalogGovernanceHandler {
     private final CatalogSyncInputPort sync;
     private final TableInsightsInputPort insights;
     private final GlossaryManagerInputPort glossary;
+    private final TableMaintenanceAccessInputPort maintenance;
     private final ObjectMapper objectMapper;
 
     record Located(Tenant tenant, Layer layer, Database database, Table table) {
@@ -147,6 +154,53 @@ public class CatalogGovernanceHandler {
         return locate(request)
                 .flatMap(l -> this.insights.usage(l.tenant(), l.layer(), l.database(), l.table()))
                 .flatMap(usage -> ServerResponse.ok().contentType(USAGE).bodyValue(usage));
+    }
+
+    // --- maintenance (ADR 0135) --------------------------------------------------------------------
+
+    public Mono<ServerResponse> findMaintenances(ServerRequest request) {
+        return Mono.fromCallable(() -> intParam(request, "limit", 10))
+                .flatMap(limit -> locate(request)
+                        .flatMap(l -> this.maintenance.latest(l.tenant(), l.layer(), l.database(), l.table(), limit).collectList()))
+                .flatMap(list -> ServerResponse.ok().contentType(MAINTENANCE).bodyValue(list));
+    }
+
+    public Mono<ServerResponse> requestMaintenance(ServerRequest request) {
+        return locate(request)
+                // the body is read leniently: the permission is checked before anything in it is refused
+                .flatMap(l -> request.bodyToMono(String.class).defaultIfEmpty("")
+                        .flatMap(body -> this.maintenance.request(l.tenant(), l.layer(), l.database(), l.table(), maintenanceRequest(body))))
+                .flatMap(created -> ServerResponse.accepted().contentType(MAINTENANCE).bodyValue(created));
+    }
+
+    public Mono<ServerResponse> cancelMaintenance(ServerRequest request) {
+        String id = request.pathVariable("maintenance_id");
+        return locate(request)
+                .flatMap(l -> this.maintenance.cancel(l.tenant(), l.layer(), l.database(), l.table(), id))
+                .flatMap(cancelled -> ServerResponse.ok().contentType(MAINTENANCE).bodyValue(cancelled));
+    }
+
+    /** What cannot be read is left empty or out of range: the port refuses it, with the field's name. */
+    TableMaintenance.Request maintenanceRequest(String body) {
+        JsonNode json;
+        try {
+            json = this.objectMapper.readTree(body);
+        } catch (JacksonException e) {
+            json = null;
+        }
+        if (json == null || !json.isObject()) {
+            return new TableMaintenance.Request(List.of(), null, null);
+        }
+        List<String> operations = new ArrayList<>();
+        json.path("operations").forEach(o -> operations.add(o.asString("")));
+        return new TableMaintenance.Request(operations, integer(json.get("retention_days")), integer(json.get("merge_below_mb")));
+    }
+
+    private static Integer integer(JsonNode value) {
+        if (value == null || value.isNull()) {
+            return null;
+        }
+        return value.isIntegralNumber() && value.canConvertToInt() ? value.intValue() : -1;
     }
 
     // --- search --------------------------------------------------------------------------------------
