@@ -42,6 +42,40 @@ describe('Wizard', () => {
     expect(screen.getByTestId('wizard').getAttribute('data-step')).toBe('basics');
   });
 
+  it('a step just opened does not report missing what was not tried yet', () => {
+    const required = z.custom<string>((value) => typeof value === 'string' && value !== '', 'required');
+    renderWithProviders(
+      <Wizard
+        steps={[
+          {
+            id: 'first',
+            label: 'First',
+            schema: z.object({ name: required }),
+            fields: [{ name: 'name', kind: 'text', label: 'Name' }],
+          },
+          {
+            id: 'second',
+            label: 'Second',
+            schema: z.object({ owner: required, path: required }),
+            fields: [
+              { name: 'owner', kind: 'text', label: 'Owner' },
+              { name: 'path', kind: 'text', label: 'Path' },
+            ],
+          },
+        ]}
+        initialValues={{ name: 'conso', owner: '', path: '' }}
+        onSubmit={vi.fn(async () => undefined)}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('wizard-next'));
+    fireEvent.change(screen.getByLabelText(/Owner/), { target: { value: 'ines' } });
+    fireEvent.blur(screen.getByLabelText(/Owner/));
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('wizard-finish'));
+    expect(screen.getByLabelText(/Path/).getAttribute('aria-invalid')).toBe('true');
+  });
+
   it('loses nothing when going back', () => {
     wizard();
     fireEvent.change(screen.getByLabelText(/Nom/), { target: { value: 'conso' } });

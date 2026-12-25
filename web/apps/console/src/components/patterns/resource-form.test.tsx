@@ -35,6 +35,35 @@ describe('ResourceForm', () => {
     expect(onCreate).not.toHaveBeenCalled();
   });
 
+  it('a required choice, once made, does not say it is required', async () => {
+    // jsdom has neither; the list asks for both when it opens.
+    Element.prototype.scrollIntoView = vi.fn();
+    Element.prototype.hasPointerCapture = vi.fn(() => false);
+    renderWithProviders(
+      <ResourceForm
+        mode="create"
+        schema={z.object({ kind: z.custom((value) => value !== '', 'required') })}
+        fields={[
+          {
+            name: 'kind',
+            kind: 'select',
+            label: 'Kind',
+            required: true,
+            options: [{ value: 'a', label: 'First' }],
+          },
+        ]}
+        initialValues={{ kind: '' }}
+        onCreate={vi.fn()}
+      />,
+    );
+    const choice = screen.getByRole('combobox');
+    fireEvent.keyDown(choice, { key: 'Enter' });
+    fireEvent.keyDown(await screen.findByRole('option', { name: 'First' }), { key: 'Enter' });
+    await waitFor(() => expect(choice.textContent).toContain('First'));
+    expect(choice.getAttribute('aria-invalid')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('in edit mode, sends NO request when nothing changed', async () => {
     const onPatch = vi.fn(async () => undefined);
     renderWithProviders(
