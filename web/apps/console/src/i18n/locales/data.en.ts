@@ -51,6 +51,7 @@ export const connectionsEn: DeepStrings<typeof connectionsFr> = {
     driverMissing: 'The JDBC driver is not installed.',
     notVerified: 'Not verified on a real system.',
     portHelp: 'Empty: {{ports}}.',
+    portHelpOracle: 'Empty: {{ports}}. Encrypted Oracle usually listens on 2484.',
     sslDefault: 'Default: {{mode}}',
     unknown:
       'No installed module declares the kind of database “{{kind}}”: this connection can only be read or deleted.',
@@ -88,8 +89,6 @@ export const connectionsEn: DeepStrings<typeof connectionsFr> = {
     type: 'Type',
     host: 'Host',
     port: 'Port',
-    portHelp:
-      'Empty: the type’s default port (5432, 3306, 1433, 1521, 22, 9870, 9083). Encrypted Oracle usually listens on 2484.',
     database: 'Database',
     databaseHelp: 'Oracle: the service name.',
     schema: 'Schema',

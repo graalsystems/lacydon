@@ -66,6 +66,8 @@ export const fr = {
     home: 'Retour à l’accueil',
   },
   patterns: {
+    driverMissing:
+      'Le pilote {{database}} n’est pas installé. La personne qui exploite la plateforme peut l’ajouter.',
     reference: {
       label: 'Référence :',
       copy: 'Copier la référence de l’erreur',

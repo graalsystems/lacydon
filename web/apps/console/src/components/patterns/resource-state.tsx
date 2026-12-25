@@ -13,7 +13,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
-import { errorReference, idleWarehouse } from './errors';
+import { errorReference, idleWarehouse, missingDriver } from './errors';
 import { ProblemReference } from './problem-reference';
 
 /**
@@ -104,7 +104,9 @@ export function ResourceState({
 
   const Icon = ICONS[kind];
   const isError = kind === 'error';
-  const shownDetail = kind === 'forbidden' || kind === 'busy' ? undefined : detail;
+  // A missing driver has its own sentence: the server's English text would only repeat it.
+  const driver = missingDriver(t, error);
+  const shownDetail = kind === 'forbidden' || kind === 'busy' || driver ? undefined : detail;
   const reference = errorReference(error);
   const idle = idleWarehouse(error);
 
@@ -124,6 +126,7 @@ export function ResourceState({
         </p>
         <p className="text-control text-muted-foreground">
           {description ??
+            driver ??
             t(idle ? `patterns.warehouse.${idle}.description` : `patterns.states.${kind}.description`)}
         </p>
         {shownDetail && (

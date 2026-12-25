@@ -103,7 +103,7 @@ function FormField({ field, form }: { field: FieldSpec; form: FormApi }) {
       <Control field={field} form={form} id={id} invalid={Boolean(error)} describedBy={describedBy} />
 
       {field.description && !error && (
-        <p id={`${id}-help`} className="text-2xs text-muted-foreground">
+        <p id={`${id}-help`} className="text-2xs whitespace-pre-line text-muted-foreground">
           {field.description}
         </p>
       )}

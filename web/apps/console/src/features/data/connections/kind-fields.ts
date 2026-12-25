@@ -34,7 +34,8 @@ export function kindNote(t: TFunction, kind: ConnectionKind): string | undefined
       : []),
     ...(kind.verified === false ? [t('connections.kinds.notVerified')] : []),
   ];
-  return notes.length > 0 ? notes.join(' ') : undefined;
+  // One line each: the module's instruction is written in English and stands apart.
+  return notes.length > 0 ? notes.join('\n') : undefined;
 }
 
 /** The kind's own default port, one per encryption mode when they differ. */
@@ -49,6 +50,12 @@ export function kindPortHelp(t: TFunction, kind: ConnectionKind): string | undef
   const port = modes[0]?.default_port ?? kind.default_port;
   return port === undefined ? undefined : t('connections.kinds.portHelp', { ports: String(port) });
 }
+
+/** The default port of one of the platform's own types: that one only. */
+export const builtinPortHelp = (t: TFunction, type: string, port: number): string =>
+  t(type === 'oracle' ? 'connections.kinds.portHelpOracle' : 'connections.kinds.portHelp', {
+    ports: String(port),
+  });
 
 /** The encryption modes the kind has, and nothing else; `default` names the one used without a choice. */
 export const kindSslOptions = (t: TFunction, kind: ConnectionKind): FieldOption[] => [

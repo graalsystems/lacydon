@@ -664,7 +664,7 @@ describe('database kinds of add-on modules (ADR 0140)', () => {
     }
     const postgresql = shown('postgresql');
     expect(postgresql.find((field) => field.name === 'port')?.description).toBe(
-      'connections.fields.portHelp',
+      'connections.kinds.portHelp 5432',
     );
     expect(postgresql.map((field) => field.name)).toContain('database');
   });

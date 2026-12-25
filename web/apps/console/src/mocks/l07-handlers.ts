@@ -254,12 +254,31 @@ function problem(input: Record<string, unknown>, projectId: string, tenant: stri
 const project = (projectId: string) => db.project(projectId);
 const owner = `${CURRENT_USER.firstname} ${CURRENT_USER.lastname}`;
 
+const KIND_WITHOUT_DRIVER = {
+  id: 'sample-db',
+  label: 'Sample DB',
+  database: 'required',
+  default_port: 7000,
+  default_ssl_mode: 'verify',
+  ssl_modes: [{ mode: 'verify', default_port: 7000 }],
+  uses: ['warehouse', 'test'],
+  driver_present: false,
+  driver_instructions: 'Put sample.jar in the drivers directory of the platform and restart.',
+  verified: true,
+};
+
 export function l07Handlers() {
   const base = '/projects/:projectId/connections';
   return [
     // --- connections ------------------------------------------------------------------------
     // ADR 0140: the kinds that add-on modules declare; the mocks have no module.
-    http.get(route('/connections/kinds'), () => json([], 'connection')),
+    // `sessionStorage['graal.mock.kind-without-driver']`: a module declares a warehouse kind whose driver is missing.
+    http.get(route('/connections/kinds'), () =>
+      json(
+        globalThis.sessionStorage?.getItem('graal.mock.kind-without-driver') ? [KIND_WITHOUT_DRIVER] : [],
+        'connection',
+      ),
+    ),
 
     http.get(route(base), ({ params }) => {
       const projectId = String(params['projectId']);

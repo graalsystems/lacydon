@@ -15,6 +15,7 @@ import { instanceTypeField, managedCatalog, managedServerErrors } from './manage
 import { createDataWarehouse, warehouseKeys, type WarehouseInput } from './warehouse-api';
 import {
   toWarehousePayload,
+  warehouseBlocked,
   warehouseCreateGuard,
   warehouseDefaults,
   warehouseFields,
@@ -93,6 +94,7 @@ export function WarehouseCreatePage({ tenantId }: { tenantId: string }) {
             initialValues={warehouseDefaults(catalog)}
             toPayload={(values) => toWarehousePayload(values, catalog, kinds)}
             onCreate={create}
+            blocked={(values) => warehouseBlocked(t, values, kinds)}
             onCancel={() => void navigate({ to: `/${tenantId}/sql` })}
             permission={warehouseCreateGuard(tenantId)}
             mapServerError={(error: ApiError) =>

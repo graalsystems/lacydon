@@ -538,8 +538,7 @@ export function dataHandlers() {
         return HttpResponse.json(
           {
             code: 'feature_disabled',
-            message: `feature_disabled: ${feature}`,
-            reason: 'Feature disabled on this installation.',
+            message: `The feature '${feature}' is not enabled on this installation.`,
           },
           { status: 501, headers: MEDIA('error') },
         );

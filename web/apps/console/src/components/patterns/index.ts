@@ -9,6 +9,7 @@ export {
   classifyError,
   errorCode,
   errorDetail,
+  missingDriver,
   idleWarehouse,
   isDataReadRefusal,
   errorReference,

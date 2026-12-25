@@ -66,6 +66,8 @@ export const en: DeepStrings<typeof fr> = {
     home: 'Back to home',
   },
   patterns: {
+    driverMissing:
+      'The {{database}} driver is not installed. Whoever runs this installation of the platform can add it.',
     reference: {
       label: 'Reference:',
       copy: 'Copy the error reference',

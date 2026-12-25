@@ -51,6 +51,7 @@ export const connectionsFr = {
     driverMissing: 'Le pilote JDBC n’est pas installé.',
     notVerified: 'Non vérifié sur un système réel.',
     portHelp: 'Vide : {{ports}}.',
+    portHelpOracle: 'Vide : {{ports}}. Oracle chiffré écoute en général sur 2484.',
     sslDefault: 'Par défaut : {{mode}}',
     unknown:
       'Aucun module installé ne déclare le type de base « {{kind}} » : cette connexion ne peut plus qu’être lue ou supprimée.',
@@ -88,8 +89,6 @@ export const connectionsFr = {
     type: 'Type',
     host: 'Hôte',
     port: 'Port',
-    portHelp:
-      'Vide : le port par défaut du type (5432, 3306, 1433, 1521, 22, 9870, 9083). Oracle chiffré écoute en général sur 2484.',
     database: 'Base',
     databaseHelp: 'Oracle : le nom de service.',
     schema: 'Schéma',

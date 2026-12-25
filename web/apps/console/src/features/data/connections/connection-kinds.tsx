@@ -20,7 +20,7 @@ export function DatabaseKindNotice({ tenantId, kind }: { tenantId: string; kind:
       data-testid="connection-kind-notice"
     >
       <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-      <span>{notice}</span>
+      <span className="whitespace-pre-line">{notice}</span>
     </p>
   );
 }

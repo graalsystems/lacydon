@@ -8,6 +8,7 @@ import type { ContractDataWarehouse } from './warehouse-api';
 import {
   toWarehouseEditPayload,
   toWarehousePayload,
+  warehouseBlocked,
   warehouseFields,
   warehouseDefaults,
   warehouseEditValues,
@@ -281,5 +282,33 @@ describe('database kinds of add-on modules (ADR 0140)', () => {
       type: 'external',
       options: { type: 'module', kind: 'sample-db', host: 'db.example.com', port: 7001 },
     });
+  });
+});
+
+describe('a missing driver and the default port', () => {
+  const kinds = [
+    { id: 'sample-db', label: 'Sample DB', uses: ['warehouse' as const], driver_present: false },
+    { id: 'other-db', label: 'Other DB', uses: ['warehouse' as const], driver_present: true },
+  ];
+  const named = ((key: string, params?: Record<string, string>) =>
+    `${key} ${Object.values(params ?? {}).join(' ')}`.trim()) as unknown as TFunction;
+
+  it('a kind whose driver is missing cannot be sent; any other can', () => {
+    const blocked = (engine: string) => warehouseBlocked(named, { engine }, kinds);
+    expect(blocked('module:sample-db')).toBe('patterns.driverMissing Sample DB');
+    expect(blocked('module:other-db')).toBeUndefined();
+    expect(blocked('db2')).toBeUndefined();
+  });
+
+  it('the help of the port names the port of the chosen engine only', () => {
+    const help = (engine: string) =>
+      warehouseFields(named)
+        .filter((field) => field.name === 'port')
+        .filter((field) => field.visibleWhen?.({ ...warehouseDefaults(), engine }))
+        .map((field) => field.description);
+    expect(help('postgresql')).toEqual(['connections.kinds.portHelp 5432']);
+    expect(help('db2')).toEqual(['connections.kinds.portHelp 50000']);
+    expect(help('oracle')).toEqual(['connections.kinds.portHelpOracle 1521']);
+    expect(help('snowflake')).toEqual([]);
   });
 });

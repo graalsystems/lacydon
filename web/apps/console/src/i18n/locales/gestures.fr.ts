@@ -191,11 +191,9 @@ export const warehouseManageFr = {
     description: 'Description',
     engine: 'Moteur',
     engineHelp:
-      'Trino du locataire : un moteur dédié, déployé par graal sur une infrastructure de votre organisation (il n’y a plus de Trino partagé par la plateforme). Le plus ancien en service lit et écrit le lac Iceberg : éditeur SQL, sorties table, aperçu, assistant IA et MCP. Les autres : une base existante, jointe par graal-api. DB2 : le pilote d’IBM n’est pas livré avec graal (licence IBM), l’exploitant de l’installation le fournit — sans lui, « fonction indisponible ».',
+      'Trino du locataire : un moteur dédié, déployé par graal sur une infrastructure de votre organisation (il n’y a plus de Trino partagé par la plateforme). Le plus ancien en service lit et écrit le lac Iceberg : éditeur SQL, sorties table, aperçu, assistant IA et MCP. Les autres : une base existante, jointe par la plateforme. DB2 : le pilote d’IBM n’est pas livré (licence IBM) ; la personne qui exploite la plateforme peut l’ajouter.',
     host: 'Hôte',
     port: 'Port',
-    portHelp:
-      'Vide : le port par défaut du moteur (5432, 3306, 1521, 1433 ou 50000 pour DB2). Oracle chiffré écoute en général sur 2484.',
     database: 'Base',
     schema: 'Schéma',
     sslMode: 'Chiffrement',

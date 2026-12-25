@@ -136,10 +136,36 @@ test.describe('DB2 and Snowflake warehouses (ADR 0094)', () => {
     await page.getByTestId('warehouse-form-submit').click();
     const failure = page.getByTestId('warehouse-form-error');
     await expect(failure).toHaveAttribute('data-kind', 'unavailable');
+    await expect(failure).toContainText('Le pilote IBM DB2 n’est pas installé.');
+    await expect(failure).not.toContainText('datawarehouse.driver');
     await expect(page).toHaveURL((url) => url.pathname === `/${TENANT}/sql/new`);
     await shoot(page, 'db2-without-driver');
     // The only console trace: the resource of the expected 501.
     expect(watch.resources.every((text) => text.includes('status of 501'))).toBe(true);
     expect(watch.errors).toEqual([]);
+  });
+
+  test('a declared kind without its driver: the button is disabled, with the reason next to it', async ({
+    page,
+  }) => {
+    const watch = watchConsole(page);
+    await page.addInitScript(() => sessionStorage.setItem('graal.mock.kind-without-driver', '1'));
+    await signIn(page, `/${TENANT}/sql/new`);
+    await page.locator('#field-name').fill('sample');
+    await expect(page.getByTestId('warehouse-form-submit')).toBeEnabled();
+    await choose(page, 'engine', 'Sample DB');
+    await expect(page.getByTestId('warehouse-form-submit')).toBeDisabled();
+    await expect(page.getByRole('status').filter({ hasText: 'Sample DB' })).toContainText(
+      'n’est pas installé',
+    );
+    // The module's instruction stays in English, on a line of its own.
+    await expect(page.locator('#field-engine-help')).toHaveText(
+      /installé\.\nPut sample\.jar in the drivers directory/u,
+      { useInnerText: true },
+    );
+    await expect(page.locator('#field-port-help')).toHaveText('Vide : 7000.');
+    await shoot(page, 'kind-without-driver');
+    expect(watch.errors).toEqual([]);
+    expect(watch.resources).toEqual([]);
   });
 });

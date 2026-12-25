@@ -43,6 +43,11 @@ export type ResourceFormProps = {
    * translated) that replaces the banner description. By default: the body `errors` convention.
    */
   mapServerError?: (error: ApiError) => { fields?: FieldErrors; message?: string };
+  /**
+   * Why what is entered can only be refused (a missing driver…), already translated: the button is
+   * disabled and the reason written next to it.
+   */
+  blocked?: (values: FormValues) => string | undefined;
   children?: ReactNode;
   footer?: ReactNode;
   testId?: string;
@@ -72,6 +77,7 @@ export function ResourceForm(props: ResourceFormProps) {
     onCancel,
     permission,
     mapServerError,
+    blocked,
     children,
     footer,
     testId = 'resource-form',
@@ -112,6 +118,8 @@ export function ResourceForm(props: ResourceFormProps) {
   // explicit refusal (missing permissions of a kubeconfig…) deserves better than the contract's English text.
   const mappedMessage = failure instanceof ApiError ? mapServerError?.(failure).message : undefined;
 
+  const blockedReason = blocked?.(form.values);
+
   return (
     <form
       noValidate
@@ -119,6 +127,7 @@ export function ResourceForm(props: ResourceFormProps) {
       className="space-y-5"
       onSubmit={(event) => {
         event.preventDefault();
+        if (blockedReason) return;
         const verdict = form.submit();
         if (!verdict.ok) return;
         mutation.mutate(verdict.values);
@@ -149,7 +158,12 @@ export function ResourceForm(props: ResourceFormProps) {
       {children}
 
       <div className="flex items-center gap-2 border-t pt-4">
-        <Button type="submit" disabled={mutation.isPending} data-testid={`${testId}-submit`}>
+        <Button
+          type="submit"
+          disabled={mutation.isPending || Boolean(blockedReason)}
+          aria-describedby={blockedReason ? `${testId}-blocked` : undefined}
+          data-testid={`${testId}-submit`}
+        >
           {mutation.isPending && <Spinner />}
           {submitLabel ?? t(props.mode === 'edit' ? 'patterns.form.save' : 'patterns.form.create')}
         </Button>
@@ -160,6 +174,11 @@ export function ResourceForm(props: ResourceFormProps) {
         )}
         {props.mode === 'edit' && !form.isDirty && (
           <span className="text-2xs text-subtle-foreground">{t('patterns.form.noChange')}</span>
+        )}
+        {blockedReason && (
+          <span id={`${testId}-blocked`} className="text-2xs text-warning-text" role="status">
+            {blockedReason}
+          </span>
         )}
         <div className="ml-auto">{footer}</div>
       </div>

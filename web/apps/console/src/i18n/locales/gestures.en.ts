@@ -186,11 +186,9 @@ export const warehouseManageEn = {
     description: 'Description',
     engine: 'Engine',
     engineHelp:
-      'Tenant Trino: a dedicated engine, deployed by graal on an infrastructure of your organization (there is no Trino shared by the platform any more). The oldest running one reads and writes the Iceberg lake: SQL editor, table outputs, preview, AI assistant and MCP. The others: an existing database, reached by graal-api. DB2: IBM’s driver is not shipped with graal (IBM license), the operator of the installation provides it — without it, “feature unavailable”.',
+      'Tenant Trino: a dedicated engine, deployed by graal on an infrastructure of your organization (there is no Trino shared by the platform any more). The oldest running one reads and writes the Iceberg lake: SQL editor, table outputs, preview, AI assistant and MCP. The others: an existing database, reached by the platform. DB2: IBM’s driver is not shipped (IBM license); whoever runs this installation of the platform can add it.',
     host: 'Host',
     port: 'Port',
-    portHelp:
-      'Empty: the engine’s default port (5432, 3306, 1521, 1433 or 50000 for DB2). Encrypted Oracle usually listens on 2484.',
     database: 'Database',
     schema: 'Schema',
     sslMode: 'Encryption',

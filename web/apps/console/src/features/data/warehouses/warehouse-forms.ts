@@ -29,7 +29,14 @@ import {
 } from './managed-warehouse';
 import { MODULE_ENGINE, WAREHOUSE_ENGINES } from './warehouse-model';
 import { kindPort, moduleChoice, type ConnectionKind } from '../connections/connection-api';
-import { described, kindFields, kindNote, kindPortHelp, kindSslOptions } from '../connections/kind-fields';
+import {
+  builtinPortHelp,
+  described,
+  kindFields,
+  kindNote,
+  kindPortHelp,
+  kindSslOptions,
+} from '../connections/kind-fields';
 
 /**
  * Forms of a SQL warehouse (porting README #74, legacy `data/datawarehouse/new`): creation and
@@ -262,6 +269,18 @@ export function warehouseSchema(
   );
 }
 
+/** A kind whose driver this installation lacks can only be refused: why, or `undefined`. */
+export function warehouseBlocked(
+  t: TFunction,
+  values: FormValues,
+  kinds: readonly ConnectionKind[],
+): string | undefined {
+  const kind = declaredOf(values['engine'], kinds);
+  return kind && kind.driver_present === false
+    ? t('patterns.driverMissing', { database: kind.label })
+    : undefined;
+}
+
 export const warehouseDefaults = (catalog: ManagedCatalog = EMPTY_MANAGED_CATALOG): FormValues => ({
   name: '',
   description: '',
@@ -422,11 +441,17 @@ export function warehouseFields(
       placeholder: 'pg.internal.example',
       visibleWhen: isHostBased,
     },
-    {
-      ...portField,
-      description: t('warehouseManage.fields.portHelp'),
-      visibleWhen: (values) => isHostBased(values) && !isDeclared(values['engine']),
-    },
+    ...WAREHOUSE_ENGINES.flatMap((engine): FieldSpec[] =>
+      isHostBased({ ...warehouseDefaults(), engine })
+        ? [
+            {
+              ...portField,
+              description: builtinPortHelp(t, engine, DEFAULT_PORTS[engine as ExternalEngine]),
+              visibleWhen: (values) => values['engine'] === engine && isHostBased(values),
+            },
+          ]
+        : [],
+    ),
     ...ofKinds((kind) => described(portField, kindPortHelp(t, kind))),
     {
       name: 'account',

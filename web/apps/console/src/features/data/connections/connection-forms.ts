@@ -10,6 +10,7 @@ import {
   CONNECTION_TYPES,
   HIVE_VERSIONS,
   connectionDestination,
+  defaultPort,
   HOST_LABEL,
   isDatabaseType,
   isModuleType,
@@ -25,7 +26,14 @@ import {
   type ConnectionType,
   type ContractConnection,
 } from './connection-api';
-import { described, kindFields, kindNote, kindPortHelp, kindSslOptions } from './kind-fields';
+import {
+  builtinPortHelp,
+  described,
+  kindFields,
+  kindNote,
+  kindPortHelp,
+  kindSslOptions,
+} from './kind-fields';
 import { keepingCurrent } from '@/components/patterns';
 
 /**
@@ -524,11 +532,11 @@ export function connectionFields(
       placeholder: 'pg.example.internal',
       visibleWhen: (values) => usesHost(values['type']),
     },
-    {
+    ...CONNECTION_TYPES.filter((type) => usesHost(type)).map((type): FieldSpec => ({
       ...portField,
-      description: t('connections.fields.portHelp'),
-      visibleWhen: (values) => usesHost(values['type']) && !isDeclared(values),
-    },
+      description: builtinPortHelp(t, type, defaultPort(type)),
+      visibleWhen: (values) => values['type'] === type,
+    })),
     ...ofKinds((kind) => described(portField, kindPortHelp(t, kind))),
     {
       name: 'database',
