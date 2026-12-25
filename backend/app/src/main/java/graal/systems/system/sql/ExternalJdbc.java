@@ -87,6 +87,13 @@ import java.util.regex.Pattern;
  *       to the server log only.</li>
  * </ol>
  *
+ * <p><b>Only the host that was checked, or a host that passes the same rule.</b> A server can tell its driver to go
+ * elsewhere, so each driver that would listen is told not to, or has the rule applied to where it goes: DB2 (client
+ * reroute, affinities, Sysplex: off), MariaDB Connector/J ({@code permitRedirect=false}), mssql-jdbc (routing is
+ * kept, {@link GuardedSocketFactory} checks every address dialed), Oracle (listener redirection: the host name
+ * resolver of {@link OracleTransport}). A new driver, or a new version of one, is read for the same before it opens a
+ * connection here.</p>
+ *
  * <p><b>KNOWN LIMIT — DNS rebinding.</b> The name is resolved here, then resolved AGAIN by the
  * driver. A hostile DNS (zero TTL) can answer a public address to the check and an internal
  * address to the connection. Pinning the address would break TLS name verification by some
@@ -479,6 +486,12 @@ final class ExternalJdbc {
         if (o instanceof MySQLOptions || o instanceof MariaDBOptions) {
             p.setProperty("permitRedirect", "false");
         }
+        // mssql-jdbc: every socket comes from GuardedSocketFactory (set in connect()). Its parallel attempts, which
+        // on some JVMs open NIO channels without asking the factory, stay off.
+        if (o instanceof SqlServerOptions || o instanceof SynapseOptions) {
+            p.setProperty("multiSubnetFailover", "false");
+            p.setProperty("transparentNetworkIPResolution", "false");
+        }
         // Written after the removal, which takes it from a caller. Without a factory, pgjdbc's verify-full looks for
         // the authorities in ~/.postgresql/root.crt, a file graal-api does not have: the JVM's trust store is asked.
         if (o instanceof PostgreSQLOptions && "verify".equals(ssl)) {
@@ -566,6 +579,12 @@ final class ExternalJdbc {
         Connector opening = options instanceof OracleOptions oracle
                 ? connector.oracle(resolver, policy, "require".equals(sslMode(oracle)))
                 : connector;
+        String rule = null;
+        if (options instanceof SqlServerOptions || options instanceof SynapseOptions) {
+            rule = GuardedSocketFactory.register(policy);
+            properties.setProperty("socketFactoryClass", GuardedSocketFactory.class.getName());
+            properties.setProperty("socketFactoryConstructorArg", rule);
+        }
         try {
             // ADR 0140: a declared kind states no time limit the platform can rely on, it sets its own.
             return options instanceof ModuleOptions ? bounded(connector, url, properties, MODULE_CONNECT_LIMIT)
@@ -578,6 +597,10 @@ final class ExternalJdbc {
             log.warn("External data warehouse {} ({}) unreachable: {} SQLState={} {}",
                     dataWarehouseId, type(options), e.getClass().getSimpleName(), e.getSQLState(), detail);
             throw StandardErrorCodes.DATAWAREHOUSE_UNAVAILABLE.wrapAsException(dataWarehouseId, "connection failed");
+        } finally {
+            if (rule != null) {
+                GuardedSocketFactory.forget(rule);
+            }
         }
     }
 

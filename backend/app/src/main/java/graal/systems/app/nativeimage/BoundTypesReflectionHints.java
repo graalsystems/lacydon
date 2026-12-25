@@ -93,6 +93,9 @@ public class BoundTypesReflectionHints implements RuntimeHintsRegistrar {
 
     @Override
     public void registerHints(RuntimeHints hints, ClassLoader classLoader) {
+        // Instantiated by name by mssql-jdbc (socketFactoryClass).
+        hints.reflection().registerType(TypeReference.of("graal.systems.system.sql.GuardedSocketFactory"),
+                MemberCategory.INVOKE_PUBLIC_CONSTRUCTORS);
         for (String type : ClasspathTypes.in(classLoader, JACKSON)) {
             hints.reflection().registerType(TypeReference.of(type), MemberCategory.INVOKE_DECLARED_CONSTRUCTORS,
                     MemberCategory.INVOKE_DECLARED_METHODS, MemberCategory.ACCESS_DECLARED_FIELDS);
