@@ -139,6 +139,23 @@ What it does not do:
   `_SSLMODE` says what is expected. Over TLS, `_URL` starts with `tcps://` instead of `oracle://`, so
   that a client which would connect in clear cannot use it as it is.
 
+## Databases added by a module
+
+An add-on module can declare a kind of database. It then appears in the choices of a new data connection and,
+if the kind allows it, of a new external SQL warehouse.
+
+- The **JDBC driver** may not come with the platform. Put the jar in the directory named by
+  `GRAAL_DATAWAREHOUSE_DRIVERS_DIR` (default `/opt/graal/drivers`) and restart. The console says when a driver is
+  missing. The licence of the driver is between you and its publisher.
+- The destination rules, the secrets and the permissions are the same as for the other databases. The platform may
+  also need a network rule to reach the port of the database.
+- A kind can be marked **not verified**: it was never tried on a real system.
+- A **run** that binds such a connection receives its JDBC address, user and password, not the driver: the job brings
+  the driver (its image, or a library and the classpath setting of Spark or Java).
+- The **low-code editor** does not offer these connections.
+- Read-only queries are sent as read-only, but some drivers treat that as a hint: give the account read rights only.
+- If the module is removed, its connections and warehouses can still be listed, read and deleted, not used.
+
 ## Managed stores: graph, vectors, search
 
 Next to the lakehouse, the platform deploys **managed non-SQL stores**, attached to a project:

@@ -141,6 +141,25 @@ Ce que cela ne fait pas :
   `_SSLMODE` dit ce qui est attendu. Avec TLS, `_URL` commence par `tcps://` et non `oracle://`, pour
   qu'un client qui se connecterait en clair ne puisse pas l'utiliser tel quel.
 
+## Bases ajoutées par un module
+
+Un module complémentaire peut déclarer un type de base de données. Ce type apparaît alors dans les choix d'une
+nouvelle connexion de données et, s'il le permet, d'un nouvel entrepôt SQL externe.
+
+- Le **pilote JDBC** n'est pas forcément fourni avec la plateforme. Placez le jar dans le répertoire désigné par
+  `GRAAL_DATAWAREHOUSE_DRIVERS_DIR` (par défaut `/opt/graal/drivers`) puis redémarrez. La console signale un pilote
+  absent. La licence du pilote vous lie à son éditeur.
+- Les règles de destination, les secrets et les permissions sont ceux des autres bases. Une règle réseau peut aussi
+  être nécessaire pour atteindre le port de la base.
+- Un type peut être marqué **non vérifié** : il n'a jamais été essayé sur un système réel.
+- Une **exécution** qui référence une telle connexion reçoit son adresse JDBC, l'utilisateur et le mot de passe, pas
+  le pilote : le traitement apporte le pilote (son image, ou une bibliothèque et le réglage de classpath de Spark ou
+  de Java).
+- L'**éditeur low-code** ne propose pas ces connexions.
+- Les requêtes sont envoyées en lecture seule, mais certains pilotes n'y voient qu'une indication : ne donnez au
+  compte que des droits de lecture.
+- Si le module est retiré, ses connexions et ses entrepôts peuvent encore être listés, lus et supprimés, pas utilisés.
+
 ## Magasins gérés : graphe, vecteurs, recherche
 
 À côté du lakehouse, la plateforme déploie des **magasins non SQL gérés**, rattachés à un projet :
