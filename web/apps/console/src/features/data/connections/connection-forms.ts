@@ -816,8 +816,20 @@ export function connectionFields(
             visibleWhen: (values) =>
               usesSecret(values) &&
               values['secretMode'] === 'new' &&
+              type(values) !== 'sftp' &&
               !isJwtBearer(values) &&
               !isLegacyKerberized(values),
+          },
+          // SFTP: a password, or a private key (the server tells them apart by its first line).
+          {
+            name: 'secretValue',
+            kind: 'secret',
+            multiline: true,
+            label: t('connections.fields.secretValue'),
+            description: t('connections.fields.secretSftpHelp'),
+            required: true,
+            visibleWhen: (values) =>
+              usesSecret(values) && values['secretMode'] === 'new' && type(values) === 'sftp',
           },
           {
             name: 'secretValue',
@@ -831,6 +843,8 @@ export function connectionFields(
           {
             name: 'secretKey',
             kind: 'secret',
+            multiline: true,
+            accept: '.json,.pem,.key',
             label: t('connections.fields.secretKey'),
             description: t('connections.fields.secretKeyHelp'),
             required: true,

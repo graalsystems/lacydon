@@ -6,7 +6,7 @@ import type { FieldOption, FieldSpec, FormValues } from '@/components/patterns';
 import type { ContractRoleAssignment } from '@/api/contract';
 import type { TokenKind } from './access-api';
 import { keepingCurrent } from '@/components/patterns';
-import { encodeSecretValue, secretWriting } from './secret-encoding';
+import { encodeSecretValue, secretWriting, type SecretWriting } from './secret-encoding';
 
 /**
  * Forms of the **Access and governance** area (lot L4): token (wizard), role grant,
@@ -366,14 +366,16 @@ export const SECRET_NAME = /^[A-Za-z_][A-Za-z0-9_.-]*$/u;
 const SINGLE_LINE = /^[^\r\n]*$/u;
 
 const secretName = requiredName.refine((value) => SECRET_NAME.test(text(value)), 'invalid');
-const secretValue = z
-  .custom<string>((value) => raw(value) !== '', 'required')
-  .refine((value) => SINGLE_LINE.test(raw(value)), 'invalid');
+const filledValue = z.custom<string>((value) => raw(value) !== '', 'required');
+const secretValue = filledValue.refine((value) => SINGLE_LINE.test(raw(value)), 'secretOneLine');
 
 export const secretCreateSchema = z.object({ name: secretName, description: optional, value: secretValue });
 export const secretEditSchema = (current?: string) =>
   z.object({ name: keepingCurrent(current, secretName), description: optional });
 export const secretRotateSchema = z.object({ value: secretValue });
+/** A value that the platform opens is encoded whole: it may hold several lines (a private key). */
+export const secretRotateSchemaFor = (writing: SecretWriting) =>
+  writing === 'encoded' ? z.object({ value: filledValue }) : secretRotateSchema;
 
 export function secretFields(t: TFunction, mode: 'create' | 'edit'): FieldSpec[] {
   const fields: FieldSpec[] = [
@@ -390,7 +392,11 @@ export function secretFields(t: TFunction, mode: 'create' | 'edit'): FieldSpec[]
   return mode === 'create' ? [...fields, ...secretValueFields(t, 'value')] : fields;
 }
 
-export function secretValueFields(t: TFunction, label: 'value' | 'newValue'): FieldSpec[] {
+export function secretValueFields(
+  t: TFunction,
+  label: 'value' | 'newValue',
+  writing: SecretWriting = 'asTyped',
+): FieldSpec[] {
   return [
     {
       name: 'value',
@@ -400,6 +406,8 @@ export function secretValueFields(t: TFunction, label: 'value' | 'newValue'): Fi
       description: t(`access.secrets.fields.${label === 'value' ? 'createValueHelp' : 'valueHelp'}`),
       required: true,
       wide: true,
+      // Never for a keytab: `base64` cuts its output in lines, which must be removed.
+      multiline: writing !== 'keytab',
     },
   ];
 }

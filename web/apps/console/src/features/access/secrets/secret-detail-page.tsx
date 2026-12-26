@@ -20,7 +20,7 @@ import {
 import {
   secretEditSchema,
   secretFields,
-  secretRotateSchema,
+  secretRotateSchemaFor,
   secretValueFields,
   toSecretEditPayload,
   toSecretRotatePatch,
@@ -277,8 +277,8 @@ function ValueTab({
         <ResourceForm
           key={generation}
           mode="create"
-          schema={secretRotateSchema}
-          fields={secretValueFields(t, 'newValue')}
+          schema={secretRotateSchemaFor(secretWriting(labels))}
+          fields={secretValueFields(t, 'newValue', secretWriting(labels))}
           initialValues={{ value: '' }}
           toPayload={(values) => toSecretRotatePatch(values, labels)}
           onCreate={(operations) => rotate.mutateAsync(operations as Parameters<typeof patchSecret>[1])}

@@ -113,6 +113,11 @@ In the console you type the value as it is, in the **New connection** form and w
 value of a secret that the platform opens: the console encodes it. A keytab is the exception, you
 paste it already in base64.
 
+A private key keeps its lines: paste it, or import its file, where the console asks for the secret of
+an SFTP connection, a service account key, the key of a Snowflake warehouse or the new value of a
+secret. It stays masked. A value that a job reads holds on one line only (it becomes an environment
+variable): encode a longer text in base64 and decode it in the program.
+
 **After an upgrade**: a connection whose password, token, client secret or key was typed in the
 **New connection** form of an earlier version holds it unencoded, so it is refused, or read as another
 value when it happens to be valid base64 (8 letters and digits are): replace the value of its secret

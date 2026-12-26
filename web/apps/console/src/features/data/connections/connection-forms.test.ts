@@ -2,7 +2,7 @@
 import { toJsonPatch } from '@graal/api';
 import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
-import { CONNECTION_TYPES, connectionDestination, defaultPort } from './connection-api';
+import { CONNECTION_TYPES, connectionDestination, defaultPort, type ConnectionType } from './connection-api';
 import {
   connectionDefaults,
   connectionFields,
@@ -146,6 +146,20 @@ describe('connections — creation form', () => {
       description: 'sftp-meteo',
       labels: { 'graal.systems/project': 'prj_conso', 'lowcode-host': 'sftp.example.com:22' },
     });
+  });
+
+  it('a private key keeps its lines: SFTP and service account key, never a password or a keytab', () => {
+    const multiline = (values: Record<string, unknown>) =>
+      connectionFields(t, CATALOGS, 'create')
+        .filter((field) => field.kind === 'secret' && (field.visibleWhen?.(values) ?? true))
+        .map((field) => [field.name, field.multiline === true]);
+    const created = (type: ConnectionType) => ({ ...connectionDefaults(type), secretMode: 'new' });
+    expect(multiline(created('sftp'))).toEqual([['secretValue', true]]);
+    expect(multiline(created('postgresql'))).toEqual([['secretValue', false]]);
+    expect(multiline({ ...created('http'), authType: 'oauth2-jwt-bearer' })).toEqual([['secretKey', true]]);
+    expect(
+      multiline({ ...created('hdfs'), kerberosLegacy: true, kerberosPrincipal: 'graal@EXAMPLE.ORG' }),
+    ).toEqual([['secretValue', false]]);
   });
 
   it('S3: the bucket, no host or secret', () => {

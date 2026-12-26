@@ -195,6 +195,8 @@ export const en: DeepStrings<typeof fr> = {
       cancel: 'Cancel',
       optional: 'optional',
       importFile: 'Import a file',
+      secretLines_one: '{{count}} line',
+      secretLines_other: '{{count}} lines',
       choose: 'Choose…',
       noChange: 'Nothing to save.',
       labels: {
@@ -221,6 +223,8 @@ export const en: DeepStrings<typeof fr> = {
         positive: 'Enter a positive number.',
         fileTooLarge: 'File too large (1 MiB at most).',
         fileUnreadable: 'Unreadable file.',
+        secretOneLine:
+          'A job receives this value as an environment variable, on one line only. For a text of several lines, encode it in base64 and decode it in the program.',
       },
       cron: {
         count: 'A cron expression has 5 fields (min h day month weekday), or 6 with seconds.',
@@ -2296,9 +2300,9 @@ export const en: DeepStrings<typeof fr> = {
         description: 'Description',
         value: 'Value',
         newValue: 'New value',
-        valueHelp: 'Masked, single line. It will never be shown again.',
+        valueHelp: 'Masked. It will never be shown again.',
         createValueHelp:
-          'Masked, single line, never shown again. A job receives it as typed; a value that the platform itself reads (a registry credential) must be typed in base64.',
+          'Masked, never shown again. A job receives it as typed; a value that the platform itself reads (a registry credential) must be typed in base64.',
       },
       newTitle: 'New secret',
       newSubtitle: 'The value is encrypted before it is written, and will never be shown again.',
@@ -2318,7 +2322,7 @@ export const en: DeepStrings<typeof fr> = {
             'The platform reads this secret: type the value as it is, it is encoded in base64 for you.',
           keytab: 'This secret is a keytab: paste it in base64, it is sent as typed.',
           asTyped:
-            'The value is sent as typed, and a job receives it as it is. If the platform itself reads it (a registry credential), type it in base64.',
+            'The value is sent as typed, on one line, and a job receives it as it is. If the platform itself reads it (a registry credential), type it in base64.',
         },
         rotate: 'Replace the value',
         managedKey:

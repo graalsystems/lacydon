@@ -119,6 +119,11 @@ Dans la console, vous saisissez la valeur telle quelle, dans le formulaire **Nou
 quand vous remplacez la valeur d'un secret que la plateforme ouvre : la console l'encode. Le keytab
 fait exception, on le colle déjà en base64.
 
+Une clé privée garde ses lignes : collez-la, ou importez son fichier, là où la console demande le secret
+d'une connexion SFTP, la clé d'un compte de service, la clé d'un entrepôt Snowflake ou la nouvelle valeur
+d'un secret. Elle reste masquée. Une valeur que lit un job tient sur une seule ligne (elle devient une
+variable d'environnement) : encodez un texte plus long en base64 et décodez-le dans le programme.
+
 **Après une mise à jour** : une connexion dont le mot de passe, le jeton, le secret client ou la clé a été
 saisi dans le formulaire **Nouvelle connexion** d'une version antérieure le conserve non encodé ; il est
 donc refusé, ou lu comme une autre valeur quand il se trouve être du base64 valide (8 lettres et chiffres

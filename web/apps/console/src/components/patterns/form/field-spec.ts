@@ -27,7 +27,8 @@ export type FieldKind =
   /**
    * Secret value entered once (value of a secret, initial password, `client_secret`):
    * masked field, without autofill or spell checker. The form never receives it from the
-   * server — a secret is entered, it is not read back.
+   * server — a secret is entered, it is not read back. With `multiline`, a text of several lines
+   * pasted or imported (a private key) keeps its lines.
    */
   | 'secret'
   /**
@@ -74,7 +75,9 @@ export type FieldSpec = {
   visibleWhen?: (values: Record<string, unknown>) => boolean;
   /** Spans both columns of the grid. */
   wide?: boolean;
-  /** `textfile`: extensions or MIME types offered by the file picker. */
+  /** `secret`: the value may hold several lines, and be imported from a file. */
+  multiline?: boolean;
+  /** `textfile` and `multiline` secret: extensions or MIME types offered by the file picker. */
   accept?: string;
   /** `rows`: the columns of each row. */
   columns?: FieldColumn[];

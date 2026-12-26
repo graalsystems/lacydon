@@ -134,6 +134,8 @@ export const connectionsFr = {
     secretNameHelp: 'Lettres, chiffres, « _ », « . » et « - ». Il sera lié au projet et à la destination.',
     secretValue: 'Valeur du secret',
     secretValueHelp: 'Saisissez-la telle quelle. Envoyée une fois, scellée, jamais réaffichée.',
+    secretSftpHelp:
+      'Un mot de passe, ou une clé privée (collez-la, ou importez son fichier). Envoyé une fois, scellé, jamais réaffiché.',
     secretKeytabHelp: 'La keytab en base64. Envoyée une fois, scellée par la plateforme, jamais réaffichée.',
     tokenUrl: 'URL du point de jeton',
     tokenUrlHelp:

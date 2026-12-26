@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { FileUpIcon, PlusIcon, XIcon } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -27,6 +27,7 @@ const ERROR_KEYS = {
   fileTooLarge: 'patterns.form.errors.fileTooLarge',
   fileUnreadable: 'patterns.form.errors.fileUnreadable',
   invalidLabels: 'patterns.form.labels.invalid',
+  secretOneLine: 'patterns.form.errors.secretOneLine',
 } as const;
 
 const CRON_FIELD_KEYS = {
@@ -87,7 +88,12 @@ function FormField({ field, form }: { field: FieldSpec; form: FormApi }) {
   const describedBy = error ? `${id}-error` : field.description ? `${id}-help` : undefined;
 
   return (
-    <div className={cn('space-y-1.5', (field.wide || WIDE_KINDS.has(field.kind)) && 'sm:col-span-2')}>
+    <div
+      className={cn(
+        'space-y-1.5',
+        (field.wide || field.multiline || WIDE_KINDS.has(field.kind)) && 'sm:col-span-2',
+      )}
+    >
       <Label htmlFor={id} className="text-control">
         {field.label}
         {field.required && (
@@ -238,6 +244,7 @@ function Control({
       return <TextFileControl field={field} form={form} common={common} />;
 
     case 'secret':
+      if (field.multiline) return <MultilineSecretControl field={field} form={form} common={common} />;
       // Masked, and never offered for autofill: `new-password` prevents the browser from
       // filling the field with the user's session password.
       return (
@@ -284,8 +291,6 @@ function TextFileControl({
     onBlur: () => void;
   };
 }) {
-  const { t } = useTranslation();
-  const picker = useRef<HTMLInputElement>(null);
   return (
     <div className="space-y-2">
       <Textarea
@@ -299,6 +304,27 @@ function TextFileControl({
         {...(field.placeholder ? { placeholder: field.placeholder } : {})}
         onChange={(event) => form.setValue(field.name, event.target.value)}
       />
+      <FileImport field={field} form={form} id={common.id} />
+    </div>
+  );
+}
+
+/** "Import a file": read by the browser into the form state, never displayed by itself. */
+function FileImport({
+  field,
+  form,
+  id,
+  read = (content) => content,
+}: {
+  field: FieldSpec;
+  form: FormApi;
+  id: string;
+  read?: (content: string) => string;
+}) {
+  const { t } = useTranslation();
+  const picker = useRef<HTMLInputElement>(null);
+  return (
+    <>
       <input
         ref={picker}
         type="file"
@@ -306,7 +332,7 @@ function TextFileControl({
         tabIndex={-1}
         aria-hidden
         {...(field.accept ? { accept: field.accept } : {})}
-        data-testid={`${common.id}-file`}
+        data-testid={`${id}-file`}
         onChange={async (event) => {
           const input = event.currentTarget;
           const file = input.files?.[0];
@@ -318,7 +344,7 @@ function TextFileControl({
             return;
           }
           try {
-            form.setValue(field.name, await file.text());
+            form.setValue(field.name, read(await file.text()));
           } catch {
             form.setFieldErrors({ [field.name]: 'fileUnreadable' });
           }
@@ -329,11 +355,118 @@ function TextFileControl({
         variant="outline"
         size="xs"
         onClick={() => picker.current?.click()}
-        data-testid={`${common.id}-import`}
+        data-testid={`${id}-import`}
       >
         <FileUpIcon aria-hidden />
         {t('patterns.form.importFile')}
       </Button>
+    </>
+  );
+}
+
+/** Line ends of any system become `\n`; one line copied with its line end stays one line. */
+function secretText(content: string): string {
+  const unix = content.replace(/\r\n?/gu, '\n');
+  const trimmed = unix.replace(/\n+$/u, '');
+  return trimmed.includes('\n') ? unix : trimmed;
+}
+
+/**
+ * A secret that may be a key: a masked single line, until a text of several lines is pasted or
+ * imported (an `<input>` drops its line breaks without a word), then a masked `<textarea>`.
+ * The control is left uncontrolled and fed through its `value` property: React would otherwise
+ * copy the secret into the DOM (`value` attribute, text of the textarea).
+ */
+function MultilineSecretControl({
+  field,
+  form,
+  common,
+}: {
+  field: FieldSpec;
+  form: FormApi;
+  common: {
+    id: string;
+    'aria-invalid': true | undefined;
+    'aria-describedby'?: string;
+    onBlur: () => void;
+  };
+}) {
+  const { t } = useTranslation();
+  const value = asString(form.values[field.name]);
+  // Several lines from the first line break until the field is emptied.
+  const [latched, setLatched] = useState(false);
+  const several = value !== '' && (latched || value.includes('\n'));
+  if (several !== latched) setLatched(several);
+
+  const control = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
+  const focused = useRef(false);
+  const caret = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (control.current && control.current.value !== value) control.current.value = value;
+  });
+  // The control was replaced: the focus stays in the field.
+  useLayoutEffect(() => {
+    if (focused.current) control.current?.focus();
+    if (caret.current !== null) control.current?.setSelectionRange(caret.current, caret.current);
+    caret.current = null;
+  }, [several]);
+
+  /** Takes over a text holding a line break, pasted or dropped on the single line. */
+  const insert = (event: React.SyntheticEvent<HTMLInputElement>, content: string) => {
+    if (!/[\r\n]/u.test(content)) return;
+    event.preventDefault();
+    const { selectionStart, selectionEnd } = event.currentTarget;
+    const start = selectionStart ?? value.length;
+    const added = secretText(content);
+    if (added.includes('\n')) caret.current = start + added.length;
+    form.setValue(field.name, value.slice(0, start) + added + value.slice(selectionEnd ?? start));
+  };
+
+  const linesId = `${common.id}-lines`;
+  const shared = {
+    ...common,
+    ref: control,
+    spellCheck: false,
+    ...(field.placeholder ? { placeholder: field.placeholder } : {}),
+    onFocus: () => {
+      focused.current = true;
+    },
+    onBlur: () => {
+      focused.current = false;
+      common.onBlur();
+    },
+    onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+      form.setValue(field.name, event.target.value),
+  };
+
+  return (
+    <div className="space-y-2">
+      {several ? (
+        <Textarea
+          {...shared}
+          aria-describedby={[common['aria-describedby'], linesId].filter(Boolean).join(' ')}
+          autoComplete="off"
+          autoCapitalize="off"
+          className="field-sizing-fixed h-32 resize-y font-mono text-xs [-webkit-text-security:disc] md:text-xs"
+        />
+      ) : (
+        <Input
+          {...shared}
+          type="password"
+          autoComplete="new-password"
+          className="font-mono"
+          onPaste={(event) => insert(event, event.clipboardData.getData('text'))}
+          onDrop={(event) => insert(event, event.dataTransfer.getData('text'))}
+        />
+      )}
+      <div className="flex items-center justify-between gap-2">
+        <FileImport field={field} form={form} id={common.id} read={secretText} />
+        {several && (
+          <span id={linesId} role="status" className="text-2xs text-muted-foreground">
+            {t('patterns.form.secretLines', { count: value.replace(/\n$/u, '').split('\n').length })}
+          </span>
+        )}
+      </div>
     </div>
   );
 }

@@ -134,6 +134,8 @@ export const connectionsEn: DeepStrings<typeof connectionsFr> = {
     secretNameHelp: 'Letters, digits, “_”, “.” and “-”. It will be bound to the project and the destination.',
     secretValue: 'Secret value',
     secretValueHelp: 'Type it as it is. Sent once, sealed by the platform, never shown again.',
+    secretSftpHelp:
+      'A password, or a private key (paste it, or import its file). Sent once, sealed by the platform, never shown again.',
     secretKeytabHelp: 'The keytab in base64. Sent once, sealed by the platform, never shown again.',
     tokenUrl: 'Token endpoint URL',
     tokenUrlHelp:

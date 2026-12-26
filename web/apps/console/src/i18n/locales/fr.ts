@@ -197,6 +197,8 @@ export const fr = {
       cancel: 'Annuler',
       optional: 'facultatif',
       importFile: 'Importer un fichier',
+      secretLines_one: '{{count}} ligne',
+      secretLines_other: '{{count}} lignes',
       choose: 'Choisir…',
       noChange: 'Aucune modification à enregistrer.',
       labels: {
@@ -223,6 +225,8 @@ export const fr = {
         positive: 'Saisissez un nombre positif.',
         fileTooLarge: 'Fichier trop volumineux (1 Mio au plus).',
         fileUnreadable: 'Fichier illisible.',
+        secretOneLine:
+          'Un job reçoit cette valeur comme variable d’environnement, sur une seule ligne. Pour un texte de plusieurs lignes, encodez-le en base64 et décodez-le dans le programme.',
       },
       cron: {
         count: 'Une expression cron compte 5 champs (min h jour mois jour-semaine) ou 6 avec les secondes.',
@@ -2358,9 +2362,9 @@ export const fr = {
         description: 'Description',
         value: 'Valeur',
         newValue: 'Nouvelle valeur',
-        valueHelp: 'Saisie masquée, sur une ligne. Elle ne sera plus jamais affichée.',
+        valueHelp: 'Saisie masquée. Elle ne sera plus jamais affichée.',
         createValueHelp:
-          'Saisie masquée, sur une ligne, jamais réaffichée. Un job la reçoit telle quelle ; une valeur que la plateforme lit elle-même (identifiant de registre) se saisit en base64.',
+          'Saisie masquée, jamais réaffichée. Un job la reçoit telle quelle ; une valeur que la plateforme lit elle-même (identifiant de registre) se saisit en base64.',
       },
       newTitle: 'Nouveau secret',
       newSubtitle: 'La valeur est chiffrée avant d’être écrite, et ne sera plus jamais affichée.',
@@ -2380,7 +2384,7 @@ export const fr = {
             'La plateforme lit ce secret : saisissez la valeur telle quelle, elle est encodée en base64 pour vous.',
           keytab: 'Ce secret est une keytab : collez-la en base64, elle est envoyée telle quelle.',
           asTyped:
-            'La valeur est envoyée telle quelle, et un job la reçoit ainsi. Si la plateforme la lit elle-même (identifiant de registre), saisissez-la en base64.',
+            'La valeur est envoyée telle quelle, sur une seule ligne, et un job la reçoit ainsi. Si la plateforme la lit elle-même (identifiant de registre), saisissez-la en base64.',
         },
         rotate: 'Remplacer la valeur',
         managedKey:

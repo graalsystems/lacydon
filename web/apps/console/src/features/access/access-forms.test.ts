@@ -24,6 +24,7 @@ import {
   secretFields,
   secretValueFields,
   secretRotateSchema,
+  secretRotateSchemaFor,
   toGrantPayload,
   toGroupPayload,
   toIdentityProviderCreatePayload,
@@ -224,7 +225,9 @@ describe('secrets', () => {
 
   it('value: mandatory, a single line, NEVER trimmed', () => {
     expect(issues(secretCreateSchema.safeParse({ name: 'K', value: '' }))).toEqual({ value: 'required' });
-    expect(issues(secretRotateSchema.safeParse({ value: 'line1\nligne2' }))).toEqual({ value: 'invalid' });
+    expect(issues(secretRotateSchema.safeParse({ value: 'line1\nligne2' }))).toEqual({
+      value: 'secretOneLine',
+    });
     expect(secretRotateSchema.safeParse({ value: '  ' }).success).toBe(true);
     expect(toSecretCreatePayload({ name: ' K ', value: ' v ', description: '' })).toEqual({
       name: 'K',
@@ -233,6 +236,16 @@ describe('secrets', () => {
     expect(toSecretRotatePatch({ value: ' v ' }, undefined)).toEqual([
       { op: 'replace', path: '/data', value: ' v ' },
     ]);
+  });
+
+  it('several lines: only for a value the platform opens, never for a keytab', () => {
+    const value = 'line1\nline2\n';
+    expect(secretRotateSchemaFor('encoded').safeParse({ value }).success).toBe(true);
+    expect(issues(secretRotateSchemaFor('encoded').safeParse({ value: '' }))).toEqual({ value: 'required' });
+    expect(issues(secretRotateSchemaFor('asTyped').safeParse({ value }))).toEqual({ value: 'secretOneLine' });
+    expect(secretValueFields(t, 'value')[0]?.multiline).toBe(true);
+    expect(secretValueFields(t, 'newValue', 'encoded')[0]?.multiline).toBe(true);
+    expect(secretValueFields(t, 'newValue', 'keytab')[0]?.multiline).toBe(false);
   });
 
   it('the value field is masked; the definition does not have it', () => {
