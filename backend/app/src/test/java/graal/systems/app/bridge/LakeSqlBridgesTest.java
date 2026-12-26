@@ -22,6 +22,7 @@ import graal.systems.system.adapter.SqlEndpointQueryRepositoryAdapter;
 import graal.systems.system.api.sqlendpoint.SqlEndpointConfig;
 import graal.systems.system.api.sqlendpoint.SqlEndpointFilter;
 import graal.systems.system.port.DataWarehouseManagerInputPort;
+import graal.systems.system.port.LakeAccessInputPort;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
@@ -52,7 +53,7 @@ class LakeSqlBridgesTest {
 
     private final IcebergCatalogAccessAdapter lake = mock(IcebergCatalogAccessAdapter.class);
 
-    private final ApplicationContextRunner graal = new ApplicationContextRunner()
+    private final ApplicationContextRunner withoutRights = new ApplicationContextRunner()
             // The durations of the settings, as graal-api reads them.
             .withInitializer(context -> context.getBeanFactory().setConversionService(ApplicationConversionService.getSharedInstance()))
             // The gate decides at startup, as in a native image: a condition evaluated at build could not see the setting.
@@ -67,10 +68,13 @@ class LakeSqlBridgesTest {
             .withBean(SqlEndpointQueryRepositoryAdapter.class, () -> mock(SqlEndpointQueryRepositoryAdapter.class))
             .withBean(RbacService.class, () -> mock(RbacService.class));
 
+    private final ApplicationContextRunner graal = this.withoutRights
+            .withBean(LakeAccessInputPort.class, () -> mock(LakeAccessInputPort.class));
+
     /** A statement without a password, sent to the host of the endpoint: 401 when somebody is there to ask for one. */
-    private int answer(String... settings) {
+    private static int answer(ApplicationContextRunner platform, String... settings) {
         int[] status = new int[1];
-        this.graal.withPropertyValues(settings).run(context -> {
+        platform.withPropertyValues(settings).run(context -> {
             assertThat(context).hasNotFailed();
             MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest
                     .post("https://" + HOST + "/v1/statement").header(HttpHeaders.HOST, HOST).body("select 1"));
@@ -86,16 +90,17 @@ class LakeSqlBridgesTest {
         String tokens = "graal.personal-tokens.enabled=true";
         when(this.lake.enabled()).thenReturn(true);
         when(this.lake.rest()).thenReturn(true);
-        assertThat(answer(tokens)).isEqualTo(401);
+        assertThat(answer(this.graal, tokens)).isEqualTo(401);
 
-        assertThat(answer()).isEqualTo(501);
-        assertThat(answer("graal.personal-tokens.enabled=false")).isEqualTo(501);
+        assertThat(answer(this.graal)).isEqualTo(501);
+        assertThat(answer(this.graal, "graal.personal-tokens.enabled=false")).isEqualTo(501);
+        assertThat(answer(this.withoutRights, tokens)).as("nobody to ask who reads which table").isEqualTo(501);
 
         when(this.lake.rest()).thenReturn(false);
-        assertThat(answer(tokens)).as("the lake is not on the REST catalog").isEqualTo(501);
+        assertThat(answer(this.graal, tokens)).as("the lake is not on the REST catalog").isEqualTo(501);
         when(this.lake.rest()).thenReturn(true);
         when(this.lake.enabled()).thenReturn(false);
-        assertThat(answer(tokens)).as("the REST catalog is not reachable").isEqualTo(501);
+        assertThat(answer(this.graal, tokens)).as("the REST catalog is not reachable").isEqualTo(501);
     }
 
     @Test

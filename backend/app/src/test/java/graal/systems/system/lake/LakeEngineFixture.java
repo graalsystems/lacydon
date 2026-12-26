@@ -156,6 +156,11 @@ public class LakeEngineFixture {
         return Mono.empty();
     });
 
+    /** From now on the catalog answers nothing else. */
+    public void failCatalog(RuntimeException why) {
+        this.catalogFails = why;
+    }
+
     /** The real manager, with the modules above when {@code governed}. */
     public LakeAccessInputPort port(boolean governed) {
         StaticListableBeanFactory beans = new StaticListableBeanFactory();

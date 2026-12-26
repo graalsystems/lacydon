@@ -7,6 +7,7 @@ package graal.systems.system.api.sqlendpoint;
  * #L%
  */
 
+import graal.systems.system.ReadTables;
 import graal.systems.system.StatementTokens;
 import io.trino.grammar.sql.SqlBaseLexer;
 import io.trino.grammar.sql.SqlBaseParser;
@@ -18,6 +19,8 @@ import org.antlr.v4.runtime.atn.PredictionMode;
 import org.antlr.v4.runtime.tree.ParseTree;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -34,6 +37,10 @@ final class BiSqlClassifier {
         READ, PLAN
     }
 
+    /** What a request asks to run; {@code tables}: every table it names, as written, {@code WITH} queries left out. */
+    record Asked(Kind kind, List<List<String>> tables) {
+    }
+
     static final class Refused extends RuntimeException {
         Refused(String message) {
             super(message, null, false, false);
@@ -45,6 +52,7 @@ final class BiSqlClassifier {
 
     private final Map<String, String> prepared;
     private final long until;
+    private final List<List<String>> tables = new ArrayList<>();
 
     private BiSqlClassifier(Map<String, String> prepared, Duration longest) {
         this.prepared = prepared;
@@ -58,20 +66,25 @@ final class BiSqlClassifier {
      * @param prepared by name, as the engine will receive them
      * @param longest  for all of them together
      */
-    static Kind classify(String sql, Map<String, String> prepared, Duration longest) {
+    static Asked classify(String sql, Map<String, String> prepared, Duration longest) {
         BiSqlClassifier request = new BiSqlClassifier(prepared, longest);
         try {
             prepared.values().forEach(declared -> preparable(request.parse(declared)));
-            return request.kindOf(sql);
+            Kind kind = request.kindOf(sql);
+            return new Asked(kind, List.copyOf(request.tables));
         } catch (StackOverflowError e) {
             throw new Refused("the statement is nested too deeply");
-        } catch (StatementTokens.TooLong e) {
+        } catch (StatementTokens.TooLong | ReadTables.Unreadable e) {
             throw new Refused(e.getMessage());
         }
     }
 
     private Kind kindOf(String sql) {
         SqlBaseParser.StatementContext statement = parse(sql);
+        return naming(statement, kindOf(statement));
+    }
+
+    private Kind kindOf(SqlBaseParser.StatementContext statement) {
         if (statement instanceof SqlBaseParser.PrepareContext prepare) {
             preparable(prepare.statement());
             return Kind.READ;
@@ -86,7 +99,7 @@ final class BiSqlClassifier {
                 throw new Refused("EXECUTE IMMEDIATE takes a plain string here");
             }
             String text = literal.getText();
-            return preparable(parse(text.substring(1, text.length() - 1).replace("''", "'")));
+            return through(text.substring(1, text.length() - 1).replace("''", "'"));
         }
         if (statement instanceof SqlBaseParser.DeallocateContext) {
             return Kind.READ;
@@ -131,7 +144,19 @@ final class BiSqlClassifier {
         if (sql == null) {
             throw new Refused("no prepared statement of this name was sent with the request");
         }
-        return preparable(parse(sql));
+        return through(sql);
+    }
+
+    /** A statement run, or described, by another one. */
+    private Kind through(String sql) {
+        SqlBaseParser.StatementContext statement = parse(sql);
+        return naming(statement, preparable(statement));
+    }
+
+    /** The engine looks into this one: not into those the client only declares. */
+    private Kind naming(SqlBaseParser.StatementContext statement, Kind kind) {
+        this.tables.addAll(ReadTables.in(statement));
+        return kind;
     }
 
     /** As the engine names a prepared statement: the case is kept. */

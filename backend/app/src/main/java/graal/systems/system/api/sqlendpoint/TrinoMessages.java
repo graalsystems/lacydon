@@ -60,15 +60,15 @@ final class TrinoMessages {
     }
 
     static ObjectNode error(JsonNode engine) {
-        // One object for a refusal and for what is not there, position included: two answers would say which tables
-        // exist, as the console takes care not to (ADR 0131). The log keeps the engine's own name.
-        String kind = engine.path("errorName").asString("");
-        if (refused(engine) || "TABLE_NOT_FOUND".equals(kind) || "SCHEMA_NOT_FOUND".equals(kind)) {
-            return failure(PERMISSION_DENIED, "PERMISSION_DENIED", "USER_ERROR", DENIED);
-        }
         String type = engine.path("errorType").asString("INTERNAL_ERROR");
         String name = engine.path("errorName").asString("GENERIC_INTERNAL_ERROR");
         String said = engine.path("message").asString("");
+        // One object for a refusal, even one told in the middle of a sentence, and for what is not there, position
+        // included: two answers would say which tables exist, as the console takes care not to (ADR 0131). The log keeps
+        // the engine's own name.
+        if (refused(engine) || said.contains("Access Denied") || "TABLE_NOT_FOUND".equals(name) || "SCHEMA_NOT_FOUND".equals(name)) {
+            return failure(PERMISSION_DENIED, "PERMISSION_DENIED", "USER_ERROR", DENIED);
+        }
         String message;
         if (said.contains("OPA ") || said.contains("policy server") || said.toLowerCase(Locale.ROOT).contains("row filter")
                 || said.toLowerCase(Locale.ROOT).contains("column mask")) {
@@ -136,7 +136,7 @@ final class TrinoMessages {
     static ObjectNode failed(String queryId, String publicOrigin, String errorName, String message) {
         ObjectNode out = JSON.createObjectNode().put("id", queryId).put("infoUri", publicOrigin + "/ui/query.html");
         out.set("stats", stats("FAILED", false, false, 0));
-        out.set("error", failure(1, errorName, "USER_ERROR", message));
+        out.set("error", failure("PERMISSION_DENIED".equals(errorName) ? PERMISSION_DENIED : 1, errorName, "USER_ERROR", message));
         out.putArray("warnings");
         return out;
     }

@@ -21,6 +21,7 @@ import graal.systems.system.adapter.SqlEndpointJournal;
 import graal.systems.system.adapter.SqlEndpointQueryRepositoryAdapter;
 import graal.systems.system.adapter.SqlEndpointQueryRepositoryAdapter.Running;
 import graal.systems.system.port.DataWarehouseManagerInputPort;
+import graal.systems.system.port.LakeAccessInputPort;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.core.io.buffer.DataBufferUtils;
@@ -83,7 +84,7 @@ class SqlEndpointRelay {
     }
 
     /** What a request carries, read and accepted. */
-    private record Accepted(BiSqlClassifier.Kind kind, Map<String, String> prepared) {
+    private record Accepted(BiSqlClassifier.Asked asked, Map<String, String> prepared) {
     }
 
     /** The first answer of the engine, whole: it names the query. */
@@ -100,12 +101,14 @@ class SqlEndpointRelay {
     private final SqlEndpointJournal journal;
     private final SqlEngineAddresses addresses;
     private final EngineClient engines;
+    private final NamedTables tables;
     private final InstantSource clock;
     private final StatementReaders readers = new StatementReaders();
 
     SqlEndpointRelay(SqlEndpointSettings settings, DataWarehouseManagerInputPort warehouses, DataWarehouseRepositoryAdapter repository,
                      EngineWriterCredentialsAdapter credentials, RbacService rbac, SqlEndpointQueryRepositoryAdapter queries,
-                     SqlEndpointJournal journal, SqlEngineAddresses addresses, EngineClient engines, InstantSource clock) {
+                     SqlEndpointJournal journal, SqlEngineAddresses addresses, EngineClient engines, LakeAccessInputPort lake,
+                     InstantSource clock) {
         this.settings = settings;
         this.warehouses = warehouses;
         this.repository = repository;
@@ -115,6 +118,7 @@ class SqlEndpointRelay {
         this.journal = journal;
         this.addresses = addresses;
         this.engines = engines;
+        this.tables = new NamedTables(lake);
         this.clock = clock;
     }
 
@@ -127,9 +131,12 @@ class SqlEndpointRelay {
                     Map<String, String> prepared = TrinoHeaders.prepared(client);
                     return new Accepted(BiSqlClassifier.classify(sql, prepared, StatementTokens.LONGEST), prepared);
                 }))
-                .flatMap(accepted -> sessionOf(caller, accepted.kind()).flatMap(session -> {
-                    HttpHeaders headers = TrinoHeaders.toEngine(client, accepted.prepared(), session.user(), properties(accepted.kind()));
-                    return engineOf(caller).flatMap(engine -> start(exchange, caller, engine, headers, sql));
+                .flatMap(accepted -> sessionOf(caller, accepted.asked().kind()).flatMap(session -> {
+                    HttpHeaders headers = TrinoHeaders.toEngine(client, accepted.prepared(), session.user(),
+                            properties(accepted.asked().kind()));
+                    return engineOf(caller).flatMap(engine -> mayName(caller, session, accepted.asked().tables(), headers)
+                            .flatMap(may -> may ? start(exchange, caller, engine, headers, sql)
+                                    : refused(exchange, caller, engine)));
                 }))
                 .onErrorResume(BiSqlClassifier.Refused.class, e -> {
                     log.info("SQL endpoint: statement of user {} (organization {}) refused", caller.userId(), caller.tenant().getId());
@@ -142,6 +149,21 @@ class SqlEndpointRelay {
                             ? refusal(exchange, caller, null, queryId) : Mono.empty();
                     return line.then(failed(exchange, queryId, e.errorName(), e.getMessage()));
                 });
+    }
+
+    private Mono<Boolean> mayName(Caller caller, LakeSession session, List<List<String>> names, HttpHeaders toEngine) {
+        return this.tables.readable(caller.tenant(), session, names, toEngine)
+                .onErrorMap(e -> {
+                    log.warn("SQL endpoint: what user {} may read is not known: {}", caller.userId(), e.toString());
+                    return new Failed("GENERIC_INTERNAL_ERROR", "the access rules did not answer: retry");
+                });
+    }
+
+    /** A table they may not read and one that is not there: the engine sees neither, and both have this answer. */
+    private Mono<Void> refused(ServerWebExchange exchange, Caller caller, Engine engine) {
+        String queryId = ownQueryId();
+        return refusal(exchange, caller, engine.warehouse().getId(), queryId)
+                .then(failed(exchange, queryId, PERMISSION_DENIED, TrinoMessages.DENIED));
     }
 
     private String properties(BiSqlClassifier.Kind kind) {

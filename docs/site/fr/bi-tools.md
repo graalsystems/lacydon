@@ -132,6 +132,7 @@ Ces limites sont fixes :
 | Le moteur ne demande pas ses décisions d'accès à graal (« does not ask graal ») | un administrateur redémarre l'entrepôt de données |
 | Aucun entrepôt de données à utiliser (« no data warehouse ») | demandez le droit sur l'entrepôt, ou créez-en un |
 | Une table manque dans la liste | vous n'avez pas le droit de la lire |
+| Accès refusé, ou table inexistante pour vous (« Access Denied ») | vérifiez le nom de chaque table de la requête, puis demandez le droit de la lire |
 
 ## Pour l'administrateur
 
@@ -145,9 +146,9 @@ Chaque requête acceptée par un moteur est dans le journal d'audit, comme une r
 quelle adresse, sur quel entrepôt de données, et l'identifiant de la requête. Le texte de la requête n'est pas gardé.
 Si vous désactivez le journal des lectures, ces lignes s'arrêtent aussi.
 
-Une requête qui vous est refusée (une table que vous n'avez pas le droit de lire, un entrepôt de données qui n'est
-plus le vôtre) ajoute une ligne marquée `DENIED`, avec le même identifiant. Elle est écrite même quand le journal
-des lectures est désactivé.
+Une requête qui vous est refusée (une table que vous n'avez pas le droit de lire ou qui n'existe pas, un entrepôt de
+données qui n'est plus le vôtre) laisse une ligne marquée `DENIED`, avec l'identifiant que montre votre outil. Elle est
+écrite même quand le journal des lectures est désactivé.
 
 Chaque ligne dit quel jeton a servi : sa colonne `azp` vaut `personal-token:<identifiant du jeton>`. Retrouvez cet
 identifiant dans la liste de vos jetons pour révoquer le bon.

@@ -35,6 +35,8 @@ final class TrinoHeaders {
     static final String PREPARED = "X-Trino-Prepared-Statement";
     static final String TRANSACTION = "X-Trino-Transaction-Id";
     static final String CAPABILITIES = "X-Trino-Client-Capabilities";
+    static final String CATALOG = "X-Trino-Catalog";
+    static final String SCHEMA = "X-Trino-Schema";
 
     /** What the engine writes when a long prepared statement is compressed; the client sends it back as it is. */
     private static final String ZSTD = "$zstd:";
@@ -45,8 +47,8 @@ final class TrinoHeaders {
 
     /** The client header, and what its value may look like; anything else is dropped. */
     private static final Map<String, Pattern> FORWARDED = Map.of(
-            "X-Trino-Catalog", Pattern.compile("[A-Za-z0-9_]{1,128}"),
-            "X-Trino-Schema", Pattern.compile("[A-Za-z0-9_]{1,128}"),
+            CATALOG, Pattern.compile("[A-Za-z0-9_]{1,128}"),
+            SCHEMA, Pattern.compile("[A-Za-z0-9_]{1,128}"),
             "X-Trino-Time-Zone", Pattern.compile("[A-Za-z0-9_+\\-/:]{1,64}"),
             "X-Trino-Language", Pattern.compile("[A-Za-z0-9-]{1,35}"),
             "X-Trino-Client-Info", Pattern.compile("[ -~]{0," + MAX_CLIENT_INFO + "}"));

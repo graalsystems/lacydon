@@ -31,7 +31,43 @@ class BiSqlClassifierTest {
     private static final Map<String, String> PREPARED = Map.of("read", "SELECT ?", "Up", "SELECT 1");
 
     private static BiSqlClassifier.Kind classify(String sql, Map<String, String> prepared) {
-        return BiSqlClassifier.classify(sql, prepared, StatementTokens.LONGEST);
+        return BiSqlClassifier.classify(sql, prepared, StatementTokens.LONGEST).kind();
+    }
+
+    @DisplayName("every table the engine will look at is named, whatever runs the statement; not those only declared")
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            SELECT a.x FROM iceberg.t_1.People a JOIN "Orders" b ON true  | iceberg.t_1.people orders
+            WITH a AS (SELECT * FROM b) SELECT * FROM a                   | b
+            SELECT (SELECT max(x) FROM t_1.b FOR VERSION AS OF 3)         | t_1.b
+            TABLE t                                                       | t
+            EXPLAIN SELECT * FROM t                                       | t
+            DESCRIBE iceberg.t_1.t                                        | iceberg.t_1.t
+            SHOW COLUMNS FROM "T$files"                                   | t$files
+            PREPARE q FROM SELECT * FROM t                                | t
+            EXECUTE p                                                     | of_p
+            EXECUTE p USING (SELECT x FROM u)                             | of_p u
+            DESCRIBE INPUT p                                              | of_p
+            DESCRIBE OUTPUT p                                             | of_p
+            EXECUTE IMMEDIATE 'SELECT ''a'' FROM t WHERE x = ?' USING (SELECT x FROM u) | t u
+            SELECT 1                                                      | ''
+            SHOW TABLES FROM iceberg.t_1                                  | ''
+            USE iceberg.t_1                                               | ''
+            DEALLOCATE PREPARE p                                          | ''
+            """)
+    void namedTables(String sql, String tables) {
+        Map<String, String> prepared = Map.of("p", "SELECT * FROM of_p WHERE x = ?", "idle", "SELECT * FROM of_idle");
+        assertThat(BiSqlClassifier.classify(sql, prepared, StatementTokens.LONGEST).tables().stream()
+                .map(name -> String.join(".", name)).toList())
+                .containsExactlyInAnyOrder(tables.isEmpty() ? new String[0] : tables.split(" "));
+    }
+
+    @DisplayName("a table whose name the engine would not read is refused in a sentence that says how to write it")
+    @ParameterizedTest
+    @ValueSource(strings = {"SELECT * FROM 2024_sales", "SELECT * FROM `sales`", "DESCRIBE 2024_sales"})
+    void unreadableNames(String sql) {
+        assertThatThrownBy(() -> classify(sql, Map.of())).isInstanceOf(BiSqlClassifier.Refused.class)
+                .hasMessageContaining("between double quotes");
     }
 
     @ParameterizedTest

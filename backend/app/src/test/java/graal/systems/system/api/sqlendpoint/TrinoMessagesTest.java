@@ -82,7 +82,10 @@ class TrinoMessagesTest {
         ObjectNode refused = engineError(4, "PERMISSION_DENIED", "Access Denied: Cannot select from columns [a] in table t");
         ObjectNode table = engineError(46, "TABLE_NOT_FOUND", "line 1:15: Table 'iceberg.t.x' does not exist");
         ObjectNode schema = engineError(45, "SCHEMA_NOT_FOUND", "line 1:15: Schema 'x' does not exist");
+        ObjectNode view = engineError(48, "INVALID_VIEW",
+                "line 1:15: Failed analyzing stored view 'iceberg.t.v': Access Denied: Cannot select from columns [a] in table t");
         ObjectNode told = TrinoMessages.error(refused);
+        assertThat(TrinoMessages.error(view)).isEqualTo(told);
         assertThat(TrinoMessages.error(table)).isEqualTo(told);
         assertThat(TrinoMessages.error(schema)).isEqualTo(told);
         assertThat(told.has("errorLocation")).isFalse();

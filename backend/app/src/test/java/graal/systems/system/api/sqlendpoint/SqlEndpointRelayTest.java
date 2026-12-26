@@ -18,6 +18,7 @@ import graal.systems.system.adapter.DataWarehouseRepositoryAdapter;
 import graal.systems.system.adapter.EngineWriterCredentialsAdapter;
 import graal.systems.system.adapter.SqlEndpointAuthenticator.Caller;
 import graal.systems.system.adapter.SqlEndpointQueryRepositoryAdapter;
+import graal.systems.system.lake.LakeEngineFixture;
 import graal.systems.system.port.DataWarehouseManagerInputPort;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -159,6 +160,7 @@ class SqlEndpointRelayTest {
     }
 
     private final Engine engine = new Engine();
+    private final LakeEngineFixture lake = new LakeEngineFixture();
     private final Places places = new Places();
     private final List<String> journal = new CopyOnWriteArrayList<>();
     private Mono<Void> journalled = Mono.empty();
@@ -197,7 +199,8 @@ class SqlEndpointRelayTest {
                                 who.userId() + " " + warehouseId + " " + queryId));
                     }
                 },
-                any -> new SqlEngineAddresses.Address(URI.create("https://engine:8443"), "certificate"), this.engine, InstantSource.system());
+                any -> new SqlEngineAddresses.Address(URI.create("https://engine:8443"), "certificate"), this.engine,
+                this.lake.port(false), InstantSource.system());
     }
 
     private static Caller caller() {
@@ -268,9 +271,43 @@ class SqlEndpointRelayTest {
 
         String body = exchange.getResponse().getBodyAsString().block(Duration.ofSeconds(30));
         assertThat(body).contains("PERMISSION_DENIED");
-        String query = graal.systems.system.lake.LakeEngineFixture.JSON.readTree(body).path("id").asString();
+        String query = LakeEngineFixture.JSON.readTree(body).path("id").asString();
         assertThat(this.refusals).containsExactly("u1 null " + query);
         assertThat(this.journal).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a table nobody may name never reaches the engine: forbidden or missing, one answer, and one line in the action log")
+    void namedBeforeTheEngine() {
+        List<JsonNode> told = new ArrayList<>();
+        for (String table : List.of("private_stuff", "nosuch", "\"private_stuff$files\"")) {
+            for (String shape : List.of("SELECT nosuch FROM iceberg.t_1.%s", "DESCRIBE iceberg.t_1.%s",
+                    "SELECT * FROM iceberg.t_1.people WHERE id IN (SELECT 1 FROM iceberg.t_1.%s)")) {
+                Request request = post(shape.formatted(table));
+                await().until(() -> request.connection().isDisposed());
+                told.add(request.answer().path("error"));
+                assertThat(this.refusals).containsExactly("u1 dwh-1 " + request.answer().path("id").asString());
+                this.refusals.clear();
+            }
+        }
+        assertThat(told).allSatisfy(error -> assertThat(error).isEqualTo(told.getFirst()));
+        assertThat(told.getFirst().path("errorCode").asInt()).isEqualTo(4);
+        assertThat(told.getFirst().path("message").asString()).isEqualTo(TrinoMessages.DENIED);
+        assertThat(this.engine.taken).isEmpty();
+        assertThat(this.journal).isEmpty();
+        assertThat(this.places.held).isEmpty();
+    }
+
+    @Test
+    @DisplayName("rights that cannot be read let nothing through, and the client is told to come back")
+    void rightsUnknown() {
+        this.lake.failCatalog(new IllegalStateException("no database"));
+        Request request = post("SELECT id FROM iceberg.t_1.people");
+        await().until(() -> request.connection().isDisposed());
+        assertThat(request.error()).isEqualTo("GENERIC_INTERNAL_ERROR");
+        assertThat(request.answer().at("/error/message").asString()).contains("retry").doesNotContain("database");
+        assertThat(this.engine.taken).isEmpty();
+        assertThat(this.refusals).isEmpty();
     }
 
     @Test

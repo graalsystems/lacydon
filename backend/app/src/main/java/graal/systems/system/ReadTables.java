@@ -1,4 +1,4 @@
-package graal.systems.system.sql;
+package graal.systems.system;
 
 /*-
  * #%L
@@ -9,7 +9,6 @@ package graal.systems.system.sql;
  * #L%
  */
 
-import graal.systems.system.StatementTokens;
 import io.trino.grammar.sql.SqlBaseLexer;
 import io.trino.grammar.sql.SqlBaseParser;
 import org.antlr.v4.runtime.BaseErrorListener;
@@ -27,8 +26,9 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * The tables a query NAMES, read from its syntax with the engine's own grammar (Trino), before anything is sent to
- * the engine (ADR 0131).
+ * The tables a statement NAMES, read from its syntax with the engine's own grammar (Trino), before anything is sent to
+ * the engine (ADR 0131). The engine resolves names before it asks who may read them: whoever names a table they may not
+ * read would learn from its errors that the table exists, its columns and their types.
  *
  * <p>The plan of {@code EXPLAIN (TYPE IO)} is not enough for a caller who may read some tables only: the planner
  * drops a table it does not need ({@code WHERE false}, a partition that holds nothing), so the answer, or the
@@ -37,10 +37,10 @@ import java.util.Set;
  * <p>Fails closed: a statement that is not a query (or the {@code EXPLAIN} of one), a table function, session
  * properties or inline functions, a quoting the engine refuses, a text the grammar cannot parse, or not in time.</p>
  */
-final class ReadTables {
+public final class ReadTables {
 
     /** The statement is not one whose tables can be listed with certainty. */
-    static final class Unreadable extends RuntimeException {
+    public static final class Unreadable extends RuntimeException {
         Unreadable(String reason) {
             super(reason, null, false, false);
         }
@@ -53,7 +53,7 @@ final class ReadTables {
      * Every table name of the statement, as written (one to three parts), lowercased as the engine resolves it.
      * The names that designate a {@code WITH} query in scope are not tables and are left out.
      */
-    static List<List<String>> of(String sql) {
+    public static List<List<String>> of(String sql) {
         return of(sql, StatementTokens.LONGEST);
     }
 
@@ -66,14 +66,19 @@ final class ReadTables {
             if (!(statement instanceof SqlBaseParser.StatementDefaultContext)) {
                 throw new Unreadable("only a query is accepted");
             }
-            List<List<String>> names = new ArrayList<>();
-            walk(statement, Set.of(), Set.of(), names);
-            return names;
+            return in(statement);
         } catch (StackOverflowError e) {
             throw new Unreadable("the query is nested too deeply");
         } catch (StatementTokens.TooLong e) {
             throw new Unreadable(e.getMessage());
         }
+    }
+
+    /** The same for a statement already parsed, of any kind: the table that {@code SHOW COLUMNS} describes is one of them. */
+    public static List<List<String>> in(SqlBaseParser.StatementContext statement) {
+        List<List<String>> names = new ArrayList<>();
+        walk(statement, Set.of(), Set.of(), names);
+        return names;
     }
 
     private static SqlBaseParser.SingleStatementContext parse(String sql, Duration longest) {
@@ -102,17 +107,17 @@ final class ReadTables {
             // A WITH query is visible to the ones that follow it and to the body; to itself only when RECURSIVE.
             Set<String> visible = new HashSet<>(withQueries);
             for (SqlBaseParser.NamedQueryContext named : query.with().namedQuery()) {
-                String name = identifier(named.name);
+                String name = lowercase(named.name);
                 // Declared again inside a recursive query of that name, the engine stops seeing the recursion
                 // there and resolves the reference as a TABLE: nothing here can follow that, refuse.
-                if (recursive.contains(name.toLowerCase(Locale.ENGLISH))) {
+                if (recursive.contains(name)) {
                     throw new Unreadable("a WITH query may not take the name of the recursive query around it");
                 }
                 Set<String> around = recursive;
                 if (query.with().RECURSIVE() != null) {
                     visible.add(name);
                     around = new HashSet<>(recursive);
-                    around.add(name.toLowerCase(Locale.ENGLISH));
+                    around.add(name);
                 }
                 walk(named.query(), Set.copyOf(visible), around, names);
                 visible.add(name);
@@ -133,6 +138,8 @@ final class ReadTables {
             add(table.qualifiedName(), withQueries, names);
         } else if (node instanceof SqlBaseParser.TableContext table) {
             add(table.qualifiedName(), withQueries, names);
+        } else if (node instanceof SqlBaseParser.ShowColumnsContext columns) {
+            add(columns.qualifiedName(), withQueries, names);
         }
         for (int i = 0; i < node.getChildCount(); i++) {
             walk(node.getChild(i), withQueries, recursive, names);
@@ -140,23 +147,21 @@ final class ReadTables {
     }
 
     private static void add(SqlBaseParser.QualifiedNameContext name, Set<String> withQueries, List<List<String>> names) {
-        List<String> parts = name.identifier().stream().map(ReadTables::identifier).toList();
-        // Compared before lowercasing: a doubt about the case of a WITH query makes the name a table, which is refused.
-        if (parts.size() == 1 && withQueries.contains(parts.getFirst())) {
-            return;
+        List<String> parts = name.identifier().stream().map(ReadTables::lowercase).toList();
+        if (parts.size() > 1 || !withQueries.contains(parts.getFirst())) {
+            names.add(parts);
         }
-        names.add(parts.stream().map(p -> p.toLowerCase(Locale.ENGLISH)).toList());
     }
 
-    /** An unquoted identifier in lowercase, a quoted one as written. */
-    private static String identifier(SqlBaseParser.IdentifierContext identifier) {
+    /** As the engine compares names, tables and {@code WITH} queries alike: in lowercase, even quoted. */
+    private static String lowercase(SqlBaseParser.IdentifierContext identifier) {
         if (identifier instanceof SqlBaseParser.UnquotedIdentifierContext) {
             return identifier.getText().toLowerCase(Locale.ENGLISH);
         }
         if (identifier instanceof SqlBaseParser.QuotedIdentifierContext) {
             String text = identifier.getText();
-            return text.substring(1, text.length() - 1).replace("\"\"", "\"");
+            return text.substring(1, text.length() - 1).replace("\"\"", "\"").toLowerCase(Locale.ENGLISH);
         }
-        throw new Unreadable("this identifier quoting is not accepted");
+        throw new Unreadable("a name that starts with a digit, or is written between backquotes, goes between double quotes");
     }
 }

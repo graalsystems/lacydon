@@ -19,6 +19,7 @@ import graal.systems.system.adapter.SqlEndpointQueryRepositoryAdapter;
 import graal.systems.system.api.Constants;
 import graal.systems.system.api.common.TenantWebArgumentResolver;
 import graal.systems.system.port.DataWarehouseManagerInputPort;
+import graal.systems.system.port.LakeAccessInputPort;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
@@ -61,6 +62,7 @@ public class SqlEndpointConfig {
                                              ObjectProvider<EngineWriterCredentialsAdapter> credentials,
                                              ObjectProvider<IcebergCatalogAccessAdapter> catalog,
                                              ObjectProvider<RbacService> rbac,
+                                             ObjectProvider<LakeAccessInputPort> access,
                                              ObjectProvider<SqlEndpointQueryRepositoryAdapter> queries,
                                              ObjectProvider<NamespaceUtils> namespaces,
                                              ObjectProvider<LeaderElection> leadership,
@@ -78,19 +80,21 @@ public class SqlEndpointConfig {
         IcebergCatalogAccessAdapter lake = catalog.getIfAvailable();
         EngineWriterCredentialsAdapter accounts = lake != null && lake.enabled() && lake.rest() ? credentials.getIfAvailable() : null;
         RbacService rights = rbac.getIfAvailable();
+        LakeAccessInputPort reads = access.getIfAvailable();
         SqlEndpointQueryRepositoryAdapter running = queries.getIfAvailable();
-        if (who == null || actions == null || manager == null || rows == null || accounts == null || rights == null || running == null) {
+        if (who == null || actions == null || manager == null || rows == null || accounts == null || rights == null || reads == null
+                || running == null) {
             log.error("SQL endpoint: NOT STARTED although graal.lake.sql-endpoint.enabled is true. Missing: {}{}{}. Every "
                             + "request of {} answers 501.",
                     who == null || actions == null ? "the personal tokens that are its passwords (graal.personal-tokens.enabled); " : "",
                     manager == null || rows == null || running == null ? "the data warehouses and their storage; " : "",
-                    accounts == null ? "the lake served to dedicated engines (graal.iceberg.catalog=rest); " : "",
+                    accounts == null || reads == null ? "the lake served to dedicated engines (graal.iceberg.catalog=rest); " : "",
                     settings.host());
             return new SqlEndpointParts(new SqlEndpointFilter(settings, null, null, engineVersion),
                     new SqlEndpointSweeper(settings, null, null, LeaderElection.ALWAYS, clock));
         }
         SqlEndpointRelay relay = new SqlEndpointRelay(settings, manager, rows, accounts, rights, running, actions,
-                new ClusterEngineAddresses(namespaces.getIfAvailable()), new EngineClient(), clock);
+                new ClusterEngineAddresses(namespaces.getIfAvailable()), new EngineClient(), reads, clock);
         log.info("SQL endpoint: serving {}", settings.host());
         return new SqlEndpointParts(new SqlEndpointFilter(settings, new SqlEndpointGate(who, settings, clock), relay, engineVersion),
                 new SqlEndpointSweeper(settings, running, relay, leadership.getIfAvailable(() -> LeaderElection.ALWAYS), clock));

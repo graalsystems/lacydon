@@ -56,6 +56,8 @@ class SqlEndpointContainersTest {
     private static SqlEndpointHarness harness;
     private static SqlEndpointHarness.Replica a;
     private static SqlEndpointHarness.Replica b;
+    /** Only the engine's own barrier is left there. */
+    private static SqlEndpointHarness.Replica unguarded;
     private static io.netty.handler.ssl.SslContext trust;
 
     @BeforeAll
@@ -63,6 +65,7 @@ class SqlEndpointContainersTest {
         harness = new SqlEndpointHarness();
         a = harness.replica(settings -> settings);
         b = harness.replica(settings -> settings);
+        unguarded = harness.unguarded();
         trust = io.netty.handler.ssl.SslContextBuilder.forClient()
                 .trustManager(io.netty.handler.ssl.util.InsecureTrustManagerFactory.INSTANCE).build();
     }
@@ -350,16 +353,20 @@ class SqlEndpointContainersTest {
         return "https://localhost:" + replica.port() + path;
     }
 
-    /** Every page of a statement. */
+    /** Every page of a statement; the other replica serves the following ones as well. */
     private static List<Answer> run(String token, String sql, Map<String, String> more) {
+        return run(a, b, token, sql, more);
+    }
+
+    private static List<Answer> run(SqlEndpointHarness.Replica first, SqlEndpointHarness.Replica then, String token, String sql,
+                                    Map<String, String> more) {
         Map<String, String> headers = new java.util.HashMap<>(more);
         headers.put("Authorization", basic(token));
         List<Answer> answers = new ArrayList<>();
-        Answer answer = call("POST", url(a, "/v1/statement"), headers, sql);
+        Answer answer = call("POST", url(first, "/v1/statement"), headers, sql);
         answers.add(answer);
         while (answer.status() == 200 && answer.json().has("nextUri")) {
-            // The other replica serves the following pages as well.
-            String next = answer.json().get("nextUri").asString().replace(":" + a.port(), ":" + b.port());
+            String next = answer.json().get("nextUri").asString().replace(":" + first.port(), ":" + then.port());
             answer = call("GET", next, Map.of("Authorization", basic(token)), null);
             answers.add(answer);
         }
@@ -412,29 +419,66 @@ class SqlEndpointContainersTest {
     }
 
     @Test
-    @DisplayName("a table the reader may not read and a table that does not exist answer the same, however they are named")
+    @DisplayName("a table the reader may not read and one that does not exist answer the same, whatever is asked of them")
     void refusedAndMissingAlike() throws SQLException {
-        for (String shape : List.of("SELECT * FROM iceberg.t_1.%s", "SELECT count(*) FROM iceberg.t_1.%s",
-                "SELECT p.id FROM iceberg.t_1.people p JOIN iceberg.t_1.%s x ON 1 = 1", "TABLE iceberg.t_1.%s",
-                "DESCRIBE iceberg.t_1.%s", "SHOW COLUMNS FROM iceberg.t_1.%s", "SHOW CREATE TABLE iceberg.t_1.%s",
-                "SHOW STATS FOR iceberg.t_1.%s", "EXPLAIN SELECT * FROM iceberg.t_1.%s",
-                "SELECT * FROM iceberg.t_1.\"%s$snapshots\"")) {
-            String hidden = error(run(SqlEndpointHarness.U2, shape.formatted("private_stuff"), Map.of()));
-            assertThat(hidden).as(shape).isNotEmpty();
-            assertThat(error(run(SqlEndpointHarness.U2, shape.formatted("nosuch"), Map.of()))).as(shape).isEqualTo(hidden);
-        }
         String denied = error(run(SqlEndpointHarness.U2, "SELECT * FROM iceberg.t_1.private_stuff", Map.of()));
         assertThat(denied).contains("PERMISSION_DENIED").doesNotContain("errorLocation");
-        assertThat(error(run(SqlEndpointHarness.U2, "SELECT * FROM iceberg.nosuch.people", Map.of()))).isEqualTo(denied);
-        for (String name : List.of("private_stuff", "nosuch")) {
-            assertThat(error(run(SqlEndpointHarness.U2, "EXECUTE p",
-                    Map.of("X-Trino-Prepared-Statement", "p=SELECT+*+FROM+iceberg.t_1." + name)))).as(name).isEqualTo(denied);
+        // From the seventh on, what the engine says before it asks for rights: columns, types, versions.
+        for (String shape : List.of("SELECT * FROM iceberg.t_1.%s", "SELECT count(*) FROM iceberg.t_1.%s",
+                "SELECT p.id FROM iceberg.t_1.people p JOIN iceberg.t_1.%s x ON 1 = 1", "TABLE iceberg.t_1.%s",
+                "DESCRIBE iceberg.t_1.%s", "EXPLAIN SELECT * FROM iceberg.t_1.%s", "SELECT nocolumn FROM iceberg.t_1.%s",
+                "SELECT what + 1 FROM iceberg.t_1.%s", "SELECT 1 FROM iceberg.t_1.people WHERE id IN (SELECT nocolumn FROM iceberg.t_1.%s)",
+                "SELECT what FROM iceberg.t_1.%s FOR VERSION AS OF 1", "SHOW COLUMNS FROM iceberg.t_1.%s LIKE 'a' ESCAPE 'ab'",
+                "SELECT what FROM iceberg.t_1.%s FOR TIMESTAMP AS OF TIMESTAMP '2020-01-01 00:00:00 UTC'",
+                "SELECT nocolumn FROM iceberg.t_1.\"%s$snapshots\"", "EXPLAIN SELECT nocolumn FROM iceberg.t_1.%s",
+                "PREPARE p FROM SELECT nocolumn FROM iceberg.t_1.%s", "EXECUTE IMMEDIATE 'SELECT nocolumn FROM iceberg.t_1.%s'",
+                "EXECUTE IMMEDIATE 'SELECT ?' USING (SELECT nocolumn FROM iceberg.t_1.%s)")) {
+            for (String table : List.of("private_stuff", "nosuch")) {
+                assertThat(error(run(SqlEndpointHarness.U2, shape.formatted(table), Map.of()))).as(shape + " " + table).isEqualTo(denied);
+            }
         }
+        assertThat(error(run(SqlEndpointHarness.U2, "SELECT * FROM iceberg.nosuch.people", Map.of()))).isEqualTo(denied);
+        for (String table : List.of("private_stuff", "nosuch")) {
+            for (String sql : List.of("EXECUTE p", "DESCRIBE OUTPUT p", "DESCRIBE INPUT p")) {
+                assertThat(error(run(SqlEndpointHarness.U2, sql,
+                        Map.of("X-Trino-Prepared-Statement", "p=SELECT+nocolumn+FROM+iceberg.t_1." + table)))).as(sql + " " + table)
+                        .isEqualTo(denied);
+            }
+            assertThat(error(run(SqlEndpointHarness.U2, "SELECT nocolumn FROM " + table,
+                    Map.of("X-Trino-Catalog", "Iceberg", "X-Trino-Schema", "T_1")))).as(table).isEqualTo(denied);
+        }
+        // What may be read is still told as it is.
+        assertThat(error(run(SqlEndpointHarness.U2, "SELECT nocolumn FROM iceberg.t_1.people", Map.of()))).contains("COLUMN_NOT_FOUND");
+        assertThat(error(run(SqlEndpointHarness.U2, "SELECT 1 FROM people", Map.of()))).contains("MISSING_SCHEMA_NAME");
         try (Connection c = jdbc(a, SqlEndpointHarness.U2)) {
             for (String name : List.of("private_stuff", "nosuch")) {
                 assertThatThrownBy(() -> rows(c, "SELECT * FROM " + name)).as(name)
                         .hasMessageContaining(TrinoMessages.DENIED).hasMessageNotContaining(name);
             }
+        }
+    }
+
+    @Test
+    @DisplayName("the engine refuses by itself what the endpoint would let through, and a missing table has the same answer")
+    void theEngineAlone() {
+        String denied = error(run(SqlEndpointHarness.U2, "SELECT * FROM iceberg.t_1.private_stuff", Map.of()));
+        for (String shape : List.of("SELECT * FROM iceberg.t_1.%s", "SELECT count(*) FROM iceberg.t_1.%s", "TABLE iceberg.t_1.%s",
+                "DESCRIBE iceberg.t_1.%s", "EXPLAIN SELECT * FROM iceberg.t_1.%s", "SELECT * FROM iceberg.t_1.\"%s$snapshots\"")) {
+            for (String table : List.of("private_stuff", "nosuch")) {
+                assertThat(error(run(unguarded, unguarded, SqlEndpointHarness.U2, shape.formatted(table), Map.of()))).as(shape + " " + table)
+                        .isEqualTo(denied);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("a WITH query is found whatever the case of its name, as the engine finds it: it is no table")
+    void withQueries() {
+        Map<String, String> lake = Map.of("X-Trino-Catalog", "iceberg", "X-Trino-Schema", "t_1");
+        for (String sql : List.of("WITH \"Mine\" AS (SELECT 1 x) SELECT x FROM mine", "WITH mine AS (SELECT 1 x) SELECT x FROM \"MINE\"",
+                "WITH private_stuff AS (SELECT 1 x) SELECT x FROM private_stuff")) {
+            assertThat(data(run(unguarded, unguarded, SqlEndpointHarness.U2, sql, lake))).as(sql).isEqualTo("[[1]]");
+            assertThat(data(run(SqlEndpointHarness.U2, sql, lake))).as(sql).isEqualTo("[[1]]");
         }
     }
 
@@ -903,8 +947,8 @@ class SqlEndpointContainersTest {
         assertThat(harness.journal).containsExactly(List.of("u1", "dwh-1", query));
 
         // Its pages are the same query: no other line. One the engine finds wrong was still asked.
-        List<Answer> pages = run(SqlEndpointHarness.CLEAR, "SELECT count(*) FROM iceberg.t_1.no_such_table", Map.of());
-        assertThat(error(pages)).contains(TrinoMessages.DENIED);
+        List<Answer> pages = run(SqlEndpointHarness.CLEAR, "SELECT no_such_column FROM iceberg.t_1.people", Map.of());
+        assertThat(error(pages)).contains("COLUMN_NOT_FOUND");
         assertThat(harness.journal).hasSize(2);
         assertThat(harness.journal.getLast()).startsWith("clear", "dwh-1");
 
@@ -914,11 +958,25 @@ class SqlEndpointContainersTest {
     }
 
     @Test
-    @DisplayName("a refusal of the engine is written once, before the answer is complete; a missing table is none")
+    @DisplayName("a table that may not be read, or is not there, is one refusal in the action log, and no statement taken")
     void refusalsAreWrittenDown() {
         harness.journal.clear();
         harness.refusals.clear();
-        List<Answer> pages = run(SqlEndpointHarness.U1, "SELECT * FROM iceberg.t_1.private_stuff", Map.of());
+        for (String table : List.of("private_stuff", "nosuch")) {
+            List<Answer> pages = run(SqlEndpointHarness.U1, "SELECT * FROM iceberg.t_1." + table, Map.of());
+            assertThat(error(pages)).contains(TrinoMessages.DENIED);
+            assertThat(harness.refusals).containsExactly(List.of("u1", "dwh-1", pages.getFirst().json().path("id").asString()));
+            harness.refusals.clear();
+        }
+        assertThat(harness.journal).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a refusal of the engine is written once, before the answer is complete; a table it does not find is none")
+    void refusalsOfTheEngineAreWrittenDown() {
+        harness.journal.clear();
+        harness.refusals.clear();
+        List<Answer> pages = run(unguarded, unguarded, SqlEndpointHarness.U1, "SELECT * FROM iceberg.t_1.private_stuff", Map.of());
         assertThat(error(pages)).contains(TrinoMessages.DENIED);
         String query = pages.getFirst().json().path("id").asString();
         assertThat(harness.journal).containsExactly(List.of("u1", "dwh-1", query));
@@ -928,15 +986,18 @@ class SqlEndpointContainersTest {
         assertThat(call("GET", last, Map.of("Authorization", basic(SqlEndpointHarness.U1)), null).status()).isEqualTo(200);
         assertThat(harness.refusals).hasSize(1);
 
-        assertThat(error(run(SqlEndpointHarness.U1, "SELECT * FROM iceberg.t_1.nosuch", Map.of()))).contains(TrinoMessages.DENIED);
+        assertThat(error(run(unguarded, unguarded, SqlEndpointHarness.U1, "SELECT * FROM iceberg.t_1.nosuch", Map.of())))
+                .contains(TrinoMessages.DENIED);
         assertThat(error(run(SqlEndpointHarness.U1, "DELETE FROM iceberg.t_1.orders", Map.of()))).contains("only reads");
         assertThat(data(run(SqlEndpointHarness.U1, "SELECT 1", Map.of()))).isEqualTo("[[1]]");
         assertThat(harness.refusals).hasSize(1);
 
         harness.journalDown = true;
         try {
-            assertThat(error(run(SqlEndpointHarness.U1, "SELECT * FROM iceberg.t_1.private_stuff", Map.of())))
-                    .contains(TrinoMessages.DENIED);
+            for (SqlEndpointHarness.Replica replica : List.of(a, unguarded)) {
+                assertThat(error(run(replica, replica, SqlEndpointHarness.U1, "SELECT * FROM iceberg.t_1.private_stuff", Map.of())))
+                        .contains(TrinoMessages.DENIED);
+            }
         } finally {
             harness.journalDown = false;
         }

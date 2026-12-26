@@ -41,15 +41,18 @@ in a header, compressed when long.
 7. **The metadata a driver reads** (`system.jdbc`, `system.metadata`) is opened to readers only when the endpoint is
    on; the engine filters its rows through the same questions. `system.runtime` stays closed.
 8. **A refusal or a failure is a Trino error** (HTTP 200 with `error`), not a 503: drivers retry a 503 and would hide
-   the sentence. A table or a schema that does not exist is answered with the error of a refused one (same name,
-   code and words, no position in the statement), as the console does (ADR 0131); the server's log keeps the
-   engine's own name.
+   the sentence. **The tables a statement names are asked about before it leaves**, as in the console (ADR 0131): the
+   engine resolves names, columns and types before it asks for rights, and its errors would tell what a table holds to
+   somebody who may not read it. The question is the one the engine asks afterwards (ADR 0133). A table or a schema that
+   does not exist has the same answer as a refused one: same name, code and words, no position in the statement. The
+   server's log keeps the engine's own name.
 9. **A statement an engine takes leaves a line in the audit log**, before its answer leaves. The host is served before
    the security chain, so the filter that writes the log does not see it: the endpoint asks for the line. It is a read,
    under the same setting as the others, and it holds the engine's identifier of the query, not its text. A refusal
-   comes later, from the engine's analysis, or from the endpoint: it leaves a second line with the same reference,
-   `DENIED` and 403, written even when reads are not logged, once, before the answer is complete. A missing table is
-   not a refusal, although the reader is told the same words. A line that cannot be written does not fail the answer.
+   leaves a line `DENIED`, 403, written even when reads are not logged, once, before the answer is complete: alone when
+   the endpoint refuses a statement that no engine takes, a second one with the same reference when the engine refuses it.
+   The endpoint does not know whether a table that may not be read exists: a missing one is a refusal too. A line that
+   cannot be written does not fail the answer.
 
 ## What does not change
 

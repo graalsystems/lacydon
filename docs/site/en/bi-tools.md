@@ -129,6 +129,7 @@ These limits are fixed:
 | The engine does not ask graal for its access decisions | an administrator restarts the data warehouse |
 | No data warehouse to use | ask for the right on the data warehouse, or create one |
 | A table is missing from the list | you do not have the right to read it |
+| Access denied, or no such table for you | check the name of each table in the query, then ask for the right to read it |
 
 ## For the administrator
 
@@ -141,8 +142,8 @@ Each query that an engine takes is in the audit log, as a query of the console i
 which data warehouse, and the identifier of the query. The text of the query is not kept. If you turn off the log of
 reads, these lines stop too.
 
-A query refused to you (a table you may not read, a data warehouse that is no longer yours) adds a line marked
-`DENIED`, with the same identifier. It is written even when the log of reads is off.
+A query refused to you (a table you may not read or that does not exist, a data warehouse that is no longer yours)
+leaves a line marked `DENIED`, with the identifier that your tool shows. It is written even when the log of reads is off.
 
 Each line says which token was used: its `azp` column reads `personal-token:<token id>`. Find that id in the list of
 your tokens to revoke the right one.

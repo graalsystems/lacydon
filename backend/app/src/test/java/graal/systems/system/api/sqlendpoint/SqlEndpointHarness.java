@@ -21,6 +21,7 @@ import graal.systems.system.adapter.SqlEndpointQueryRepositoryAdapter;
 import graal.systems.system.lake.LakeDecisionConfig;
 import graal.systems.system.lake.LakeEngineFixture;
 import graal.systems.system.port.DataWarehouseManagerInputPort;
+import graal.systems.system.port.LakeAccessInputPort;
 import graal.systems.system.port.TenantManagerInputPort;
 import graal.systems.system.scheduler.k8s.LakeEngineFiles;
 import graal.systems.system.storage.job.jdbc.R2dbcSqlEndpointQueryRepositoryAdapterImpl;
@@ -44,6 +45,7 @@ import org.testcontainers.Testcontainers;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.images.builder.Transferable;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.netty.DisposableServer;
 import reactor.netty.http.server.HttpServer;
@@ -272,6 +274,17 @@ final class SqlEndpointHarness implements AutoCloseable {
 
     /** A replica of graal-api serving the endpoint, and the API's own routes behind it. */
     Replica replica(java.util.function.UnaryOperator<SqlEndpointSettings> change) throws IOException {
+        return replica(change, this.lake.port(true));
+    }
+
+    /** One whose own look at the tables a statement names finds nothing to say: what is left is what the engine refuses. */
+    Replica unguarded() throws IOException {
+        LakeAccessInputPort everything = mock(LakeAccessInputPort.class);
+        when(everything.readableAmong(any(), any(), any())).thenAnswer(i -> Flux.fromIterable(i.getArgument(2)));
+        return replica(settings -> settings, everything);
+    }
+
+    private Replica replica(java.util.function.UnaryOperator<SqlEndpointSettings> change, LakeAccessInputPort reads) throws IOException {
         int port;
         try (ServerSocket socket = new ServerSocket(0)) {
             port = socket.getLocalPort();
@@ -293,7 +306,7 @@ final class SqlEndpointHarness implements AutoCloseable {
                 URI.create("https://localhost:" + (this.engineDown ? 1 : this.trino.getMappedPort(8443))), this.engineCertificate);
         SqlEndpointRelay relay = new SqlEndpointRelay(settings, manager, rows, accounts, this.rbac, this.queries,
                 journal(),
-                addresses, new EngineClient(), InstantSource.system());
+                addresses, new EngineClient(), reads, InstantSource.system());
         SqlEndpointFilter filter = new SqlEndpointFilter(settings, new SqlEndpointGate(authenticator(), settings, InstantSource.system()), relay, "483");
         var handler = WebHttpHandlerBuilder.webHandler(exchange -> {
                     exchange.getResponse().setRawStatusCode(418);
