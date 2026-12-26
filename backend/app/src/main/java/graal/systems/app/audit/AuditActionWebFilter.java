@@ -31,6 +31,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.Ordered;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.server.reactive.ServerHttpRequest;
@@ -245,6 +246,10 @@ public class AuditActionWebFilter implements WebFilter, Ordered {
             HttpStatusCode code = response.getStatusCode();
             int status = forcedStatus != null ? forcedStatus : (code == null ? 200 : code.value());
             AuditTrail.Denial denial = trail.denial();
+            if (denial == null && status == HttpStatus.FORBIDDEN.value()) {
+                // A handler that answers the refusal itself: no error went through the chain.
+                denial = new AuditTrail.Denial(null, null, null);
+            }
             boolean denied = denial != null && status >= 400;
             if (!journaled && !denied) {
                 return Mono.empty();

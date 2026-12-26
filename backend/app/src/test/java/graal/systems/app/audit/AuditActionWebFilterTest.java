@@ -357,6 +357,21 @@ class AuditActionWebFilterTest {
     }
 
     @Test
+    @DisplayName("a 403 that a handler answers itself is a refusal, on a read too when reads are not logged")
+    void refusalAnsweredByTheHandler() {
+        for (MockServerHttpRequest request : List.of(MockServerHttpRequest.post("/api/v1/agents/a1/runs").build(),
+                MockServerHttpRequest.get("/api/v1/agents/a1").build())) {
+            Port port = new Port(false);
+            play(filter(port, false, new SimpleMeterRegistry()), MockServerWebExchange.from(request), agent(),
+                    status(HttpStatus.FORBIDDEN), HttpStatus.INTERNAL_SERVER_ERROR);
+            assertThat(port.recorded).as(request.getMethod().name()).singleElement().satisfies(line -> {
+                assertThat(line.result()).isEqualTo(AuditAction.DENIED);
+                assertThat(line.httpStatus()).isEqualTo(403);
+            });
+        }
+    }
+
+    @Test
     @DisplayName("a refusal of the SQL endpoint is written whether reads are logged or not; a query taken is not")
     void endpointRefusals() {
         Port port = new Port(false);
