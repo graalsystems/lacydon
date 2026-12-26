@@ -10,6 +10,7 @@ export {
   errorCode,
   errorDetail,
   missingDriver,
+  shareRefusal,
   idleWarehouse,
   isDataReadRefusal,
   errorReference,

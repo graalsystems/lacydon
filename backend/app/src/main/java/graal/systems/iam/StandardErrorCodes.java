@@ -41,6 +41,11 @@ public enum StandardErrorCodes {
     /** 400: a custom role carries permissions of the catalogue ({@code GET /permissions/catalog}) only. */
     UNKNOWN_PERMISSION("UNKNOWN_PERMISSION", "Permission %s can not be given to a role"),
     ASSIGNMENT_NOT_FOUND("ASSIGNMENT_NOT_FOUND", "Assignment %s doesn't exist"),
+    /** 403 (ADR 0143): the role given or removed carries what the sharer does not hold. */
+    SHARE_BEYOND_OWN_RIGHTS("SHARE_BEYOND_OWN_RIGHTS", "You can only give or remove what you hold here: %s"),
+    /** 403 (ADR 0143): what the sharer draws on ends; what they give ends no later. */
+    SHARE_BEYOND_OWN_END("SHARE_BEYOND_OWN_END",
+            "What you give can not outlive what you hold: set an end date no later than %s"),
     /** 400 (lot KG2b): a PUBLIC client shared by all the users of the realm (console, CLI) receives no role. */
     ASSIGNMENT_PRINCIPAL_RESERVED("ASSIGNMENT_PRINCIPAL_RESERVED", "The client %s is shared by every user of the realm: it receives no role"),
     /** 400 (ADR 0134): an end date in the past, or too far ahead. */

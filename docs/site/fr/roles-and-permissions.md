@@ -101,6 +101,13 @@ pose une affectation. C'est une personne, qui a le droit d'octroyer sur la resso
 Dans la console, c'est l'écran **Rôles et affectations**, et la révocation est un bouton sur la
 ligne de l'affectation.
 
+Une personne dont le droit de partager est `/<type>/grant`, porté par un rôle personnalisé, ne donne
+et ne retire que des rôles dont elle détient toutes les permissions sur cette ressource (sinon
+`403 SHARE_BEYOND_OWN_RIGHTS`, qui nomme ce qui manque). Ce qu'elle donne ne finit pas plus tard que
+ce dont elle le tire, droit de partager compris (`403 SHARE_BEYOND_OWN_END`, avec la date limite).
+Un joker sur le type, comme en portent les propriétaires et administrateurs intégrés, partage comme
+avant.
+
 ## Le retirer
 
 **On révoque une affectation, jamais un rôle.** Supprimer un rôle pour retirer un droit à une

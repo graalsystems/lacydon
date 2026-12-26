@@ -93,6 +93,12 @@ export const en: DeepStrings<typeof fr> = {
       SECRET_STORE_NOT_CONFIGURED:
         'This secret lives in an external store that is no longer designated: an administrator must configure it again (Secret store).',
     },
+    share: {
+      beyondRights: 'You can only give or remove what you hold here. The role also carries: {{permissions}}.',
+      emptyRole: 'This role carries no permission: you can not give or remove it.',
+      beyondEnd:
+        'What you give can not outlive what you hold: set an end date no later than {{date, datetime}}.',
+    },
     connectionRefusals: {
       baseUrlHttps: 'With OAuth, the base URL must be https.',
       tokenUrl: 'The token endpoint URL must be https://host[:port][/path].',

@@ -94,6 +94,13 @@ export const fr = {
       SECRET_STORE_NOT_CONFIGURED:
         'Ce secret vit dans un coffre externe qui n’est plus désigné : un administrateur doit le reconfigurer (Coffre des secrets).',
     },
+    share: {
+      beyondRights:
+        'Vous ne pouvez donner ou retirer que ce que vous détenez ici. Le rôle porte aussi : {{permissions}}.',
+      emptyRole: 'Ce rôle ne porte aucune permission : vous ne pouvez ni le donner ni le retirer.',
+      beyondEnd:
+        'Ce que vous donnez ne peut pas durer plus que ce que vous détenez : fixez une date de fin au plus tard le {{date, datetime}}.',
+    },
     connectionRefusals: {
       baseUrlHttps: 'En OAuth, l’URL de base doit être en https.',
       tokenUrl: 'L’URL du point de jeton doit être en https://hôte[:port][/chemin].',

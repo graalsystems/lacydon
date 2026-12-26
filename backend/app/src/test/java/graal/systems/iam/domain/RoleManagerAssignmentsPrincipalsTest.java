@@ -213,6 +213,8 @@ class RoleManagerAssignmentsPrincipalsTest {
         User mine = user("me");
         user("other");
         when(this.rbac.hasAnyPermissions(any(), anyList())).thenReturn(Mono.just(false));
+        // nor does the caller hold /project/grant
+        when(this.roles.findPermissionsHeldByUser(any(), anyString(), anyString(), anyList())).thenReturn(Flux.empty());
         when(this.roles.findRolesAssignedForResource(this.tenant, "project", "p"))
                 .thenReturn(Flux.just(line("a-1", "user", "other"), line("a-2", "user", "me")));
         InternalAuthentication authentication = mock(InternalAuthentication.class);

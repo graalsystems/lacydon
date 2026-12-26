@@ -17,6 +17,7 @@ import graal.systems.iam.StandardErrorCodes;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 import graal.systems.core.*;
+import graal.systems.iam.adapter.HeldPermission;
 import graal.systems.core.json.JsonUtils;
 import graal.systems.iam.adapter.RoleRepositoryAdapter;
 import io.r2dbc.spi.Row;
@@ -31,6 +32,7 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.BiFunction;
 
@@ -478,6 +480,39 @@ public class R2DbcRoleRepositoryAdapterImpl implements RoleRepositoryAdapter {
                 .bind("resource_type", resourceType)
                 .bind("resource_id", resourceId)
                 .map(r -> r.get("res", String.class))
+                .all();
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public Flux<HeldPermission> findPermissionsHeldByUser(Tenant tenant, String userId, String resourceType,
+                                                          List<String> resourceIds) {
+        return this.databaseClient
+                .sql("""
+                        select a.permission, ra.expires_at
+                        from s_iam.active_role_assignment as ra
+                        join s_iam.permission as a on a.role_id = ra.role_id
+                        where ra.tenant_id = :tenant_id
+                        and (
+                            (ra.principal_type = 'user' and ra.principal_id = :user_id)
+                            or
+                            (ra.principal_type = 'group' and ra.principal_id in (
+                                select gm.group_id from s_iam.group_member as gm
+                                where gm.tenant_id = :tenant_id and gm.user_id = :user_id))
+                        )
+                        and (
+                            (ra.resource_type = :resource_type and ra.resource_id in (:resource_ids))
+                            or
+                            (ra.resource_type = 'tenant' and ra.resource_id = :tenant_id)
+                        )
+                        and a.permission is not null
+                        """)
+                .bind("tenant_id", tenant.getId())
+                .bind("user_id", userId)
+                .bind("resource_type", resourceType)
+                .bind("resource_ids", resourceIds)
+                .map((row, meta) -> new HeldPermission(row.get("permission", String.class),
+                        row.get("expires_at", Instant.class)))
                 .all();
     }
 

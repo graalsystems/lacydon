@@ -67,6 +67,15 @@ public interface RoleRepositoryAdapter {
     Flux<String> findPermissionsForPrincipalAndResource(Tenant tenant, String principalType, String principalId, String resourceType, String resourceId);
 
     /**
+     * What a user holds on the resources {@code resourceIds} of one type and on the tenant, their groups included,
+     * in one read: the assignments in force, each permission with the end of its assignment.
+     */
+    default Flux<HeldPermission> findPermissionsHeldByUser(Tenant tenant, String userId, String resourceType,
+                                                           java.util.List<String> resourceIds) {
+        return Flux.empty();
+    }
+
+    /**
      * Every permission of a principal on the resources of one type, and on the tenant: the set form of
      * {@link #findPermissionsForPrincipalAndResource}, which must apply the same conditions.
      */

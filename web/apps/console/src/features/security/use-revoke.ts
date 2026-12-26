@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { deleteAssignment, type ContractAssignmentRow } from '@/api/contract';
 import { queryKeys } from '@/api/queries';
-import { errorDetail } from '@/components/patterns';
+import { errorDetail, shareRefusal } from '@/components/patterns';
 import { principalName } from './principals';
 
 /**
@@ -28,9 +28,10 @@ export function useRevokeAssignment(tenantId: string) {
     },
     onError: (error) =>
       toast.error(
-        t('security.assignments.revokeFailed', {
-          detail: errorDetail(error) ?? t('security.common.unknownDetail'),
-        }),
+        shareRefusal(t, error) ??
+          t('security.assignments.revokeFailed', {
+            detail: errorDetail(error) ?? t('security.common.unknownDetail'),
+          }),
       ),
   });
 }

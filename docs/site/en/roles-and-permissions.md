@@ -99,6 +99,12 @@ an agent's). A person who holds the right to grant on the resource makes it.
 In the console this is the **Roles and assignments** screen, and revoking is a button on the
 assignment's row.
 
+A person whose right to share is `/<type>/grant`, carried by a custom role, gives and removes only
+roles whose permissions they all hold on that resource (otherwise `403 SHARE_BEYOND_OWN_RIGHTS`,
+which names what is missing). What they give ends no later than what they draw it from, the right to
+share included (`403 SHARE_BEYOND_OWN_END`, with the latest date). A wildcard over the type, as the
+built-in owners and administrators carry, shares as it always has.
+
 ## Taking it back
 
 **You revoke an assignment, never a role.** Deleting a role to take a right away from one person

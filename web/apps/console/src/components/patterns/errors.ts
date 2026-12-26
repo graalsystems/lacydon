@@ -62,6 +62,28 @@ export function missingDriver(t: TFunction, error: unknown): string | undefined 
 type ContractError = { code?: unknown; message?: unknown; reason?: unknown; hint?: unknown };
 
 /**
+ * The 403 of a role given or removed beyond one's own rights (ADR 0143), said in the person's language with
+ * what the server names: the permissions missing, or the latest end date. `undefined` for any other failure.
+ */
+export function shareRefusal(t: TFunction, error: unknown): string | undefined {
+  const code = errorCode(error);
+  const detail = errorDetail(error) ?? '';
+  if (code === 'SHARE_BEYOND_OWN_RIGHTS') {
+    const permissions = /the role also carries (.+)$/u.exec(detail)?.[1];
+    return permissions ? t('patterns.share.beyondRights', { permissions }) : t('patterns.share.emptyRole');
+  }
+  if (code === 'SHARE_BEYOND_OWN_END') {
+    const date = new Date(/no later than (\S+)$/u.exec(detail)?.[1] ?? '');
+    if (Number.isNaN(date.getTime())) return detail;
+    return t('patterns.share.beyondEnd', {
+      date,
+      formatParams: { date: { dateStyle: 'medium', timeStyle: 'short' } },
+    });
+  }
+  return undefined;
+}
+
+/**
  * Readable detail of a contract error (`common-v100.yaml#/components/schemas/Error`:
  * `code`, `message`, `reason`, `hint`). We prefer `reason` (the business cause) then `message`.
  * Never shown alone: it is a complement under a translated title.
@@ -217,6 +239,8 @@ export function problemDescription(t: TFunction, kind: ProblemKind, error: unkno
   }
   const driver = missingDriver(t, error);
   if (driver) return driver;
+  const share = shareRefusal(t, error);
+  if (share) return share;
   const refusal = connectionRefusal(error);
   if (refusal) return t(`patterns.connectionRefusals.${refusal}`);
   const code = TRANSLATED_CODES.find((known) => known === errorCode(error));

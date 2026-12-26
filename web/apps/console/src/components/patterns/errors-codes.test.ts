@@ -49,6 +49,31 @@ describe('problemDescription: translated contract codes', () => {
     expect(problemTitle(t, classifyError(busy), busy)).toBe('patterns.states.busy.title');
   });
 
+  it("ADR 0143: a role beyond one's own rights is said with what the server names", () => {
+    const said = ((key: string, values?: { permissions?: string; date?: Date }) =>
+      [key, values?.permissions ?? values?.date?.toISOString()].join(' ')) as unknown as TFunction;
+    for (const [code, message, expected] of [
+      [
+        'SHARE_BEYOND_OWN_RIGHTS',
+        'You can only give or remove what you hold here: the role also carries /bucket/edit',
+        'patterns.share.beyondRights /bucket/edit',
+      ],
+      [
+        'SHARE_BEYOND_OWN_RIGHTS',
+        'You can only give or remove what you hold here: the role carries no permission',
+        'patterns.share.emptyRole ',
+      ],
+      [
+        'SHARE_BEYOND_OWN_END',
+        'What you give can not outlive what you hold: set an end date no later than 2030-01-11T17:00:00Z',
+        'patterns.share.beyondEnd 2030-01-11T17:00:00.000Z',
+      ],
+    ] as const) {
+      const error = new ApiError(403, { code, message });
+      expect(problemDescription(said, classifyError(error), error)).toBe(expected);
+    }
+  });
+
   it('another 400 keeps the reason from the contract', () => {
     const error = new ApiError(400, { code: 'JOB_INVALID', reason: 'cron invalid' });
     expect(problemDescription(t, classifyError(error), error)).toBe('cron invalid');

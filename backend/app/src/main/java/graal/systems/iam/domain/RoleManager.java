@@ -11,6 +11,7 @@ package graal.systems.iam.domain;
  * #L%
  */
 
+import graal.systems.security.audit.AuditTrail;
 import graal.systems.security.rbac.CommonActions;
 import graal.systems.security.rbac.RbacService;
 import graal.systems.security.rbac.Scope;
@@ -18,6 +19,7 @@ import graal.systems.core.*;
 import graal.systems.core.date.InstantFactory;
 import graal.systems.iam.StandardErrorCodes;
 import graal.systems.security.rbac.AbstractRbacService;
+import graal.systems.iam.adapter.HeldPermission;
 import graal.systems.iam.adapter.LocalApplicationRepositoryAdapter;
 import graal.systems.iam.adapter.LocalGroupRepositoryAdapter;
 import graal.systems.iam.adapter.LocalIdentityRepositoryAdapter;
@@ -42,6 +44,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Function;
 
 @Slf4j
@@ -351,15 +354,19 @@ public class RoleManager implements RoleManagerInputPort {
         return Mono.empty();
     }
 
-    /** The role exists and is visible, the resource exists: only then the write. */
-    private Mono<RoleAssignment> checkedCreation(Tenant tenant, RoleAssignment assignment) {
+    /**
+     * The role exists and is visible, the resource exists, {@code within} the rights of the caller: only then the
+     * write.
+     */
+    private Mono<RoleAssignment> checkedCreation(Tenant tenant, RoleAssignment assignment,
+                                                 Function<Role, Mono<Void>> within) {
         if ("client".equalsIgnoreCase(assignment.getPrincipalType()) && assignment.getPrincipalId() != null
                 && (assignment.getPrincipalId().equals(this.cliClientId) || assignment.getPrincipalId().equals(this.uiClientId))) {
             return Mono.error(StandardErrorCodes.ASSIGNMENT_PRINCIPAL_RESERVED.wrapAsException(assignment.getPrincipalId()));
         }
         return validExpiry(assignment)
                 .then(visibleRole(tenant, assignment))
-                .then(existingResource(tenant, assignment))
+                .flatMap(role -> existingResource(tenant, assignment).then(within.apply(role)))
                 .then(keepsAnAdministrator(tenant, assignment))
                 .then(Mono.defer(() -> this.roleRepositoryAdapter.createRoleAssignment(tenant, assignment)));
     }
@@ -391,12 +398,14 @@ public class RoleManager implements RoleManagerInputPort {
                         // client token of the admin realm — an Application or a job identity of the graal-admin
                         // tenant — could assign any role on any resource.
                         return this.rbacService.isPlatformAdministrator().flatMap(platform -> platform
-                                ? checkedCreation(tenant, assignment)
+                                ? checkedCreation(tenant, assignment, role -> Mono.empty())
                                 : Mono.<RoleAssignment>error(SharedErrorCodes.G_UNAUTHORIZED.wrapAsException()));
                         // If authentication from user, grant if user has action /<<resource type>>/grant
                     } else if (AuthenticationType.USER.equals(authentication.getType())) {
                         return ifMayShare(tenant, assignment.getResourceType(), assignment.getResourceId(),
-                                Mono.defer(() -> checkedCreation(tenant, assignment))
+                                Mono.defer(() -> checkedCreation(tenant, assignment, role -> Mono.empty())),
+                                held -> checkedCreation(tenant, assignment, role -> mayGiveRole(tenant, role, assignment, held)
+                                        .flatMap(permissions -> notOutliving(assignment, permissions, held)))
                         );
                     }
                     return Mono.<RoleAssignment>error(SharedErrorCodes.G_UNAUTHORIZED.wrapAsException());
@@ -422,9 +431,12 @@ public class RoleManager implements RoleManagerInputPort {
                         // - can not change inherited roles // TODO
                         // - change grant if user has action /<<resource type>>/grant
                     } else if (AuthenticationType.USER.equals(authentication.getType())) {
-                        return ifMayShare(tenant, assignment.getResourceType(), assignment.getResourceId(),
-                                this.roleRepositoryAdapter.deleteRoleAssignment(tenant, assignment)
-                        );
+                        Mono<Void> delete = Mono.defer(() -> this.roleRepositoryAdapter.deleteRoleAssignment(tenant, assignment));
+                        // No condition on time: removing gives nothing to anyone.
+                        return ifMayShare(tenant, assignment.getResourceType(), assignment.getResourceId(), delete,
+                                held -> visibleRole(tenant, assignment)
+                                        .flatMap(role -> mayGiveRole(tenant, role, assignment, held))
+                                        .then(delete));
                     }
                     return Mono.error(SharedErrorCodes.G_UNAUTHORIZED.wrapAsException());
                 }).then()
@@ -507,11 +519,17 @@ public class RoleManager implements RoleManagerInputPort {
         return grantScopes(tenant, type, id).flatMap(scopes -> {
             List<Scope> any = new java.util.ArrayList<>(scopes);
             any.add(0, Scope.of(CommonActions.TENANT, tenant.getId(), CommonActions.TENANT_ADMIN));
-            return this.rbacService.hasAnyPermissions(tenant, any);
+            return this.rbacService.hasAnyPermissions(tenant, any)
+                    .flatMap(may -> may ? Mono.just(true)
+                            : heldByCallerWhoShares(tenant, type, scopes).hasElement());
         });
     }
 
-    /** {@code /<type>/grant} on the resource, then on what contains it (the owner of a layer shares its tables). */
+    /**
+     * {@code /<type>//grant} on the resource, then on what contains it (the owner of a layer shares its tables).
+     * The doubled slash is matched by a wildcard over the type only: its holder gives any role, with no other
+     * condition. Whoever holds {@code /<type>/grant} itself gives what they hold (ADR 0143).
+     */
     private Mono<List<Scope>> grantScopes(Tenant tenant, String type, String id) {
         String grant = CommonActions.S + type + CommonActions.S + CommonActions.GRANT;
         return this.resourceRegistryAdapter.ancestors(tenant, type, id)
@@ -520,19 +538,76 @@ public class RoleManager implements RoleManagerInputPort {
                 .collectList();
     }
 
+    private static String grantOf(String type) {
+        return CommonActions.S + type + CommonActions.GRANT;
+    }
+
     /**
-     * The work of a sharing write, under the permission to share. The refusal names the resource asked for only:
-     * the ids of its ancestors are not the business of a caller who may not share it.
+     * What a calling user holds on the resource, on what contains it and on the tenant; empty when this does not
+     * include the right to share. Users only: an application or an identity does not assign.
      */
-    private <T> Mono<T> ifMayShare(Tenant tenant, String type, String id, Mono<T> work) {
+    private Mono<List<HeldPermission>> heldByCallerWhoShares(Tenant tenant, String type, List<Scope> scopes) {
+        return ReactiveSecurityContextHolder.getContext()
+                .map(SecurityContext::getAuthentication)
+                .filter(a -> a instanceof InternalAuthentication internal
+                        && AuthenticationType.USER.equals(internal.getType()))
+                .mapNotNull(a -> AbstractRbacService.principalIdOf((InternalAuthentication) a))
+                .flatMap(userId -> this.roleRepositoryAdapter.findPermissionsHeldByUser(tenant, userId, type,
+                        scopes.stream().map(Scope::getId).toList()).collectList())
+                .filter(held -> SharingRights.holds(held, grantOf(type)));
+    }
+
+    /**
+     * The work of a sharing write, under the permission to share: {@code work} for who holds a wildcard over the
+     * type, {@code asHolder} for who holds {@code /<type>/grant}, given what they hold. The refusal of anyone else
+     * names the resource asked for only: the ids of its ancestors are not the business of a caller who may not
+     * share it.
+     */
+    private <T> Mono<T> ifMayShare(Tenant tenant, String type, String id, Mono<T> work,
+                                   Function<List<HeldPermission>, Mono<T>> asHolder) {
         return grantScopes(tenant, type, id).flatMap(scopes -> {
             String grant = scopes.get(0).getPermission();
-            if (scopes.size() == 1) {
-                return this.rbacService.doIfPermission(tenant, type, id, grant, work);
-            }
             return this.rbacService.hasAnyPermissions(tenant, scopes).flatMap(may -> may ? work
-                    : this.rbacService.doIfPermission(tenant, type, id, grant, work));
+                    : heldByCallerWhoShares(tenant, type, scopes)
+                            .map(Optional::of)
+                            .defaultIfEmpty(Optional.empty())
+                            .flatMap(held -> held.isPresent() ? asHolder.apply(held.get())
+                                    : this.rbacService.doIfPermission(tenant, type, id, grant, work)));
         });
+    }
+
+    /**
+     * Every permission of the role is one the caller holds there (ADR 0143); returns them. A role with no
+     * permission is refused too: what it will carry is not known.
+     */
+    private Mono<List<String>> mayGiveRole(Tenant tenant, Role role, RoleAssignment assignment,
+                                           List<HeldPermission> held) {
+        return this.roleRepositoryAdapter.findPermissionsForRole(tenant, role).collectList().flatMap(permissions -> {
+            List<String> missing = SharingRights.missing(permissions, held);
+            if (!permissions.isEmpty() && missing.isEmpty()) {
+                return Mono.just(permissions);
+            }
+            String why = permissions.isEmpty() ? "the role carries no permission"
+                    : "the role also carries " + String.join(", ", missing);
+            return refusedShare(assignment, missing.isEmpty() ? grantOf(assignment.getResourceType()) : missing.get(0),
+                    StandardErrorCodes.SHARE_BEYOND_OWN_RIGHTS.getError(why));
+        });
+    }
+
+    /** What is given does not outlive what the caller draws on (ADR 0143). */
+    private Mono<Void> notOutliving(RoleAssignment assignment, List<String> permissions, List<HeldPermission> held) {
+        String grant = grantOf(assignment.getResourceType());
+        Instant limit = SharingRights.latestEnd(grant, permissions, held);
+        if (limit == null || (assignment.getExpiresAt() != null && !assignment.getExpiresAt().isAfter(limit))) {
+            return Mono.empty();
+        }
+        return refusedShare(assignment, grant, StandardErrorCodes.SHARE_BEYOND_OWN_END.getError(limit.toString()));
+    }
+
+    /** A 403, noted in the action log like the other refusals. */
+    private static <T> Mono<T> refusedShare(RoleAssignment assignment, String permission, graal.systems.core.Error error) {
+        return AuditTrail.markDenied(List.of(Scope.of(assignment.getResourceType(), assignment.getResourceId(), permission)))
+                .then(Mono.error(() -> new ForbiddenException(error)));
     }
 
     /** Does the assignment concern the caller themselves (user)? */
