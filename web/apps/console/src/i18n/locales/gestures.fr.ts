@@ -21,6 +21,11 @@ export const projectSettingsFr = {
 } as const;
 
 export const projectDefinitionsFr = {
+  reference: {
+    named: '{{kind}} : {{name}}',
+    unnamed: '{{kind}} sans nom (n° {{number}})',
+    external: '{{reference}} (autre projet)',
+  },
   title: 'Définitions',
   count: '{{what}} : {{total}}',
   description:

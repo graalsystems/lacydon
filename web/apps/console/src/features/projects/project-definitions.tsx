@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { referenceWords } from './definition-references';
 import {
   applyImport,
   exportArchive,
@@ -33,6 +34,15 @@ function save(blob: Blob, name: string) {
   link.click();
   URL.revokeObjectURL(url);
 }
+
+/** An accented letter keeps its letter (`Entrepôt` → `Entrepot`); anything else a file name may not take, a dash. */
+const archiveName = (project: string) => {
+  const safe = project
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/[^A-Za-z0-9._-]+/gu, '-');
+  return `${safe}-definitions.zip`;
+};
 
 const counted = (counts: Record<string, number> | undefined) => Object.entries(counts ?? {});
 
@@ -87,7 +97,7 @@ function Export({ tenantId, projectId, name }: { tenantId: string; projectId: st
   });
   const download = useMutation({
     mutationFn: () => exportArchive(projectId),
-    onSuccess: (blob) => save(blob, `${name.replace(/[^A-Za-z0-9._-]+/gu, '-')}-definitions.zip`),
+    onSuccess: (blob) => save(blob, archiveName(name)),
     onError: (error) =>
       toast.error(t('projectDefinitions.export.failed'), { description: errorDetail(error) }),
   });
@@ -116,7 +126,13 @@ function Export({ tenantId, projectId, name }: { tenantId: string; projectId: st
           {(summary.data.requires ?? []).length > 0 && (
             <div>
               <p className="font-medium">{t('projectDefinitions.export.requires')}</p>
-              <p className="font-mono text-xs break-all">{(summary.data.requires ?? []).join(' ')}</p>
+              <ul className="list-disc pl-5" data-testid="project-export-requires">
+                {(summary.data.requires ?? []).map((reference) => (
+                  <li key={reference} className="break-words">
+                    {referenceWords(t, reference)}
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
           <p className="text-muted-foreground" data-testid="project-export-warning">
@@ -258,7 +274,7 @@ function Plan({ plan }: { plan: ImportPlan }) {
           <ul className="list-disc pl-5">
             {(plan.missing ?? []).map((missing) => (
               <li key={missing.reference}>
-                <span className="font-mono break-all">{missing.reference}</span> —{' '}
+                <span className="break-words">{referenceWords(t, missing.reference)}</span> —{' '}
                 {words('reasons', missing.reason)} ({(missing.cited_by ?? []).join(', ')})
               </li>
             ))}

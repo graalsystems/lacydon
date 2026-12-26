@@ -7,10 +7,10 @@ import { ProjectDefinitionsSection } from './project-definitions';
 
 const TENANT = 'energie-demo';
 
-const render = (granted = ['/project/edit']) =>
+const render = (granted = ['/project/edit'], name = 'conso energie') =>
   renderWithProviders(
     <PermissionsProvider tenantId={TENANT}>
-      <ProjectDefinitionsSection tenantId={TENANT} projectId="prj_conso" name="conso energie" />
+      <ProjectDefinitionsSection tenantId={TENANT} projectId="prj_conso" name={name} />
     </PermissionsProvider>,
     {
       client: seedPermissions(createTestQueryClient(), {
@@ -58,7 +58,8 @@ describe('project definitions', () => {
     fireEvent.click(screen.getByTestId('project-export-open'));
     const summary = await screen.findByTestId('project-export-summary');
     expect(summary.textContent).toContain('Job runs: 14');
-    expect(summary.textContent).toContain('@{bucket:raw}');
+    expect(summary.textContent).toContain('Bucket: raw');
+    expect(summary.textContent).not.toContain('@{');
     expect(screen.getByTestId('project-export-warning')).toBeTruthy();
     expect(screen.getByTestId('project-export-download')).toBeTruthy();
     // Without the right to edit the project, there is no import.
@@ -110,7 +111,7 @@ describe('project definitions', () => {
     chooseFile();
     fireEvent.click(screen.getByTestId('project-import-plan'));
     await screen.findByTestId('project-import-report');
-    expect(screen.getByTestId('project-import-report').textContent).toContain('@{bucket:raw}');
+    expect(screen.getByTestId('project-import-report').textContent).toContain('Bucket: raw — not found');
     expect((screen.getByTestId('project-import-apply') as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByTestId('project-import-start'));
     await waitFor(() => expect(screen.queryByTestId('project-import-report')).toBeNull());
@@ -179,5 +180,48 @@ describe('project definitions', () => {
     await screen.findByTestId('project-import-report');
     expect(screen.queryByTestId('project-import-result')).toBeNull();
     expect(screen.getByTestId('project-import-apply')).toBeTruthy();
+  });
+
+  it('lists what must exist one per line, with the kind in words', async () => {
+    stubFetch([
+      {
+        match: /summary=true$/u,
+        body: {
+          requires: [
+            '@{identity:alimentation}',
+            '@{instance-type:D1\\}v1}',
+            '@{external-job:other/load\\/daily}',
+            '@{?secret:1}',
+          ],
+        },
+      },
+    ]);
+    render();
+    fireEvent.click(screen.getByTestId('project-export-open'));
+    const list = await screen.findByTestId('project-export-requires');
+    expect([...list.querySelectorAll('li')].map((line) => line.textContent)).toEqual([
+      'Identity: alimentation',
+      'Instance type: D1}v1',
+      'Job: other/load/daily (another project)',
+      'Secret without a name (no. 1)',
+    ]);
+  });
+
+  it('names the downloaded file after the project, an accented letter keeping its letter', async () => {
+    stubFetch([
+      { match: /summary=true$/u, body: {} },
+      { match: /\/export$/u, body: 'zip' },
+    ]);
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    URL.createObjectURL = vi.fn(() => 'blob:mock');
+    URL.revokeObjectURL = vi.fn();
+    render([], 'Entrepôt du commerce');
+    fireEvent.click(screen.getByTestId('project-export-open'));
+    fireEvent.click(await screen.findByTestId('project-export-download'));
+    await waitFor(() => expect(click).toHaveBeenCalled());
+    expect((click.mock.contexts[0] as HTMLAnchorElement).download).toBe(
+      'Entrepot-du-commerce-definitions.zip',
+    );
+    click.mockRestore();
   });
 });
