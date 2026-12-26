@@ -534,7 +534,8 @@ export function warehouseFields(
     },
     {
       name: 'privateKey',
-      kind: 'textfile',
+      kind: 'secret',
+      multiline: true,
       label: t('warehouseManage.fields.privateKey'),
       description: t('warehouseManage.fields.privateKeyHelp'),
       required: true,

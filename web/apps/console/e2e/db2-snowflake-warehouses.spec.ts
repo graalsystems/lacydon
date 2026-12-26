@@ -91,7 +91,11 @@ test.describe('DB2 and Snowflake warehouses (ADR 0094)', () => {
     await expect(page.locator('#field-password')).toHaveAttribute('type', 'password');
     await choose(page, 'authentication', 'Paire de clés');
     await expect(page.locator('#field-password')).toHaveCount(0);
-    await page.locator('#field-privateKey').fill(FAKE_KEY);
+    // Pasted: the field is a masked single line until a text of several lines reaches it.
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.evaluate((key) => navigator.clipboard.writeText(key), FAKE_KEY);
+    await page.locator('#field-privateKey').press('ControlOrMeta+v');
+    await expect(page.locator('#field-privateKey')).toHaveValue(FAKE_KEY);
     await page.locator('#field-privateKey').blur();
     await shoot(page, 'snowflake-new');
     await page.getByTestId('warehouse-form-submit').click();

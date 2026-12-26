@@ -151,6 +151,9 @@ describe('creating a warehouse', () => {
     expect(missing.success).toBe(false);
     const paths = missing.success ? [] : missing.error.issues.map((issue) => issue.path.join('.'));
     expect(paths).toEqual(['privateKey']);
+    // Masked on the screen, its lines kept.
+    const field = warehouseFields(((key: string) => key) as never).find((f) => f.name === 'privateKey');
+    expect(field).toMatchObject({ kind: 'secret', multiline: true });
     const values = { ...base, privateKey: 'dummy-key-pkcs8', password: 'not-sent' };
     expect(schema.safeParse(values).success).toBe(true);
     expect(toWarehousePayload(values)).toMatchObject({
