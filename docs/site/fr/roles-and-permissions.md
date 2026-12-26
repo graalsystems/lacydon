@@ -41,6 +41,11 @@ sur soi-même pour un job ou un workflow, liste ce que vos rôles de projet perm
 sorte que les écrans le proposent. Le partage d'un seul job ou d'un seul workflow n'en fait pas
 partie : ce droit se cherche sur l'objet lui-même ou sur l'organisation.
 
+Un rôle donné sur un seul job ou un seul workflow, avec le droit de le modifier, suffit pour
+l'enregistrer. Deux cas demandent plus : ajouter à un job un secret ou une connexion de données du projet
+prend `project/read`, et les étapes d'un workflow doivent être de celles que vous pouvez lancer vous-même
+(`run/create` sur chaque job qu'elles démarrent, par exemple).
+
 ### Les rôles personnalisés
 
 Un administrateur du locataire peut ajouter des rôles à ceux qui sont livrés, depuis l'écran

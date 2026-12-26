@@ -131,7 +131,8 @@ class ProjectRightsToldContextTest extends FullContextTest {
                 "delete from s_system.experiment where id like 'ph-experiment-%'",
                 "delete from s_system.endpoint where id like 'ph-endpoint-%'",
                 "delete from s_system.workspace where id like 'ph-workspace-%'",
-                "delete from s_system.infrastructure where id = 'ph-infrastructure'");
+                "delete from s_system.data_connection where id like 'ph-%'",
+                "delete from s_system.infrastructure where id in ('ph-infrastructure', 'ph-infrastructure-other')");
     }
 
     // --- requests ------------------------------------------------------------------------------
@@ -397,5 +398,151 @@ class ProjectRightsToldContextTest extends FullContextTest {
                 assertThat(row(table, id)).isEqualTo(finished);
             }
         }
+    }
+
+    // --- the edit right on one job or workflow, and nothing on the project ---------------------
+
+    private static final String JOB_CONTRIBUTOR = "0000-0000-0000-0009";
+
+    private static void jobOnly() {
+        member("solo");
+        resources("solo");
+        assign("solo", JOB_CONTRIBUTOR, "job", "ph-job-solo");
+        assign("solo", "ph-role-infra", "infrastructure", "ph-infrastructure");
+    }
+
+    private static void workflowOnly() {
+        member("flow");
+        resources("flow");
+        FullContext.sql("insert into s_iam.role(id, type, name, description, created, updated, metadata) values "
+                + "('ph-role-flow', 'custom', 'ph flow', 'test', now(), now(), '{}')");
+        for (String permission : List.of("/workflow/read", "/workflow/edit", "/run/create")) {
+            FullContext.sql("insert into s_iam.permission(id, role_id, permission) values ('ph-perm-flow" + permission.replace('/', '-')
+                    + "', 'ph-role-flow', '" + permission + "')");
+        }
+        assign("flow", "ph-role-flow", "workflow", "ph-wf-flow");
+        assign("flow", "ph-role-infra", "infrastructure", "ph-infrastructure");
+    }
+
+    private EntityExchangeResult<String> patchJob(String who, String... operations) {
+        return call(HttpMethod.PATCH, who, "/jobs/ph-job-" + who, "job", PATCH, "[" + String.join(",", operations) + "]");
+    }
+
+    private static String add(String path, String value) {
+        return "{\"op\":\"add\",\"path\":\"" + path + "\",\"value\":" + value + "}";
+    }
+
+    @Test
+    @Timeout(120)
+    @DisplayName("the edit right on one job or one workflow saves it, without any right on the project")
+    void editOnTheResourceAlone() {
+        jobOnly();
+        workflowOnly();
+        assertThat(call(HttpMethod.GET, "solo", "/projects/" + PROJECT, "project", null, null).getStatus().value()).isEqualTo(403);
+        for (String operation : List.of(
+                replace("/description", "\"edited\""),
+                add("/labels/team", "\"data\""),
+                add("/options/env", "{\"MODE\":\"full\"}"),
+                replace("/schedule", "{\"type\":\"cron\",\"cron_expression\":\"0 3 * * *\",\"infrastructure_id\":\"ph-infrastructure\"}"))) {
+            EntityExchangeResult<String> saved = patchJob("solo", operation);
+            assertThat(saved.getStatus().value()).as("%s: %s", operation, saved.getResponseBody()).isEqualTo(200);
+            assertThat(saved.getResponseBody()).doesNotContain("the project of tenant A", "Project A");
+        }
+        assertThat(FullContext.queryString("select description || labels::text || options::text || schedule::text from s_system.job "
+                + "where id = 'ph-job-solo'")).contains("edited", "data", "MODE", "cron_expression");
+        agrees("solo", "job", "ph-job-solo");
+
+        EntityExchangeResult<String> workflow = call(HttpMethod.PATCH, "flow", "/workflows/ph-wf-flow", "workflow", PATCH,
+                "[" + replace("/description", "\"edited\"") + "," + add("/labels/team", "\"data\"") + ","
+                        + replace("/schedule", "{\"type\":\"cron\",\"cron_expression\":\"0 3 * * *\",\"infrastructure_id\":\"ph-infrastructure\"}")
+                        + "]");
+        assertThat(workflow.getStatus().value()).as(workflow.getResponseBody()).isEqualTo(200);
+        assertThat(workflow.getResponseBody()).doesNotContain("the project of tenant A", "Project A");
+        agrees("flow", "workflow", "ph-wf-flow");
+    }
+
+    @Test
+    @Timeout(120)
+    @DisplayName("the edit right on one job brings nothing of the project into it: connection, secret, identity, target")
+    void editOnTheResourceAloneAttachesNothing() {
+        jobOnly();
+        FullContext.sql(
+                "update s_system.job set identity_id = '" + FullContext.IDENTITY_A + "' where id = 'ph-job-solo'",
+                "insert into s_system.data_connection(id, tenant_id, project_id, name, type, host, created, updated) values "
+                        + "('ph-connection', '" + TENANT + "', '" + PROJECT + "', 'ph-connection', 'hdfs', 'nn.graal.test', now(), now())",
+                "insert into s_system.infrastructure(id, tenant_id, type, location, country, name, description, target, labels, "
+                        + "created, updated, allowed_instance_types, metadata, locked) values ('ph-infrastructure-other', '" + TENANT
+                        + "', 'private', 'eu-west-3', 'FR', 'ph other', 'd', '{\"type\":\"admin\"}', '{}', now(), now(), '[]', '{}', false)");
+        String stored = "select concat_ws('|', identity_id, secrets::text, options::text, schedule::text, description) "
+                + "from s_system.job where id = 'ph-job-solo'";
+        String before = FullContext.queryString(stored);
+        Map<String, Integer> refused = new LinkedHashMap<>();
+        refused.put(add("/options/connections", "[\"ph-connection\"]"), 403);
+        refused.put(replace("/secrets", "[\"ph-secret\"]"), 403);
+        refused.put(add("/options/connection_bindings",
+                "[{\"connection_id\":\"ph-connection\",\"role\":\"source\",\"prefix\":\"SRC\"}]"), 400);
+        refused.put(replace("/identity_id", "\"c7-identity-nowhere\""), 400);
+        refused.put(replace("/schedule",
+                "{\"type\":\"cron\",\"cron_expression\":\"0 3 * * *\",\"infrastructure_id\":\"ph-infrastructure-other\"}"), 400);
+        refused.forEach((operation, status) -> {
+            EntityExchangeResult<String> response = patchJob("solo", operation);
+            assertThat(response.getStatus().value()).as("%s: %s", operation, response.getResponseBody()).isEqualTo(status);
+        });
+        assertThat(FullContext.queryString(stored)).isEqualTo(before);
+
+        // A Sqoop job names its connection in a field of its own.
+        FullContext.sql("update s_system.job set options = "
+                + "'{\"type\":\"apachesqoop\",\"instance_type\":\"Standard_Development_D1_v1\",\"command\":\"import\"}' "
+                + "where id = 'ph-job-solo'");
+        String sqoop = FullContext.queryString(stored);
+        EntityExchangeResult<String> named = patchJob("solo", add("/options/connection_id", "\"ph-connection\""));
+        assertThat(named.getStatus().value()).as(named.getResponseBody()).isEqualTo(403);
+        assertThat(FullContext.queryString(stored)).isEqualTo(sqoop);
+
+        // What the job already carries stays, and can be taken away.
+        FullContext.sql("update s_system.job set secrets = '[\"ph-secret\"]', options = "
+                + "'{\"type\":\"bash\",\"instance_type\":\"Standard_Development_D1_v1\",\"connections\":[\"ph-connection\"]}' "
+                + "where id = 'ph-job-solo'");
+        for (String operation : List.of(replace("/description", "\"edited\""), replace("/secrets", "[]"),
+                replace("/options/connections", "[]"))) {
+            EntityExchangeResult<String> saved = patchJob("solo", operation);
+            assertThat(saved.getStatus().value()).as("%s: %s", operation, saved.getResponseBody()).isEqualTo(200);
+        }
+    }
+
+    @Test
+    @Timeout(120)
+    @DisplayName("the edit right on one job keeps the connections it binds, and binds no other")
+    void editOnTheResourceAloneKeepsItsBindings() {
+        jobOnly();
+        for (String id : List.of("ph-bound", "ph-cited")) {
+            FullContext.sql("insert into s_system.data_connection(id, tenant_id, project_id, name, type, host, created, updated) values ('"
+                    + id + "', '" + TENANT + "', '" + PROJECT + "', '" + id + "', 'postgresql', 'db.graal.test', now(), now())");
+        }
+        FullContext.sql("update s_system.job set options = '{\"type\":\"bash\",\"instance_type\":\"Standard_Development_D1_v1\","
+                + "\"connections\":[\"ph-cited\"],\"connection_bindings\":[{\"connection_id\":\"ph-bound\",\"role\":\"source\","
+                + "\"prefix\":\"SRC\"}]}' where id = 'ph-job-solo'");
+        for (String operation : List.of(replace("/description", "\"edited\""), add("/options/env", "{\"MODE\":\"full\"}"),
+                replace("/options/connection_bindings/0/prefix", "\"DB\""))) {
+            EntityExchangeResult<String> saved = patchJob("solo", operation);
+            assertThat(saved.getStatus().value()).as("%s: %s", operation, saved.getResponseBody()).isEqualTo(200);
+        }
+
+        String stored = "select options::text from s_system.job where id = 'ph-job-solo'";
+        String before = FullContext.queryString(stored);
+        assertThat(before).contains("ph-bound", "DB");
+        for (String operation : List.of(
+                // Its runs would receive the credentials of a connection they only reach today.
+                replace("/options/connection_bindings/0/connection_id", "\"ph-cited\""),
+                add("/options/connection_bindings/-", "{\"connection_id\":\"ph-cited\",\"role\":\"source\",\"prefix\":\"TWO\"}"),
+                // The other rules still hold for the one it keeps.
+                replace("/options/env", "{\"DB_PASSWORD\":\"mine\"}"))) {
+            EntityExchangeResult<String> refused = patchJob("solo", operation);
+            assertThat(refused.getStatus().value()).as("%s: %s", operation, refused.getResponseBody()).isEqualTo(400);
+            assertThat(refused.getResponseBody()).contains("JOB_INVALID");
+        }
+        assertThat(FullContext.queryString(stored)).isEqualTo(before);
+
+        assertThat(patchJob("solo", replace("/options/connection_bindings", "[]")).getStatus().value()).isEqualTo(200);
     }
 }

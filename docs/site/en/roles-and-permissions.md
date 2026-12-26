@@ -41,6 +41,10 @@ yourself for a job or a workflow, lists what your project roles let you do on it
 it. Sharing one job or one workflow is not part of it: that right is looked for on the object itself or
 on the organization.
 
+A role given on one job or one workflow, with the right to edit it, is enough to save it. Two cases ask
+for more: a secret or a data connection of the project added to a job takes `project/read`, and the steps
+of a workflow must be ones you may run yourself (`run/create` on each job they start, for example).
+
 ### Custom roles
 
 A tenant administrator can add roles to the built-in ones, from the **Roles** screen or with

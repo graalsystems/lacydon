@@ -296,7 +296,8 @@ public class WorkflowManager implements WorkflowManagerInputPort {
                 ),
                 SlaValidation.verify(newWorkflow.getSla(), StandardErrorCodes.WORKFLOW_INVALID).then(graal.systems.system.domain.notifications.NotificationSecrets.refuseUnsupported(newWorkflow.getNotifications())).then(checkTasks(tenant, old.getProjectId(), old.getId(), newWorkflow.getTasks())).then(ScheduleTarget.check(this.rbacService, tenant, old.getSchedule(), newWorkflow.getSchedule(), StandardErrorCodes.WORKFLOW_INVALID)).then(Mono.zip(
                                 Mono.just(newWorkflow),
-                                this.projectManagerInputPort.findProjectById(tenant, old.getProjectId())
+                                // As for a job: the platform's own read, for the activity.
+                                this.projectRepositoryAdapter.findProjectById(tenant, old.getProjectId())
                         ))
                         .map(t2 -> {
                             t2.getT1().setUpdated(this.instantFactory.now());

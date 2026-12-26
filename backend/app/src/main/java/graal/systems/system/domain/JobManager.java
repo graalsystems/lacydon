@@ -252,8 +252,11 @@ public class JobManager implements JobManagerInputPort {
      * {@code options.env}. Any refusal: 400 {@code JOB_INVALID} naming the binding. Nothing is opened here: the
      * secrets
      * are decided at launch, under the job's IDENTITY.
+     *
+     * @param stored the job before the change, {@code null} for a new one: the connections it already binds stay
+     *               without {@code /project/read}
      */
-    Mono<Void> checkConnectionBindings(Tenant tenant, Job job) {
+    Mono<Void> checkConnectionBindings(Tenant tenant, Job stored, Job job) {
         return Mono.defer(() -> {
             List<graal.systems.system.ConnectionBinding> bindings = job == null || job.getOptions() == null ? null
                     : job.getOptions().getConnectionBindings();
@@ -272,10 +275,15 @@ public class JobManager implements JobManagerInputPort {
             Project project = new Project();
             project.setId(job.getProjectId());
             java.util.Map<String, String> userEnv = job.getOptions().getEnv();
+            java.util.Set<String> alreadyBound = boundConnections(stored);
             return Flux.range(0, bindings.size())
                     .concatMap(i -> {
                         graal.systems.system.ConnectionBinding b = bindings.get(i);
-                        return this.dataConnections.findConnectionById(tenant, project, b.getConnectionId())
+                        Mono<DataConnection> connection = alreadyBound.contains(b.getConnectionId())
+                                ? this.dataConnections.internalFindConnections(tenant, job.getProjectId())
+                                .filter(c -> b.getConnectionId().equals(c.getId())).next()
+                                : this.dataConnections.findConnectionById(tenant, project, b.getConnectionId());
+                        return connection
                                 .onErrorMap(e -> e instanceof graal.systems.core.InternalException ie && ie.getError() != null
                                                 && "UNAUTHORIZED".equals(ie.getError().getCode()),
                                         e -> graal.systems.system.ConnectionBindingRules.invalid("connection_bindings[" + i + "]: connection "
@@ -293,6 +301,14 @@ public class JobManager implements JobManagerInputPort {
                     })
                     .then();
         });
+    }
+
+    private static java.util.Set<String> boundConnections(Job job) {
+        if (job == null || job.getOptions() == null || job.getOptions().getConnectionBindings() == null) {
+            return java.util.Set.of();
+        }
+        return job.getOptions().getConnectionBindings().stream().map(graal.systems.system.ConnectionBinding::getConnectionId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
     }
 
     Mono<Void> checkDockerImage(Job job) {
@@ -684,13 +700,16 @@ public class JobManager implements JobManagerInputPort {
                         ),
                         // ADR 0109: the connections (bound, then cited) are only read AFTER the permission to edit the job
                         // (review of 2026-11-05): a reader learns nothing about a connection from a refused PATCH.
-                        checkConnectionBindings(tenant, newJob).then(checkConnections(tenant, newJob))
+                        checkConnectionBindings(tenant, oldJob, newJob).then(checkNewProjectResources(tenant, oldJob, newJob))
+                                .then(checkConnections(tenant, newJob))
                                 .then(UserLabels.verify(newJob.getMetadata(), StandardErrorCodes.JOB_INVALID)).then(SlaValidation.verify(newJob.getSla(), StandardErrorCodes.JOB_INVALID))
                                 .then(ScheduleTarget.check(this.rbacService, tenant, oldJob.getSchedule(), newJob.getSchedule(), StandardErrorCodes.JOB_INVALID))
                                 // The `ai` type was never implemented: 501, after the permission (2026-10-19).
                                 .then(graal.systems.system.domain.notifications.NotificationSecrets.refuseUnsupported(newJob.getNotifications())).then(Mono.zip(
                                         Mono.just(newJob),
-                                        this.projectManagerInputPort.findProjectById(tenant, oldJob.getProjectId())
+                                        // The platform's own read, for the activity: editing the job asks nothing of its
+                                        // project, and nothing of it is returned.
+                                        this.projectRepositoryAdapter.findProjectById(tenant, oldJob.getProjectId())
                                 ))
                                                     // TODO check that the type is not changed
                                 .map(t2 -> {
@@ -719,6 +738,31 @@ public class JobManager implements JobManagerInputPort {
                                 // The created secrets are only put on the RESPONSE, after all writes.
                                 .map(j -> graal.systems.system.domain.notifications.NotificationSecrets.reveal(j, j.getNotifications(), revealed))
                 ));
+    }
+
+    /**
+     * Bringing a secret or a connection of the project into a job takes {@code /project/read}, on top of the right to
+     * edit the job. What the job already names stays.
+     */
+    private Mono<Void> checkNewProjectResources(Tenant tenant, Job oldJob, Job newJob) {
+        return Mono.defer(() -> projectResources(oldJob).containsAll(projectResources(newJob))
+                ? Mono.<Void>empty()
+                : this.rbacService.doIfPermission(tenant, CommonActions.PROJECT, oldJob.getProjectId(),
+                CommonActions.PROJECT_READ, Mono.<Void>empty()));
+    }
+
+    private static java.util.Set<String> projectResources(Job job) {
+        java.util.Set<String> named = new java.util.HashSet<>();
+        if (job.getSecrets() != null) {
+            job.getSecrets().forEach(id -> named.add("secret " + id));
+        }
+        graal.systems.system.ConnectionBindingRules.connectionIds(job.getOptions())
+                .forEach(id -> named.add("connection " + id));
+        if (job.getOptions() instanceof graal.systems.system.SqoopOptions sqoop
+                && StringUtils.isNotBlank(sqoop.getConnectionId())) {
+            named.add("connection " + sqoop.getConnectionId().strip());
+        }
+        return named;
     }
 
     @Override
@@ -1394,7 +1438,7 @@ public class JobManager implements JobManagerInputPort {
         // MISSING_PARAMETER project_id (measured on 2026-10-21, dev/smoke/client360.sh).
         job.setProjectId(project.getId());
         java.util.Map<String, String> revealed = new java.util.concurrent.ConcurrentHashMap<>();
-        return refuseHadoopJobType(job).then(Mono.fromRunnable(() -> { HadoopAssess.normalize(job); HdfsCopy.normalize(job); IcebergMigration.normalize(job); Compare.normalize(job); KafkaMirror.normalize(job); })).then(checkMirrorStreams(tenant, job)).then(graal.systems.system.domain.notifications.NotificationSecrets.refuseUnsupported(job.getNotifications())).then(checkFileLibraryKeys(job)).then(checkSecretsNeedIdentity(job)).then(checkConnectionBindings(tenant, job)).then(checkDockerImage(tenant, job)).then(JobPlanning.checkCatchUp(job.getSchedule(), StandardErrorCodes.JOB_INVALID)).then(checkLowCodeCredentials(job)).then(checkSql(tenant, job)).then(checkIdentityUse(tenant, job.getIdentityId())).then(ScheduleTarget.check(this.rbacService, tenant, null, job.getSchedule(), StandardErrorCodes.JOB_INVALID)).then(UserLabels.verify(job.getMetadata(), StandardErrorCodes.JOB_INVALID)).then(SlaValidation.verify(job.getSla(), StandardErrorCodes.JOB_INVALID)).then(
+        return refuseHadoopJobType(job).then(Mono.fromRunnable(() -> { HadoopAssess.normalize(job); HdfsCopy.normalize(job); IcebergMigration.normalize(job); Compare.normalize(job); KafkaMirror.normalize(job); })).then(checkMirrorStreams(tenant, job)).then(graal.systems.system.domain.notifications.NotificationSecrets.refuseUnsupported(job.getNotifications())).then(checkFileLibraryKeys(job)).then(checkSecretsNeedIdentity(job)).then(checkConnectionBindings(tenant, null, job)).then(checkDockerImage(tenant, job)).then(JobPlanning.checkCatchUp(job.getSchedule(), StandardErrorCodes.JOB_INVALID)).then(checkLowCodeCredentials(job)).then(checkSql(tenant, job)).then(checkIdentityUse(tenant, job.getIdentityId())).then(ScheduleTarget.check(this.rbacService, tenant, null, job.getSchedule(), StandardErrorCodes.JOB_INVALID)).then(UserLabels.verify(job.getMetadata(), StandardErrorCodes.JOB_INVALID)).then(SlaValidation.verify(job.getSla(), StandardErrorCodes.JOB_INVALID)).then(
                 ReactiveSecurityContextHolder.getContext())
                         .map(SecurityContext::getAuthentication)
                         .flatMap(a -> Mono.deferContextual(context ->
