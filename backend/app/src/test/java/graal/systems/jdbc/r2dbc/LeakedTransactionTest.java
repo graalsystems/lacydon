@@ -15,6 +15,7 @@ import io.r2dbc.spi.Connection;
 import io.r2dbc.spi.ConnectionFactories;
 import io.r2dbc.spi.ConnectionFactory;
 import io.r2dbc.spi.ConnectionFactoryMetadata;
+import io.r2dbc.spi.R2dbcNonTransientResourceException;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,12 +25,16 @@ import org.reactivestreams.Publisher;
 import org.springframework.boot.r2dbc.autoconfigure.R2dbcProperties;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.r2dbc.core.DatabaseClient;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.ReactiveTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.reactive.TransactionContextManager;
 import org.springframework.transaction.reactive.TransactionalOperator;
 import org.springframework.transaction.support.DefaultTransactionDefinition;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import reactor.core.publisher.Mono;
 import reactor.core.publisher.Sinks;
+import reactor.test.StepVerifier;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
@@ -39,12 +44,13 @@ import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * A connection never returns to the pool inside a transaction (2026-10-15,
- * `fix/connexion-transaction-avortee`).
+ * `fix/connexion-transaction-avortee`), and it always returns (2026-12-26).
  *
  * <p>Symptom measured on the {@code guards} run of {@code main} (8e9a0703):
  * {@code SecretValueRotationContextTest} and {@code BillingCreditNoteSepaContextTest} in 500, cause
@@ -54,6 +60,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  * reads ({@code AbstractRbacService#hasAnyPermissions}: {@code flatMap(hasPermission).any(r -> r)}, which
  * cancels the reads still in progress as soon as a permission is found), cancelled during its opening, left
  * open, and the connection taken by the next request.</p>
+ *
+ * <p>Symptom measured on a running server (2026-12-26): 4 of the 10 connections of the pool lost in two hours of
+ * ordinary use, {@code idle in transaction} for PostgreSQL, their last statement {@code BEGIN READ ONLY}, and nothing in
+ * the log. The same reads, repeated: 9 of 10 lost after 11,663 of them. The cancellation had come once the
+ * {@code BEGIN} was answered and before the transaction reached its caller.</p>
  *
  * <p>Database: a {@code postgres:16-alpine} container, or the DISPOSABLE database of
  * {@code GRAAL_TEST_POSTGRES_URL} — the convention of {@code FullContext}.</p>
@@ -147,10 +158,10 @@ class LeakedTransactionTest {
 
     /**
      * A factory whose connection, once its {@code BEGIN} is executed and BEFORE the opening hands control back
-     * to the transaction manager, fires {@code trigger} (once): the exact window where a
+     * to the transaction manager, fires {@code trigger} (once): the first window where a
      * cancellation left the transaction open.
      */
-    private static ConnectionFactory cancellingDuringBegin(ConnectionFactory pool, Runnable trigger) {
+    private static ConnectionFactory runningOnceBegun(ConnectionFactory pool, Runnable trigger) {
         AtomicBoolean armed = new AtomicBoolean(true);
         return new ConnectionFactory() {
             @Override
@@ -184,7 +195,7 @@ class LeakedTransactionTest {
         ConnectionPool pool = poolOfOne();
         try {
             Sinks.One<Boolean> cancel = Sinks.one();
-            ConnectionFactory factory = cancellingDuringBegin(pool, () -> cancel.tryEmitValue(true));
+            ConnectionFactory factory = runningOnceBegun(pool, () -> cancel.tryEmitValue(true));
             // The PRODUCTION manager (R2dbcConfiguration#transactionManager).
             ReactiveTransactionManager transactions = new R2dbcConfiguration(new R2dbcProperties()).transactionManager(factory);
             DatabaseClient client = DatabaseClient.create(factory);
@@ -212,6 +223,105 @@ class LeakedTransactionTest {
         } finally {
             pool.disposeLater().block(Duration.ofSeconds(10));
         }
+    }
+
+    @Test
+    @DisplayName("a transaction cancelled between its BEGIN and its handing over gives its connection back")
+    void aTransactionThatNobodyReceivedIsRolledBack() throws Exception {
+        ConnectionPool pool = poolOfOne();
+        try {
+            AtomicBoolean begun = new AtomicBoolean();
+            Sinks.One<Boolean> cancel = Sinks.one();
+            ConnectionFactory factory = runningOnceBegun(pool, () -> begun.set(true));
+            ReactiveTransactionManager transactions = new R2dbcConfiguration(new R2dbcProperties()).transactionManager(factory);
+            DatabaseClient client = DatabaseClient.create(factory);
+
+            // Spring reads the name of the transaction once more AFTER its BEGIN, to prepare the synchronization, and
+            // before it hands the transaction over: the second window.
+            TransactionDefinition readOnly = new TransactionDefinition() {
+                @Override
+                public boolean isReadOnly() {
+                    return true;
+                }
+
+                @Override
+                public String getName() {
+                    if (begun.get()) {
+                        cancel.tryEmitValue(true);
+                    }
+                    return null;
+                }
+            };
+            Object read = TransactionalOperator.create(transactions, readOnly)
+                    .transactional(client.sql("select 1").map(row -> 1).one())
+                    .takeUntilOther(cancel.asMono())
+                    .block(Duration.ofSeconds(10));
+            assertThat(read).as("the read is indeed cancelled before any result").isNull();
+            assertThat(begun).as("and its transaction was opened").isTrue();
+
+            // The only connection of the pool. Before the fix it was taken for ever: "Connection acquisition timed out".
+            TransactionalOperator.create(transactions)
+                    .transactional(client.sql("insert into leak_transaction(brand) values ('after-handing-over')").fetch().rowsUpdated())
+                    .block(Duration.ofSeconds(10));
+            assertThat(lines("after-handing-over")).as("the following write is committed").isEqualTo(1);
+        } finally {
+            pool.disposeLater().block(Duration.ofSeconds(10));
+        }
+    }
+
+    @Test
+    @DisplayName("a caller that left while its transaction opened owes nothing, even one that is not usingWhen")
+    void aCallerThatLeftOwesNothing() throws Exception {
+        ConnectionPool pool = poolOfOne();
+        try {
+            Sinks.One<Boolean> cancel = Sinks.one();
+            ConnectionFactory factory = runningOnceBegun(pool, () -> cancel.tryEmitValue(true));
+            ReactiveTransactionManager transactions = new R2dbcConfiguration(new R2dbcProperties()).transactionManager(factory);
+
+            // usingWhen, behind TransactionalOperator and @Transactional, ends a transaction that reaches it late.
+            // A caller of the manager itself does not: a transaction is not handed over to someone who has left.
+            Object received = transactions.getReactiveTransaction(null)
+                    .contextWrite(TransactionContextManager.getOrCreateContext())
+                    .contextWrite(TransactionContextManager.getOrCreateContextHolder())
+                    .takeUntilOther(cancel.asMono())
+                    .block(Duration.ofSeconds(10));
+            assertThat(received).isNull();
+
+            DatabaseClient.create(factory).sql("insert into leak_transaction(brand) values ('after-leaving')").fetch().rowsUpdated()
+                    .block(Duration.ofSeconds(10));
+            assertThat(lines("after-leaving")).isEqualTo(1);
+        } finally {
+            pool.disposeLater().block(Duration.ofSeconds(10));
+        }
+    }
+
+    @Test
+    @DisplayName("an opening that fails tells its caller, and one that nobody asked for takes no connection")
+    void anOpeningThatFailsAndOneNobodyAskedFor() {
+        AtomicInteger connections = new AtomicInteger();
+        ConnectionFactory unreachable = new ConnectionFactory() {
+            @Override
+            public Publisher<? extends Connection> create() {
+                return Mono.defer(() -> {
+                    connections.incrementAndGet();
+                    return Mono.error(new R2dbcNonTransientResourceException("no database"));
+                });
+            }
+
+            @Override
+            public ConnectionFactoryMetadata getMetadata() {
+                return () -> "unreachable";
+            }
+        };
+        ReactiveTransactionManager transactions = new R2dbcConfiguration(new R2dbcProperties()).transactionManager(unreachable);
+
+        StepVerifier.create(transactions.getReactiveTransaction(null), 0).thenCancel().verify(Duration.ofSeconds(5));
+        assertThat(connections).as("nothing asked, nothing opened").hasValue(0);
+
+        StepVerifier.create(TransactionalOperator.create(transactions).transactional(Mono.just(1)))
+                .expectError(CannotCreateTransactionException.class)
+                .verify(Duration.ofSeconds(5));
+        assertThat(connections).hasValue(1);
     }
 
     @Test
