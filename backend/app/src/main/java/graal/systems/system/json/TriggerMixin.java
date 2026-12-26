@@ -39,6 +39,8 @@ public abstract class TriggerMixin {
     private String hookUrl;
     @JsonIgnore
     private boolean baselined;
+    @JsonIgnore
+    private boolean baselinedAll;
     @JsonProperty(value = "owner", access = JsonProperty.Access.READ_ONLY)
     private String owner;
     @JsonProperty(value = "created", access = JsonProperty.Access.READ_ONLY)

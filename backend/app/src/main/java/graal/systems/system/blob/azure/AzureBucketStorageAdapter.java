@@ -11,6 +11,8 @@ package graal.systems.system.blob.azure;
 
 import com.azure.core.credential.TokenCredential;
 import com.azure.core.http.HttpClient;
+import com.azure.core.http.rest.PagedFlux;
+import com.azure.core.http.rest.PagedResponse;
 import com.azure.core.util.BinaryData;
 import com.azure.core.util.HttpClientOptions;
 import com.azure.storage.blob.BlobContainerAsyncClient;
@@ -42,6 +44,7 @@ import graal.systems.system.File;
 import graal.systems.system.StandardErrorCodes;
 import graal.systems.system.StoredObject;
 import graal.systems.system.adapter.BucketStorageAdapter;
+import graal.systems.system.blob.ListingPages;
 import graal.systems.system.port.SecretManagerInputPort;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -123,6 +126,10 @@ public class AzureBucketStorageAdapter implements BucketStorageAdapter {
     @Value("${keycloak.issuers:}")
     private String issuers;
 
+    /** The time the storage has to answer one listing of the file triggers. */
+    @Value("${graal.system.triggers.list-timeout:PT1M}")
+    private Duration listTimeout = Duration.ofMinutes(1);
+
     @Value("${graal.buckets.azure.blob-endpoint:https://%s.blob.core.windows.net}")
     private String blobEndpoint = "https://%s.blob.core.windows.net";
 
@@ -147,6 +154,10 @@ public class AzureBucketStorageAdapter implements BucketStorageAdapter {
     // Visible for tests (Azurite, simulated Entra ID).
     void setBlobEndpoint(String blobEndpoint) {
         this.blobEndpoint = blobEndpoint;
+    }
+
+    void setListTimeout(Duration listTimeout) {
+        this.listTimeout = listTimeout;
     }
 
     void setAuthorityHost(String authorityHost) {
@@ -232,15 +243,16 @@ public class AzureBucketStorageAdapter implements BucketStorageAdapter {
 
     @Override
     public Flux<StoredObject> listObjects(Tenant tenant, Bucket bucket, String prefix, int limit) {
-        int max = Math.max(1, Math.min(1000, limit));
+        int max = Math.max(1, limit);
         return container(tenant, bucket)
                 .flatMapMany(c -> {
                     String rooted = c.key(prefix == null ? "" : prefix);
-                    // A single page (the port contract), without delimiter: recursive.
-                    return c.client().listBlobs(new ListBlobsOptions().setPrefix(rooted.isEmpty() ? null : rooted).setMaxResultsPerPage(max))
-                            .byPage()
-                            .take(1)
-                            .flatMapIterable(page -> page.getValue())
+                    // Without delimiter: recursive. Page by page, following the continuation markers until max.
+                    PagedFlux<BlobItem> blobs = c.client().listBlobs(new ListBlobsOptions()
+                            .setPrefix(rooted.isEmpty() ? null : rooted).setMaxResultsPerPage(Math.min(1000, max)));
+                    return ListingPages.<PagedResponse<BlobItem>>follow(token -> (token == null ? blobs.byPage() : blobs.byPage(token)).next(),
+                                    page -> StringUtils.trimToNull(page.getContinuationToken()), this.listTimeout)
+                            .concatMap(page -> Flux.fromIterable(page.getValue()), 0)
                             .filter(item -> !item.getName().endsWith("/"))
                             .take(max)
                             .map(item -> {

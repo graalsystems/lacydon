@@ -37,12 +37,39 @@ JSON
 graalctl api /projects/$PROJECT_ID/triggers -d @trigger-fichier.json
 ```
 
-Chaque objet déposé sous `entrant/releves/` lance un run du job. Les objets **déjà présents** à la
-création du déclencheur ne le font pas partir. Le run reçoit l'identifiant du déclencheur dans
+Chaque objet déposé sous `entrant/releves/` lance un run du job. Le run reçoit l'identifiant du déclencheur dans
 `GRAAL_TRIGGER` et la description de l'événement dans `GRAAL_TRIGGER_EVENT`.
 
 `infrastructure_id` dit où part le run ; sans lui, c'est l'infrastructure de la planification cron
 de la cible.
+
+Ce qui compte comme un nouveau fichier :
+
+- la plateforme regarde le bucket toutes les 30 secondes ; aucune notification du stockage n'est
+  nécessaire ;
+- les objets **déjà présents** à la première vérification qui suit la création du déclencheur (ou un
+  changement de bucket ou de préfixe) ne lancent rien ;
+- ensuite, un nom jamais vu lance un run, de même qu'un fichier réécrit avec un autre contenu (un autre
+  ETag) ;
+- une vérification lit les objets sous le préfixe dans l'ordre des noms, 100 000 au plus
+  (`graal.system.triggers.scan-limit`, réglé par l'exploitant de la plateforme). Les fichiers au-delà ne
+  sont pas lus et ne lancent rien tant qu'ils restent au-delà ; celui qui repasse sous la borne, parce que
+  des fichiers placés avant lui ont été retirés, compte comme nouveau. Utilisez un préfixe qui ne grossit
+  pas indéfiniment, ou déplacez les fichiers traités ;
+- une vérification lance 1 000 runs au plus par déclencheur ; les fichiers restants lancent les leurs aux
+  vérifications suivantes.
+
+Le stockage a une minute pour répondre à une vérification (`graal.system.triggers.list-timeout`).
+
+Une vérification qui échoue (stockage qui refuse, ne répond pas ou injoignable, bucket supprimé), ou qui s'arrête à la
+borne, apparaît dans les [événements du déclencheur](#4-voir-ce-quun-déclencheur-a-lancé) : une ligne par
+cause, clé `sensor:…`, avec la raison (en anglais). La ligne disparaît à la première vérification qui
+réussit.
+
+**Après une mise à jour** : les versions antérieures ne lisaient que les 1 000 premiers noms sous le préfixe, et
+jamais un bucket géré. Les fichiers qu'elles n'ont pas lus sont enregistrés à la première vérification et ne lancent
+rien : lancez vous-même le job pour ceux qui comptent encore. Seule exception, parmi les 1 000 premiers noms : un
+fichier écrit depuis que le déclencheur surveille lance son run.
 
 ## 2. À la fin d'un autre run
 
@@ -115,6 +142,10 @@ Pour suspendre un déclencheur sans le perdre :
 graalctl api -X PATCH /triggers/<TRIGGER_ID> -d '[{"op":"replace","path":"/enabled","value":false}]'
 ```
 
+L'effet est immédiat, même pendant qu'une vérification lance des runs. Un webhook est alors refusé, et un run qui
+se termine ne lance rien. Les fichiers qui arrivent entre-temps ne sont pas perdus : ils lancent leur run quand le
+déclencheur est réactivé. Pour les laisser de côté, supprimez le déclencheur et créez-le de nouveau.
+
 ## 5. Rejouer une planification sur des dates passées (backfill)
 
 Un backfill crée **un run par échéance de la planification cron** de la cible sur l'intervalle
@@ -147,7 +178,7 @@ graalctl api /jobs/$JOB_ID/backfills/$BF        # total, pending, launched, succ
 
 | Symptôme                                         | Cause                                                                                   |
 | ------------------------------------------------ | --------------------------------------------------------------------------------------- |
-| Le déclencheur sur bucket ne part pas            | Le fichier était déjà là à la création, ou il n'est pas sous `prefix`                   |
+| Le déclencheur sur bucket ne part pas            | Le fichier était déjà là à la création, ou il n'est pas sous `prefix` ; sinon lisez la ligne `sensor:…` dans les événements du déclencheur |
 | `401` sur le webhook                             | Signature calculée sur un autre corps (espaces, retour à la ligne), ou horloge décalée |
 | Le backfill est refusé                           | La cible n'a pas de planification cron, ou `end` est dans le futur                      |
 | Tous les runs du backfill traitent la même date  | Le code lit la date du jour au lieu de `GRAAL_LOGICAL_DATE`                             |

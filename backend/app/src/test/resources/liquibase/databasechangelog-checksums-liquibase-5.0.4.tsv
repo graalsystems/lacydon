@@ -331,6 +331,7 @@ s_system	updates-1.17-backfill-tables	graal	db/changelog/db.changelog-job-update
 s_system	updates-1.17-schedule-kind-catch-up	graal	db/changelog/db.changelog-job-updates-1.17-rattrapage-backfill.xml	9:9acf4b645b9836cd838c69414f5d19d7	EXECUTED
 s_system	updates-1.18-workflow-run-status-index	graal	db/changelog/db.changelog-job-updates-1.18-workflow-steps.xml	9:a606ee8a260254d43084c2677059b736	EXECUTED
 s_system	updates-1.18-workflow-run-step-table	graal	db/changelog/db.changelog-job-updates-1.18-workflow-steps.xml	9:98b64d9c050b6901156d66eb8141b9b6	EXECUTED
+s_system	updates-1.19-trigger-baselined-all	graal	db/changelog/db.changelog-job-updates-1.19-triggers.xml	9:cbc5cd32330f8e0d178efb4247ffc96b	EXECUTED
 s_system	updates-1.19-trigger-table	graal	db/changelog/db.changelog-job-updates-1.19-triggers.xml	9:698e871b3cefa07a58b955fb4683162b	EXECUTED
 s_system	updates-1.2-datawarehouse-nullable-engine-columns	graal	db/changelog/db.changelog-job-updates-1.2-datawarehouse.xml	9:44d9d998e265dc3577a42f2fb6ea471b	EXECUTED
 s_system	updates-1.2-device-trusted	graal	db/changelog/db.changelog-job-updates-1.2-devices.xml	9:f8da01e41fe3addb908272aa862a9dc2	EXECUTED

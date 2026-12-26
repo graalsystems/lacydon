@@ -37,12 +37,35 @@ JSON
 graalctl api /projects/$PROJECT_ID/triggers -d @trigger-file.json
 ```
 
-Each object dropped under `entrant/readings/` starts a run of the job. Objects **already present** when
-the trigger is created do not set it off. The run receives the trigger's identifier in
+Each object dropped under `entrant/readings/` starts a run of the job. The run receives the trigger's identifier in
 `GRAAL_TRIGGER` and the description of the event in `GRAAL_TRIGGER_EVENT`.
 
 `infrastructure_id` says where the run starts; without it, it is the infrastructure of the target's cron
 schedule.
+
+What counts as a new file:
+
+- the platform looks at the bucket every 30 seconds; no notification from the storage is needed;
+- the objects **already present** at the first check after the trigger is created (or after its bucket or
+  prefix changes) start nothing;
+- after that, a name not seen before starts one run, and so does a file written again with another content
+  (another ETag);
+- one check reads the objects under the prefix in name order, 100,000 at most
+  (`graal.system.triggers.scan-limit`, set by the operator of the platform). The files beyond are not read
+  and start nothing as long as they stay beyond; one that comes back within the limit, because files before
+  it were removed, counts as new. Use a prefix that does not grow for ever, or move processed files away;
+- one check starts 1,000 runs at most for a trigger; the files left start theirs at the next checks.
+
+The storage has one minute to answer one check (`graal.system.triggers.list-timeout`).
+
+A check that fails (storage that refuses, does not answer or cannot be reached, bucket deleted), or that stops at the limit,
+is shown in the [events of the trigger](#4-see-what-a-trigger-started): one row per cause, key
+`sensor:…`, with the reason. The row goes away at the first check that succeeds.
+
+**After an upgrade**: earlier versions read only the first 1,000 names under the prefix, and never a managed
+bucket. The files they did not read are recorded at the first check and start nothing: start the job yourself
+for those that still matter. The only exception, among the first 1,000 names: a file written since the trigger
+began to watch starts its run.
 
 ## 2. When another run ends
 
@@ -115,6 +138,10 @@ To suspend a trigger without losing it:
 graalctl api -X PATCH /triggers/<TRIGGER_ID> -d '[{"op":"replace","path":"/enabled","value":false}]'
 ```
 
+It takes effect at once, even while a check is starting runs. A webhook is then refused, and a run that ends starts
+nothing. The files that arrive meanwhile are not lost: they start their runs when the trigger is enabled again. To
+leave them out, delete the trigger and create it again.
+
 ## 5. Replay a schedule over past dates (backfill)
 
 A backfill creates **one run per occurrence of the target's cron schedule** over the requested
@@ -147,7 +174,7 @@ graalctl api /jobs/$JOB_ID/backfills/$BF        # total, pending, launched, succ
 
 | Symptom                                          | Cause                                                                                      |
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------ |
-| The bucket trigger does not start                | The file was already there when the trigger was created, or it is not under `prefix`      |
+| The bucket trigger does not start                | The file was already there when the trigger was created, or it is not under `prefix`; otherwise read the `sensor:…` row in the events of the trigger |
 | `401` on the webhook                             | Signature computed on a different body (spaces, line break), or clock skew                 |
 | The backfill is refused                          | The target has no cron schedule, or `end` is in the future                                 |
 | All the backfill's runs process the same date    | The code reads today's date instead of `GRAAL_LOGICAL_DATE`                                |

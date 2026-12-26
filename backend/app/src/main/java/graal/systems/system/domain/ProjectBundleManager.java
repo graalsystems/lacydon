@@ -102,7 +102,7 @@ public class ProjectBundleManager implements ProjectBundleInputPort {
             Kind.CONNECTION, Set.of("id", "project_id", "owner", "created", "updated", "managed"),
             Kind.JOB, Set.of("id", "project_id", "owner", "created", "updated", "scope", "bridge_id"),
             Kind.WORKFLOW, Set.of("id", "project_id", "owner", "created", "updated"),
-            Kind.TRIGGER, Set.of("id", "project_id", "owner", "created", "updated", "hook_url", "last_fired_at", "baselined", "secret"));
+            Kind.TRIGGER, Set.of("id", "project_id", "owner", "created", "updated", "hook_url", "last_fired_at", "baselined", "baselined_all", "secret"));
     private static final String SECRET_VALUE = "secret_value";
     private static final int READS_AT_ONCE = 8;
 

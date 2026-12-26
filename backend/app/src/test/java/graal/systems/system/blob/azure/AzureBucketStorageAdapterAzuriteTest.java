@@ -139,6 +139,36 @@ class AzureBucketStorageAdapterAzuriteTest {
                 .isInstanceOf(InternalException.class).hasMessageContaining("BUCKET_INVALID");
     }
 
+    @Test
+    @DisplayName("the sensor listing follows the pages past 1,000 blobs, up to the limit")
+    void listObjectsReadsEveryPage() {
+        Flux.range(0, 1005)
+                .flatMap(i -> Mono.fromRunnable(() -> direct.getBlobClient("many/%05d".formatted(i))
+                        .upload(com.azure.core.util.BinaryData.fromString("x"), true))
+                        .subscribeOn(reactor.core.scheduler.Schedulers.boundedElastic()), 16)
+                .then().block();
+        AzureBucketStorageAdapter adapter = adapter(Map.of("secret-key", KEY));
+        Bucket root = bucket("https://" + ACCOUNT + ".blob.core.windows.net/" + CONTAINER, "secret-key");
+
+        assertThat(adapter.listObjects(TENANT, root, "many/", 100_000).collectList().block()).hasSize(1005);
+        assertThat(adapter.listObjects(TENANT, root, "many/", 1002).collectList().block()).hasSize(1002);
+    }
+
+    @Test
+    @DisplayName("a storage that never answers ends the sensor listing with a refusal")
+    void aSilentStorageEndsTheListing() {
+        SecretManagerInputPort port = mock(SecretManagerInputPort.class);
+        Secret secret = new Secret();
+        secret.setData(Base64.getEncoder().encodeToString(KEY.getBytes(StandardCharsets.UTF_8)));
+        when(port.findSecretById(any(), any())).thenReturn(Mono.just(secret));
+        AzureBucketStorageAdapter adapter = new AzureBucketStorageAdapter(port, request -> Mono.never(), Clock.systemUTC());
+        adapter.setListTimeout(java.time.Duration.ofSeconds(1));
+
+        assertThatThrownBy(() -> adapter.listObjects(TENANT, bucket("https://" + ACCOUNT + ".blob.core.windows.net/" + CONTAINER, "secret-key"), "", 10)
+                .collectList().block(java.time.Duration.ofSeconds(20)))
+                .isInstanceOf(InternalException.class).hasMessageContaining("BUCKET_STORAGE_REFUSED");
+    }
+
     private static AzureBucketStorageAdapter adapter(Map<String, String> secrets) {
         SecretManagerInputPort port = mock(SecretManagerInputPort.class);
         when(port.findSecretById(any(), any())).thenReturn(Mono.empty());

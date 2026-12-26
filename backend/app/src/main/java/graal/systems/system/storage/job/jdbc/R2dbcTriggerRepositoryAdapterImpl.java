@@ -20,6 +20,8 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import static org.springframework.r2dbc.core.Parameter.fromOrEmpty;
 
@@ -69,6 +71,7 @@ public class R2dbcTriggerRepositoryAdapterImpl implements TriggerRepositoryAdapt
         t.setStatuses(StringUtils.isBlank(statuses) ? null : Arrays.asList(statuses.split(",")));
         t.setPrefix(row.get("prefix", String.class));
         t.setBaselined(Boolean.TRUE.equals(row.get("baselined", Boolean.class)));
+        t.setBaselinedAll(Boolean.TRUE.equals(row.get("baselined_all", Boolean.class)));
         t.setOwner(row.get("owner", String.class));
         t.setCreated(instant(row, "created"));
         t.setUpdated(instant(row, "updated"));
@@ -111,12 +114,16 @@ public class R2dbcTriggerRepositoryAdapterImpl implements TriggerRepositoryAdapt
                 .then(find(tenant, trigger.getId()));
     }
 
+    /** The row as it was, not the caller's copy: a round may have marked the baseline since that copy was read. */
+    private static final String SAME_SOURCE = " and source_id is not distinct from :source_id and prefix is not distinct from :prefix";
+
     @Override
     public Mono<Trigger> update(Tenant tenant, Trigger trigger) {
         return this.databaseClient.sql("update s_system.run_trigger set name = :name, description = :description, enabled = :enabled,"
                         + " target_kind = :target_kind, target_id = :target_id, infrastructure_id = :infrastructure_id,"
                         + " device_id = :device_id, source_kind = :source_kind, source_id = :source_id, statuses = :statuses,"
-                        + " prefix = :prefix, baselined = :baselined, updated = :updated where tenant_id = :tenant_id and id = :id")
+                        + " prefix = :prefix, baselined = baselined" + SAME_SOURCE + ", baselined_all = baselined_all" + SAME_SOURCE + ","
+                        + " updated = :updated where tenant_id = :tenant_id and id = :id")
                 .bind("name", trigger.getName())
                 .bind("description", fromOrEmpty(trigger.getDescription(), String.class))
                 .bind("enabled", !Boolean.FALSE.equals(trigger.getEnabled()))
@@ -128,7 +135,6 @@ public class R2dbcTriggerRepositoryAdapterImpl implements TriggerRepositoryAdapt
                 .bind("source_id", fromOrEmpty(trigger.getSourceId(), String.class))
                 .bind("statuses", fromOrEmpty(join(trigger.getStatuses()), String.class))
                 .bind("prefix", fromOrEmpty(trigger.getPrefix(), String.class))
-                .bind("baselined", trigger.isBaselined())
                 .bind("updated", utc(trigger.getUpdated()))
                 .bind("tenant_id", tenant.getId())
                 .bind("id", trigger.getId())
@@ -149,12 +155,37 @@ public class R2dbcTriggerRepositoryAdapterImpl implements TriggerRepositoryAdapt
     }
 
     @Override
-    public Mono<Void> markBaselined(String tenantId, String triggerId, Instant now) {
-        return this.databaseClient.sql("update s_system.run_trigger set baselined = true, updated = :now where tenant_id = :tenant_id and id = :id")
+    public Mono<Void> markBaselined(String tenantId, Trigger scanned, Instant now) {
+        return this.databaseClient.sql("update s_system.run_trigger set baselined = true, baselined_all = true, updated = :now"
+                        + " where tenant_id = :tenant_id and id = :id and source_id = :source_id and coalesce(prefix, '') = :prefix")
                 .bind("now", utc(now))
                 .bind("tenant_id", tenantId)
-                .bind("id", triggerId)
+                .bind("id", scanned.getId())
+                .bind("source_id", scanned.getSourceId())
+                .bind("prefix", StringUtils.defaultString(scanned.getPrefix()))
                 .then();
+    }
+
+    @Override
+    public Mono<Instant> lastBaseline(String tenantId, String triggerId) {
+        return this.databaseClient.sql("select created from s_system.run_trigger_event where tenant_id = :tenant_id and trigger_id = :trigger_id"
+                        + " and status = :status order by created desc limit 1")
+                .bind("tenant_id", tenantId)
+                .bind("trigger_id", triggerId)
+                .bind("status", TriggerEvent.BASELINE)
+                .map((row, meta) -> instant(row, "created"))
+                .one();
+    }
+
+    @Override
+    public Mono<Boolean> isUnchanged(String tenantId, Trigger read) {
+        return this.databaseClient.sql("select id from s_system.run_trigger where tenant_id = :tenant_id and id = :id and enabled and updated = :updated")
+                .bind("tenant_id", tenantId)
+                .bind("id", read.getId())
+                .bind("updated", utc(read.getUpdated()))
+                .map((row, meta) -> true)
+                .one()
+                .defaultIfEmpty(false);
     }
 
     @Override
@@ -205,9 +236,10 @@ public class R2dbcTriggerRepositoryAdapterImpl implements TriggerRepositoryAdapt
     }
 
     @Override
-    public Flux<TenantTrigger> findEnabled(String type, int limit) {
-        return this.databaseClient.sql("select * from s_system.run_trigger where type = :type and enabled order by updated limit :limit")
+    public Flux<TenantTrigger> findEnabled(String type, String afterId, int limit) {
+        return this.databaseClient.sql("select * from s_system.run_trigger where type = :type and enabled and id > :after_id order by id limit :limit")
                 .bind("type", type)
+                .bind("after_id", afterId)
                 .bind("limit", limit)
                 .map((row, meta) -> new TenantTrigger(row.get("tenant_id", String.class), trigger(row)))
                 .all();
@@ -236,6 +268,62 @@ public class R2dbcTriggerRepositoryAdapterImpl implements TriggerRepositoryAdapt
                 .bind("created", utc(event.created()))
                 .fetch().rowsUpdated()
                 .map(rows -> rows > 0);
+    }
+
+    @Override
+    public Mono<Set<String>> knownEvents(String tenantId, String triggerId, List<String> eventKeys) {
+        return this.databaseClient.sql("select event_key from s_system.run_trigger_event where tenant_id = :tenant_id and trigger_id = :trigger_id"
+                        + " and event_key = any(:event_keys)")
+                .bind("tenant_id", tenantId)
+                .bind("trigger_id", triggerId)
+                .bind("event_keys", eventKeys.toArray(String[]::new))
+                .map((row, meta) -> row.get("event_key", String.class))
+                .all()
+                .collect(Collectors.toSet());
+    }
+
+    @Override
+    public Mono<Void> rememberAll(String tenantId, String triggerId, List<String> eventKeys, String status, Instant created) {
+        return this.databaseClient.sql("insert into s_system.run_trigger_event (trigger_id, event_key, tenant_id, status, created)"
+                        + " select :trigger_id, k, :tenant_id, :status, :created from unnest(:event_keys) as k"
+                        + " on conflict (trigger_id, event_key) do nothing")
+                .bind("trigger_id", triggerId)
+                .bind("event_keys", eventKeys.toArray(String[]::new))
+                .bind("tenant_id", tenantId)
+                .bind("status", status)
+                .bind("created", utc(created))
+                .then();
+    }
+
+    @Override
+    public Mono<Void> reportSensorFailure(TriggerEvent failure) {
+        return deleteSensorRows(failure.tenantId(), failure.triggerId(), failure.eventKey())
+                .then(this.databaseClient.sql("insert into s_system.run_trigger_event (trigger_id, event_key, tenant_id, status, detail, created)"
+                                + " values (:trigger_id, :event_key, :tenant_id, :status, :detail, :created)"
+                                + " on conflict (trigger_id, event_key) do update set detail = excluded.detail, created = excluded.created")
+                        .bind("trigger_id", failure.triggerId())
+                        .bind("event_key", failure.eventKey())
+                        .bind("tenant_id", failure.tenantId())
+                        .bind("status", failure.status())
+                        .bind("detail", failure.detail())
+                        .bind("created", utc(failure.created()))
+                        .then());
+    }
+
+    @Override
+    public Mono<Void> clearSensorFailure(String tenantId, String triggerId) {
+        return deleteSensorRows(tenantId, triggerId, "");
+    }
+
+    /** Every sensor row of the trigger except {@code kept}. */
+    private Mono<Void> deleteSensorRows(String tenantId, String triggerId, String kept) {
+        return this.databaseClient.sql("delete from s_system.run_trigger_event where tenant_id = :tenant_id and trigger_id = :trigger_id"
+                        + " and starts_with(event_key, :prefix) and event_key <> :kept")
+                .bind("tenant_id", tenantId)
+                .bind("trigger_id", triggerId)
+                .bind("prefix", TriggerEvent.SENSOR_PREFIX)
+                .bind("kept", kept)
+                .then();
     }
 
     @Override
