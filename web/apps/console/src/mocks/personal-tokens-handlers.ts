@@ -53,6 +53,11 @@ export function personalTokenHandlers() {
     http.post(route('/me/tokens'), async ({ request }) => {
       if (!on()) return off();
       const body = (await request.json()) as { name: string; scopes: string[]; days?: number };
+      if ((body.days ?? 30) > 90)
+        return HttpResponse.json(
+          { code: 'PERSONAL_TOKEN_INVALID', message: 'Personal token invalid: days: 1 to 90' },
+          { status: 400 },
+        );
       const token: Token = {
         id: `pt_${tokens.length + 1}`,
         name: body.name,

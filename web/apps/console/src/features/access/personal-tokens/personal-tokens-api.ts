@@ -77,10 +77,26 @@ export function tokenState(token: PersonalToken, now: Date): TokenState {
   return new Date(token.expires).getTime() > now.getTime() ? 'active' : 'expired';
 }
 
+/**
+ * The longest lifetime of this installation, in days. The API says it nowhere but in the refusal of a longer
+ * one (`Personal token invalid: days: 1 to 90`).
+ */
+export function longestLifetime(error: unknown): number | undefined {
+  if (!(error instanceof ApiError) || error.code !== 'PERSONAL_TOKEN_INVALID') return undefined;
+  const body = (typeof error.body === 'object' && error.body !== null ? error.body : {}) as {
+    message?: unknown;
+    reason?: unknown;
+  };
+  const found = /days: 1 to (\d+)/u.exec(`${String(body.message)} ${String(body.reason)}`)?.[1];
+  return found ? Number(found) : undefined;
+}
+
 /** The text of a refused gesture: never the backend's English `message`. */
 export function personalTokenFailure(t: TFunction, error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'PERSONAL_TOKEN_LIMIT') return t('personalTokens.errors.limit');
+    const most = longestLifetime(error);
+    if (most !== undefined) return t('personalTokens.errors.lifetime', { count: most });
     if (error.code === 'PERSONAL_TOKEN_INVALID') return t('personalTokens.errors.invalid');
     if (error.code === 'PERSONAL_TOKEN_BROWSER_ONLY') return t('personalTokens.errors.browserOnly');
   }

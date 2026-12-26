@@ -147,6 +147,37 @@ describe('personal tokens', () => {
     expect(screen.queryByText(VALUE)).toBeNull();
   });
 
+  it('says the longest lifetime once a longer one is refused', async () => {
+    const calls = fakeApi([]);
+    const answer = fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
+        init?.method === 'POST'
+          ? Promise.resolve(
+              new Response(
+                JSON.stringify({
+                  code: 'PERSONAL_TOKEN_INVALID',
+                  message: 'Personal token invalid: days: 1 to 90',
+                }),
+                { status: 400, headers: { 'Content-Type': 'application/vnd.graal.systems.v1.error+json' } },
+              ),
+            )
+          : answer(input, init),
+      ),
+    );
+    renderWithProviders(<MyTokensSection tenantId={TENANT} />);
+    fireEvent.change(await screen.findByTestId('personal-token-name'), { target: { value: 'laptop' } });
+    expect(screen.queryByTestId('personal-token-longest')).toBeNull();
+    fireEvent.change(screen.getByTestId('personal-token-days'), { target: { value: '365' } });
+    fireEvent.click(screen.getByTestId('personal-token-create'));
+    const hint = await screen.findByTestId('personal-token-longest');
+    expect(hint.textContent).toBe('A token lasts 90 days at most.');
+    expect(screen.getByTestId('personal-token-error').textContent).toBe('Lifetime refused: 90 days at most.');
+    expect(screen.getByTestId('personal-token-days').getAttribute('max')).toBe('90');
+    expect(calls.length).toBeGreaterThan(0);
+  });
+
   it('revokes only after a confirmation', async () => {
     const calls = fakeApi([TOKEN]);
     renderWithProviders(<MyTokensSection tenantId={TENANT} />);

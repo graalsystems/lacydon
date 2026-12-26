@@ -10,6 +10,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { SecretOnce } from '../tokens/token-reveal';
 import {
   createOwnToken,
+  longestLifetime,
   ownTokensQuery,
   personalTokenFailure,
   personalTokenKeys,
@@ -112,7 +113,10 @@ function CreateToken({ tenantId, onCreated }: { tenantId: string; onCreated: (sh
   const daysId = useId();
   const [name, setName] = useState('');
   const [days, setDays] = useState(String(DEFAULT_DAYS));
+  // Known once a longer lifetime was refused, and kept while the person corrects it.
+  const [longest, setLongest] = useState<number>();
   const create = useMutation({
+    onError: (error) => setLongest((known) => longestLifetime(error) ?? known),
     mutationFn: async () => {
       const created = await createOwnToken({
         name: name.trim(),
@@ -152,6 +156,8 @@ function CreateToken({ tenantId, onCreated }: { tenantId: string; onCreated: (sh
           id={daysId}
           type="number"
           min={1}
+          max={longest}
+          aria-describedby={longest ? `${daysId}-longest` : undefined}
           step={1}
           value={days}
           onChange={(event) => setDays(event.target.value)}
@@ -163,6 +169,15 @@ function CreateToken({ tenantId, onCreated }: { tenantId: string; onCreated: (sh
         {t('personalTokens.create')}
       </Button>
       <p className="w-full text-2xs text-muted-foreground">{t('personalTokens.scopeHint')}</p>
+      {longest !== undefined && (
+        <p
+          id={`${daysId}-longest`}
+          className="w-full text-2xs text-muted-foreground"
+          data-testid="personal-token-longest"
+        >
+          {t('personalTokens.longest', { count: longest })}
+        </p>
+      )}
       {create.error && (
         <p className="w-full text-control text-danger-text" role="alert" data-testid="personal-token-error">
           {personalTokenFailure(t, create.error)}

@@ -25,7 +25,11 @@ export const personalTokensFr = {
     'Révoquer « {{name}} » ? Les programmes qui l’utilisent seront refusés. Cette action est définitive.',
   ofUserTitle: 'Jetons personnels',
   ofUserDescription: 'Noms et dates des jetons de cette personne. Leur valeur n’est conservée nulle part.',
+  longest_one: 'Un jeton dure {{count}} jour au plus.',
+  longest_other: 'Un jeton dure {{count}} jours au plus.',
   errors: {
+    lifetime_one: 'Durée refusée : {{count}} jour au plus.',
+    lifetime_other: 'Durée refusée : {{count}} jours au plus.',
     limit: 'Nombre maximal de jetons actifs atteint : révoquez-en un d’abord.',
     invalid: 'Nom ou durée refusés. La durée maximale est fixée par l’installation.',
     browserOnly: 'Les jetons ne se gèrent que depuis votre propre session, dans votre organisation.',

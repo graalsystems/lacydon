@@ -27,7 +27,11 @@ export const personalTokensEn: DeepStrings<typeof personalTokensFr> = {
   confirm: 'Revoke “{{name}}”? Programs that use it will be refused. This cannot be undone.',
   ofUserTitle: 'Personal tokens',
   ofUserDescription: 'Names and dates of this person’s tokens. Their value is kept nowhere.',
+  longest_one: 'A token lasts {{count}} day at most.',
+  longest_other: 'A token lasts {{count}} days at most.',
   errors: {
+    lifetime_one: 'Lifetime refused: {{count}} day at most.',
+    lifetime_other: 'Lifetime refused: {{count}} days at most.',
     limit: 'Maximum number of active tokens reached: revoke one first.',
     invalid: 'Name or lifetime refused. The installation sets the longest lifetime.',
     browserOnly: 'Tokens are managed only from your own session, in your own organization.',
