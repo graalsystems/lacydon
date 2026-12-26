@@ -58,7 +58,8 @@
 #  19. the paths beside the console on Traefik (`ingress.exactPathAnnotations`): /push and /mqtt reach their server, and
 #      no prefix takes the pages of an organization whose name begins like it.
 #  20. the `preflight-secrets` guards, run as they are rendered: each receives the keys it checks and no other, names
-#      the missing one, prints no value.
+#      the missing one, prints no value. And the Secret INSTALL.md has you create passes the one of graal-api, without a
+#      key that no pod reads.
 #
 # TWO PROFILES, each rendered and checked (audit 2026-09-28 §1.13, R3.3):
 #   - operator: `values-dev.yaml`, `values-prod.yaml` (VirtualServer,
@@ -1071,12 +1072,50 @@ for d in yaml.safe_load_all(sys.stdin):
                     sys.exit(f"{pod}: without {k}, the guard answers {run(env)}")
         if run({}) != (1, sorted(keys)):
             sys.exit(f"{pod}: without any key, the guard answers {run({})}")
+        if pod == "graal-api":
+            guide = open("INSTALL.md").read()
+            command = guide.split("create secret generic graal-secrets", 1)[1].split("```", 1)[0]
+            forgotten = [k for k in keys if f"--from-literal={k}=" not in command or f"`{k}`" not in guide]
+            if forgotten:
+                sys.exit(f"INSTALL.md: a Secret made as the guide says stops graal-api, without {forgotten}")
+            if f"the {len(keys)} required keys are present" not in guide:
+                sys.exit(f"INSTALL.md: the guide does not announce {len(keys)} keys")
         seen.append(f"{pod} ({len(keys)})")
 names = " ".join(seen)
 if not all(p in names for p in ("graal-api", "trino", "polaris", "mlflow")):
     sys.exit(f"guards found: {names}")
-print("  each one receives the keys it checks, names the missing one and prints no value: " + ", ".join(seen))' \
+print("  each one receives the keys it checks, names the missing one and prints no value: " + ", ".join(seen))
+print("  the Secret INSTALL.md has you create holds all those of graal-api")' \
     || fail "graal: a preflight-secrets guard (see above)"
+  # The other way round: a key the guide names and no pod reads is one its reader sets for nothing.
+  if [[ " ${CHARTS[*]} " == *" keycloak "* ]]; then
+    { helm template graal deploy/graal --namespace graal -f deploy/graal/values-vanilla.example.yaml "${sets[@]}" --set-string api.smtp.auth=true
+      echo "---"
+      helm template keycloak deploy/keycloak --namespace graal -f deploy/keycloak/values-vanilla.example.yaml; } | python3 -c '
+import re, sys, yaml
+read, checked = set(), set()
+def walk(o):
+    if isinstance(o, dict):
+        ref = o.get("secretKeyRef")
+        if isinstance(ref, dict) and ref.get("name") == "graal-secrets":
+            read.add(ref["key"])
+        if o.get("name") == "preflight-secrets":
+            checked.update(re.search(r"for k in (.*); do", o["command"][-1]).group(1).split())
+        o = list(o.values())
+    for v in o if isinstance(o, list) else []:
+        walk(v)
+for d in yaml.safe_load_all(sys.stdin):
+    walk(d)
+guide = open("INSTALL.md").read().split("### 4.2 ", 1)[1].split("### 4.3 ", 1)[0]
+rows = [line.split("|")[1] for line in guide.splitlines() if line.startswith("| `")]
+named = {k for row in rows for k in re.findall("`([A-Z0-9_]+)`", row)} | set(re.findall("--from-literal=([A-Z0-9_]+)=", guide))
+if len(named) < 12 or not named <= read:
+    sys.exit(f"INSTALL.md: no pod reads {sorted(named - read)} ({len(named)} keys named)")
+if not {"SMTP_USERNAME", "SMTP_PASSWORD"} <= checked:
+    sys.exit("graal-api: with api.smtp.auth, the guard does not ask for the account of the relay")
+print(f"  and the {len(named)} keys it names are read by a pod")' \
+      || fail "INSTALL.md: a key of the application Secret (see above)"
+  fi
 fi
 if [[ " ${CHARTS[*]} " == *" keycloak "* ]]; then
   echo "══ keycloak: additional console URLs of the admin realm (urls.consoleAliases)"

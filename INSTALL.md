@@ -136,9 +136,13 @@ in `backend/ENV.md`.
 | `S3_ADMIN_ACCESS_KEY_ID`, `S3_ADMIN_SECRET_ACCESS_KEY` | yes | object storage administration account (creates the tenant buckets) |
 | `GRAAL_SECRETS_SALT_KEY` | yes — **change it only by rotation** | root key for the encryption of tenant secrets (≥ 32 characters). REPLACING it without a rotation makes everything sealed with it unreadable: generate it once, back it up outside the cluster, and change it only while keeping the old one in `GRAAL_SECRETS_PREVIOUS_SALT_KEYS` until the rotation is complete (ADR 0039) |
 | `GRAAL_SECRETS_PREVIOUS_SALT_KEYS` | no | PREVIOUS roots of `GRAAL_SECRETS_SALT_KEY`, comma-separated, for the duration of a rotation (ADR 0039, `enc:v2` format): removed once `GET /secrets-rotation` returns `complete: true`. Absent = no rotation in progress |
-| `KEYCLOAK_PROXY_COOKIE_SECRET` | no | session key of the workspaces (16, 24 or 32 bytes) |
+| `ALTCHA_HMAC_KEY` | yes | key that signs the challenge a browser solves to open a support ticket without an account (≥ 32 characters) |
+| `WORKSPACE_SESSION_KEY` | no | session key of the workspaces (≥ 16 bytes, 32 recommended). Absent: opening a workspace answers 501 |
 | `KEYCLOAK_FEDERATED_CLIENT_ID` | no | id of the federation client |
 | `SMTP_USERNAME`, `SMTP_PASSWORD` | if `api.smtp.auth: "true"` | SMTP relay account |
+
+Trino, Polaris and MLflow, which the vanilla profile leaves off, each ask for keys of their own: `backend/ENV.md` names
+them, and their pods name a missing one the way `graal-api` does.
 
 With `--set api.saltKeyFrom=external`, the two `GRAAL_SECRETS_*SALT_KEY*` rows do not apply: the chart neither mounts nor requires them, and something else must give the root to `graal-api` (ADR 0142).
 
@@ -154,12 +158,14 @@ kubectl -n graal create secret generic graal-secrets \
   --from-literal=S3_ADMIN_ACCESS_KEY_ID='<S3 admin account>' \
   --from-literal=S3_ADMIN_SECRET_ACCESS_KEY='<S3 admin secret>' \
   --from-literal=GRAAL_SECRETS_SALT_KEY="$(openssl rand -hex 16)" \
-  --from-literal=KEYCLOAK_PROXY_COOKIE_SECRET="$(openssl rand -hex 16)"
+  --from-literal=ALTCHA_HMAC_KEY="$(r)" \
+  --from-literal=WORKSPACE_SESSION_KEY="$(openssl rand -base64 32)"
 ```
 
 A missing required key (or one equal to the string `<no value>`) **stops** the `graal-api` pod in
 `Init:Error`: the `preflight-secrets` init container names it in its log
-(`kubectl -n graal logs deploy/graal-api -c preflight-secrets`), without ever printing its value.
+(`kubectl -n graal logs deploy/graal-api -c preflight-secrets`), without ever printing its value. It says the same when
+the Secret itself is missing.
 
 ### 4.3 The PostgreSQL database and its two Secrets
 
@@ -256,7 +262,7 @@ the token issuer; a mismatch yields a 401 with no visible cause on the API side.
 ```sh
 kubectl -n graal get pods                       # 4 pods 1/1 Ready: graal-api, graal-lowcode, graal-console, graal-keycloak-0
 kubectl -n graal get ingress                    # graal-app-ingress (app.<domain>), graal-keycloak-ingress (identity.<domain>)
-kubectl -n graal logs deploy/graal-api -c preflight-secrets   # "the 9 required keys are present"
+kubectl -n graal logs deploy/graal-api -c preflight-secrets   # "the 10 required keys are present"
 
 kubectl -n graal port-forward svc/graal-api-svc 8088:80 &
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8088/actuator/health          # 200
