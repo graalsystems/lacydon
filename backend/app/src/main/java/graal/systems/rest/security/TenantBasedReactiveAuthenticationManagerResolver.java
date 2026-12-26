@@ -346,11 +346,11 @@ public class TenantBasedReactiveAuthenticationManagerResolver implements Reactiv
         } else {
             // Spring Framework 7: HttpHeaders no longer implements MultiValueMap,
             // containsKey(Object) disappeared in favor of containsHeader(String).
-            if (!exchange.getRequest().getHeaders().containsHeader(TenantUtils.X_TENANT_ID)) {
+            tenantId = exchange.getRequest().getHeaders().getFirst(TenantUtils.X_TENANT_ID);
+            if (tenantId == null || tenantId.isBlank()) {
                 log.info("Missing tenant header");
-                return Mono.error(SharedErrorCodes.UNKNOWN.wrapAsException());
+                return Mono.error(SharedErrorCodes.MISSING_PARAMETER.wrapAsException("header('X-Tenant')"));
             }
-            tenantId = exchange.getRequest().getHeaders().get(TenantUtils.X_TENANT_ID).get(0);
         }
         String authorization = exchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
         if (authorization == null) {
