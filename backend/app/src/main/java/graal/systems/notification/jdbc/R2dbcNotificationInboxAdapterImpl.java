@@ -9,6 +9,7 @@ package graal.systems.notification.jdbc;
 
 import graal.systems.notification.Notification;
 import graal.systems.notification.adapter.NotificationInboxAdapter;
+import io.r2dbc.spi.Readable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.stereotype.Service;
@@ -43,11 +44,11 @@ public class R2dbcNotificationInboxAdapterImpl implements NotificationInboxAdapt
     public Mono<Long> append(String tenantId, Notification notification, int keep) {
         // In-memory serialization, nothing blocking: Mono.defer, not fromCallable.
         return Mono.defer(() -> Mono.just(this.objectMapper.writeValueAsString(notification)))
-                .flatMap(payload -> this.databaseClient.sql("""
-                                insert into s_notification.notification (tenant_id, recipient, payload, created)
-                                values (:tenant_id, :recipient, :payload, :created)
+                .flatMap(payload -> withLink(this.databaseClient.sql("""
+                                insert into s_notification.notification (tenant_id, recipient, payload, created, link)
+                                values (:tenant_id, :recipient, :payload, :created, :link)
                                 returning seq
-                                """)
+                                """), notification.getLink())
                         .bind("tenant_id", tenantId)
                         .bind("recipient", notification.getTo())
                         .bind("payload", payload)
@@ -69,32 +70,38 @@ public class R2dbcNotificationInboxAdapterImpl implements NotificationInboxAdapt
                         .thenReturn(seq));
     }
 
+    private static DatabaseClient.GenericExecuteSpec withLink(DatabaseClient.GenericExecuteSpec spec, String link) {
+        return link == null ? spec.bindNull("link", String.class) : spec.bind("link", link);
+    }
+
     @Override
     public Flux<Notification> latest(String recipient, int limit) {
         return this.databaseClient.sql("""
-                        select payload from (
-                            select seq, payload from s_notification.notification
+                        select payload, created, link from (
+                            select seq, payload, created, link from s_notification.notification
                             where recipient = :recipient
                             order by seq desc limit :limit
                         ) recentes order by seq asc
                         """)
                 .bind("recipient", recipient)
                 .bind("limit", limit)
-                .map((row, meta) -> row.get("payload", String.class))
-                .all()
-                .map(this::read);
+                .map((row, meta) -> read(row))
+                .all();
     }
 
     @Override
     public Mono<Notification> find(long seq) {
-        return this.databaseClient.sql("select payload from s_notification.notification where seq = :seq")
+        return this.databaseClient.sql("select payload, created, link from s_notification.notification where seq = :seq")
                 .bind("seq", seq)
-                .map((row, meta) -> row.get("payload", String.class))
-                .one()
-                .map(this::read);
+                .map((row, meta) -> read(row))
+                .one();
     }
 
-    private Notification read(String payload) {
-        return this.objectMapper.readValue(payload, Notification.class);
+    /** The document as sent, plus what the table holds: the time of writing and the link. */
+    private Notification read(Readable row) {
+        Notification notification = this.objectMapper.readValue(row.get("payload", String.class), Notification.class);
+        notification.setCreated(row.get("created", LocalDateTime.class).toInstant(ZoneOffset.UTC));
+        notification.setLink(row.get("link", String.class));
+        return notification;
     }
 }

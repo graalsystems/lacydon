@@ -48,6 +48,17 @@ public class NotificationHandler {
     }
 
     public Mono<ServerResponse> findNotifications(ServerRequest request) {
+        String raw = request.queryParam("size").orElse(String.valueOf(NotificationManagerInputPort.DEFAULT_SIZE));
+        int size;
+        try {
+            size = Integer.parseInt(raw);
+        } catch (NumberFormatException e) {
+            size = 0;
+        }
+        if (size < 1 || size > NotificationManagerInputPort.INBOX_DEPTH) {
+            return Mono.error(SharedErrorCodes.WRONG_TYPE_PARAMETER.wrapAsException("size", "integer from 1 to 100", raw));
+        }
+        int asked = size;
         return ReactiveSecurityContextHolder.getContext()
                 .map(SecurityContext::getAuthentication)
                 .flatMap(a -> {
@@ -56,7 +67,7 @@ public class NotificationHandler {
                     if (AuthenticationType.USER.equals(authentication.getType())) {
                         return this.tenantWebArgumentResolver.getTenant(request)
                                 .flatMap(tenant ->
-                                        this.notificationManagerInputPort.findNotificationsByUser(tenant, authentication.getUser().getId())
+                                        this.notificationManagerInputPort.findNotificationsByUser(tenant, authentication.getUser().getId(), asked)
                                                 .collectList()
                                                 .flatMap(m -> ServerResponse.ok()
                                                         .contentType(Constants.DATA_NOTIFICATION)

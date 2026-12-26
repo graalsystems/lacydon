@@ -28,9 +28,11 @@ import reactor.core.publisher.Sinks;
 import reactor.util.retry.Retry;
 
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Pattern;
 
 /**
  * A user's notifications: their inbox ({@code GET /notifications}) and the stream pushed on
@@ -62,8 +64,10 @@ public class NotificationManager implements NotificationManagerInputPort {
     /** The broadcast channel between replicas: {@code <seq>:<recipient>}. */
     public static final String CHANNEL = "graal_notification";
 
-    /** Depth of the inbox per recipient. The cap of ten is inherited, arbitrary. */
-    static final int MAX_NOTIFICATIONS_PER_USER = 10;
+    private static final int MAX_LINK_LENGTH = 500;
+
+    /** A path segment that a browser reads as "here" or "one level up", written plainly or encoded. */
+    private static final Pattern DOT_SEGMENT = Pattern.compile("(?i)(\\.|%2e){1,2}");
 
     private final NotificationInboxAdapter inbox;
     private final ReplicaBus bus;
@@ -103,7 +107,12 @@ public class NotificationManager implements NotificationManagerInputPort {
             log.warn("Notification without a recipient ignored");
             return Mono.empty();
         }
-        return this.inbox.append(tenant.getId(), notification, MAX_NOTIFICATIONS_PER_USER)
+        if (notification.getLink() != null && !isConsolePath(notification.getLink())) {
+            // The value is not logged: it is the sender's content.
+            log.warn("Notification link dropped: not a path of the console");
+            notification.setLink(null);
+        }
+        return this.inbox.append(tenant.getId(), notification, INBOX_DEPTH)
                 .flatMap(seq -> this.bus.publish(CHANNEL, seq + ":" + notification.getTo())
                         // The notification is in the inbox: a broken channel does not fail the send.
                         .onErrorResume(e -> {
@@ -111,6 +120,19 @@ public class NotificationManager implements NotificationManagerInputPort {
                             return Mono.empty();
                         }))
                 .then();
+    }
+
+    /**
+     * Whether {@code link} stays inside the organization once the console puts its prefix before it:
+     * one leading {@code /}, so no scheme and no other host, and no way up.
+     */
+    static boolean isConsolePath(String link) {
+        if (link.length() > MAX_LINK_LENGTH || !link.startsWith("/") || link.startsWith("//")
+                || link.indexOf('\\') >= 0 || link.chars().anyMatch(Character::isISOControl)) {
+            return false;
+        }
+        String path = link.split("[?#]", 2)[0];
+        return Arrays.stream(path.split("/")).noneMatch(segment -> DOT_SEGMENT.matcher(segment).matches());
     }
 
     /** A channel message: push the notification if a local websocket is waiting for its recipient. */
@@ -155,7 +177,7 @@ public class NotificationManager implements NotificationManagerInputPort {
     }
 
     @Override
-    public Flux<Notification> findNotificationsByUser(Tenant tenant, String userId) {
-        return this.inbox.latest(userId, MAX_NOTIFICATIONS_PER_USER);
+    public Flux<Notification> findNotificationsByUser(Tenant tenant, String userId, int size) {
+        return this.inbox.latest(userId, size);
     }
 }

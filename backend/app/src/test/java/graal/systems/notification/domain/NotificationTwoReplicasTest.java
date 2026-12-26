@@ -20,6 +20,7 @@ import reactor.core.Disposable;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -99,6 +100,27 @@ class NotificationTwoReplicasTest {
     }
 
     @Test
+    @DisplayName("the time of writing and the link come back from the table, pushed and read alike")
+    void timeAndLinkOnBothPaths() throws Exception {
+        List<Notification> pushed = new CopyOnWriteArrayList<>();
+        Disposable websocket = b.manager().streamNotificationsByUser(tenant(), "elise").subscribe(pushed::add);
+        Notification sent = notification("elise", "linked");
+        sent.setLink("/projects/p/jobs/j/runs/r");
+        sent.setCreated(Instant.parse("2000-01-01T00:00:00Z"));
+        Instant before = Instant.now().minusSeconds(2);
+
+        a.manager().sendNotification(tenant(), sent).block(Duration.ofSeconds(10));
+
+        await("pushed", Duration.ofSeconds(10), () -> !pushed.isEmpty());
+        Notification read = b.manager().findNotificationsByUser(tenant(), "elise", 20).blockLast(Duration.ofSeconds(10));
+        assertThat(List.of(pushed.getFirst(), read)).allSatisfy(n -> {
+            assertThat(n.getLink()).isEqualTo("/projects/p/jobs/j/runs/r");
+            assertThat(n.getCreated()).isBetween(before, Instant.now().plusSeconds(2));
+        });
+        websocket.dispose();
+    }
+
+    @Test
     @DisplayName("a client of B does not receive the notifications of another recipient")
     void onlyTheRecipient() throws Exception {
         List<Notification> clientDeB = new CopyOnWriteArrayList<>();
@@ -114,16 +136,16 @@ class NotificationTwoReplicasTest {
     }
 
     @Test
-    @DisplayName("the inbox is shared: written by A, read by B, bounded to the ten most recent")
+    @DisplayName("the inbox is shared: written by A, read by B, bounded to the hundred most recent")
     void inboxIsSharedAndBounded() {
-        for (int i = 1; i <= 13; i++) {
+        for (int i = 1; i <= 103; i++) {
             (i % 2 == 0 ? a : b).manager().sendNotification(tenant(), notification("diane", "message " + i)).block(Duration.ofSeconds(10));
         }
-        List<Notification> readByB = b.manager().findNotificationsByUser(tenant(), "diane").collectList().block(Duration.ofSeconds(10));
-        List<Notification> readByA = a.manager().findNotificationsByUser(tenant(), "diane").collectList().block(Duration.ofSeconds(10));
+        List<Notification> readByB = b.manager().findNotificationsByUser(tenant(), "diane", 100).collectList().block(Duration.ofSeconds(10));
+        List<Notification> readByA = a.manager().findNotificationsByUser(tenant(), "diane", 100).collectList().block(Duration.ofSeconds(10));
 
         assertThat(readByB).extracting(Notification::getSubject)
-                .containsExactlyElementsOf(java.util.stream.IntStream.rangeClosed(4, 13).mapToObj(i -> "message " + i).toList());
+                .containsExactlyElementsOf(java.util.stream.IntStream.rangeClosed(4, 103).mapToObj(i -> "message " + i).toList());
         assertThat(readByA).extracting(Notification::getSubject).isEqualTo(readByB.stream().map(Notification::getSubject).toList());
     }
 }

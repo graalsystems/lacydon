@@ -285,46 +285,47 @@ public class NotificationBridges {
         return new graal.systems.system.adapter.NotificationRepositoryAdapter() {
             @Override
             public Mono<Void> startedJobRun(Tenant tenant, String userId, Job job, JobRun run) {
-                return notify(tenant, userId, "success", "Job started!",
+                return notify(tenant, userId, jobLink(job, run), "success", "Job started!",
                         "Run " + run.getId() + " for job " + job.getName() + " has started");
             }
 
             @Override
             public Mono<Void> completeJobRun(Tenant tenant, String userId, Job job, JobRun run) {
-                return notify(tenant, userId, "success", "Job completed!",
+                return notify(tenant, userId, jobLink(job, run), "success", "Job completed!",
                         "Run " + run.getId() + " for job " + job.getName() + " is completed");
             }
 
             @Override
             public Mono<Void> failedJobRun(Tenant tenant, String userId, Job job, JobRun run) {
-                return notify(tenant, userId, "failed", "Job failed!",
+                return notify(tenant, userId, jobLink(job, run), "failed", "Job failed!",
                         "Run " + run.getId() + " for job " + job.getName() + " has failed");
             }
 
             @Override
             public Mono<Void> startedWorkflowRun(Tenant tenant, String userId, Workflow workflow, WorkflowRun run) {
-                return notify(tenant, userId, "success", "Workflow started!",
+                return notify(tenant, userId, workflowLink(workflow, run), "success", "Workflow started!",
                         "Run " + run.getId() + " for workflow " + workflow.getName() + " has started");
             }
 
             @Override
             public Mono<Void> completeWorkflowRun(Tenant tenant, String userId, Workflow workflow, WorkflowRun run) {
-                return notify(tenant, userId, "success", "Workflow completed!",
+                return notify(tenant, userId, workflowLink(workflow, run), "success", "Workflow completed!",
                         "Run " + run.getId() + " for workflow " + workflow.getName() + " is completed");
             }
 
             @Override
             public Mono<Void> failedWorkflowRun(Tenant tenant, String userId, Workflow workflow, WorkflowRun run) {
-                return notify(tenant, userId, "failed", "Workflow failed!",
+                return notify(tenant, userId, workflowLink(workflow, run), "failed", "Workflow failed!",
                         "Run " + run.getId() + " for workflow " + workflow.getName() + " has failed");
             }
 
-            private Mono<Void> notify(Tenant tenant, String userId, String icon, String subject, String body) {
+            private Mono<Void> notify(Tenant tenant, String userId, String link, String icon, String subject, String body) {
                 Notification notification = new Notification();
                 notification.setIcon(icon);
                 notification.setBody(body);
                 notification.setSubject(subject);
                 notification.setTo(userId);
+                notification.setLink(link);
                 log.debug("Create notification {}", notification);
                 return Mono.defer(() -> sendNotification(tenant, notification))
                         .onErrorResume(ex -> {
@@ -333,5 +334,23 @@ public class NotificationBridges {
                         });
             }
         };
+    }
+
+    // The console's routes under /$tenant. A job without a project keeps the older address, which
+    // finds the project; a workflow run has no such address.
+
+    private static String jobLink(Job job, JobRun run) {
+        if (job.getId() == null || run.getId() == null) {
+            return null;
+        }
+        String project = job.getProjectId() == null ? "" : "/projects/" + job.getProjectId();
+        return project + "/jobs/" + job.getId() + "/runs/" + run.getId();
+    }
+
+    private static String workflowLink(Workflow workflow, WorkflowRun run) {
+        if (workflow.getProjectId() == null || workflow.getId() == null || run.getId() == null) {
+            return null;
+        }
+        return "/projects/" + workflow.getProjectId() + "/workflows/" + workflow.getId() + "/runs/" + run.getId();
     }
 }

@@ -154,6 +154,7 @@ s_meta	meta-0.1-table-tag	graal	db/changelog/db.changelog-meta-updates-0.1-gouve
 s_notification	init-verification-1-table	Vincent DEVILLERS	db/changelog/db.changelog-notification-init.xml	9:d71c9cd1a98942dbf97cbe00423587b8	EXECUTED
 s_notification	updates-0.2-notification-1-table	graal	db/changelog/db.changelog-notification-updates-0.2-inbox.xml	9:e5ea6346ad857727147523341c1c57a6	EXECUTED
 s_notification	updates-0.2-notification-2-index-1	graal	db/changelog/db.changelog-notification-updates-0.2-inbox.xml	9:61ea92edf0abe871243b4f79d774a596	EXECUTED
+s_notification	updates-0.3-notification-1-link	graal	db/changelog/db.changelog-notification-updates-0.3-link.xml	9:91c3b2e61cff38f408cae27fd6c6fa29	EXECUTED
 s_support	init-ticket-1-table	Vincent DEVILLERS	db/changelog/db.changelog-support-init.xml	9:607614e799c7f8c4a76441cdec8c5ab3	EXECUTED
 s_support	support-updates-0.2-carte-purge	graal	db/changelog/db.changelog-support-updates-0.2-carte.xml	9:b08d49c1aade1741ad1b12d08ffc5014	EXECUTED
 s_system	2026-10-21-workflow-max-active-runs-1-column	graal	db/changelog/db.changelog-job-updates-2026-10-21-workflow-max-active-runs.xml	9:fcbd6f5b40926c10e121873a936a6d99	EXECUTED

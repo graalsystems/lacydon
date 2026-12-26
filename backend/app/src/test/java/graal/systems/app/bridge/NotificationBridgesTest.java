@@ -246,11 +246,40 @@ class NotificationBridgesTest {
         assertThat(notification.getAllValues().get(5).getBody()).isEqualTo("Run w1 for workflow chain has failed");
         assertThat(notification.getAllValues()).extracting(Notification::getTo).containsOnly("claire");
         assertOnlyThePlatformIssuerWasSeen(6, "energie-demo");
+        // Without the ids of a page, no link.
+        assertThat(notification.getAllValues()).extracting(Notification::getLink).containsOnlyNulls();
 
         // A lost notification never makes the run fail: unknown tenant, manager in error.
         call(() -> bridge.startedJobRun(tenant("unknown"), "claire", job, run));
         when(this.notifications.sendNotification(any(), any())).thenReturn(Mono.error(new IllegalStateException("mailbox full")));
         call(() -> bridge.completeJobRun(this.tenant, "claire", job, run));
+    }
+
+    @Test
+    @DisplayName("system: a run notification links to the run's page in the console")
+    void aRunNotificationLinksToItsRun() {
+        var bridge = this.bridges.systemNotificationRepositoryBridge();
+        Job job = new Job();
+        job.setId("j1");
+        job.setProjectId("p1");
+        Job withoutProject = new Job();
+        withoutProject.setId("j2");
+        JobRun run = new JobRun();
+        run.setId("r1");
+        Workflow workflow = new Workflow();
+        workflow.setId("f1");
+        workflow.setProjectId("p1");
+        WorkflowRun workflowRun = new WorkflowRun();
+        workflowRun.setId("w1");
+
+        call(() -> bridge.failedJobRun(this.tenant, "claire", job, run));
+        call(() -> bridge.failedJobRun(this.tenant, "claire", withoutProject, run));
+        call(() -> bridge.completeWorkflowRun(this.tenant, "claire", workflow, workflowRun));
+
+        ArgumentCaptor<Notification> notification = ArgumentCaptor.forClass(Notification.class);
+        verify(this.notifications, times(3)).sendNotification(eq(this.notificationTenant), notification.capture());
+        assertThat(notification.getAllValues()).extracting(Notification::getLink).containsExactly(
+                "/projects/p1/jobs/j1/runs/r1", "/jobs/j2/runs/r1", "/projects/p1/workflows/f1/runs/w1");
     }
 
     @Test

@@ -5,7 +5,10 @@ import graal.systems.core.Tenant;
 import graal.systems.jdbc.cluster.LocalReplicaBus;
 import graal.systems.notification.Notification;
 import graal.systems.notification.adapter.NotificationInboxAdapter;
+import graal.systems.notification.port.NotificationManagerInputPort;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -76,12 +79,12 @@ class NotificationManagerTest {
         Tenant tenant = tenant();
         String claire = "claire";
 
-        int cap = NotificationManager.MAX_NOTIFICATIONS_PER_USER;
+        int cap = NotificationManagerInputPort.INBOX_DEPTH;
         for (int i = 1; i <= cap + 3; i++) {
             manager.sendNotification(tenant, notification(claire, "message " + i)).block();
         }
 
-        List<Notification> mailbox = manager.findNotificationsByUser(tenant, claire).collectList().block();
+        List<Notification> mailbox = manager.findNotificationsByUser(tenant, claire, cap).collectList().block();
         assertThat(mailbox).hasSize(cap);
         assertThat(mailbox.stream().map(Notification::getSubject))
                 .as("the most recent are kept, the last one sent is present")
@@ -97,8 +100,37 @@ class NotificationManagerTest {
         manager.sendNotification(tenant, notification("claire", "une")).block();
         manager.sendNotification(tenant, notification("claire", "two")).block();
 
-        assertThat(manager.findNotificationsByUser(tenant, "claire").collectList().block())
+        assertThat(manager.findNotificationsByUser(tenant, "claire", NotificationManagerInputPort.DEFAULT_SIZE).collectList().block())
                 .extracting(Notification::getSubject).containsExactly("une", "two");
+    }
+
+    private static Notification sent(String link) {
+        MemoryInbox inbox = new MemoryInbox();
+        NotificationManager manager = new NotificationManager(inbox, new LocalReplicaBus());
+        Notification notification = notification("claire", "linked");
+        notification.setLink(link);
+        manager.sendNotification(tenant(), notification).block();
+        assertThat(inbox.rows).as("sent whatever its link").hasSize(1);
+        return inbox.rows.getFirst().notification();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/jobs/j/runs/r", "/projects/p/jobs/j/runs/r?tab=logs#end", "/notifications"})
+    void a_path_of_the_console_is_kept(String link) {
+        assertThat(sent(link).getLink()).isEqualTo(link);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"//evil.example", "/\\evil", "javascript:alert(1)", "https://evil.example/x", "jobs/j", "",
+            "/jobs\n/x", "/\t/evil.example", "/..", "/jobs/../../other", "/%2E%2e/other", "/./jobs"})
+    void a_link_that_could_leave_the_console_is_dropped(String link) {
+        assertThat(sent(link).getLink()).isNull();
+    }
+
+    @Test
+    void a_link_is_at_most_500_characters() {
+        assertThat(sent("/" + "a".repeat(499)).getLink()).hasSize(500);
+        assertThat(sent("/" + "a".repeat(500)).getLink()).isNull();
     }
 
     @Test

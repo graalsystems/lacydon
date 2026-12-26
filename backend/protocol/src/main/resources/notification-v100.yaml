@@ -136,6 +136,14 @@ paths:
           schema:
             type: string
           required: true
+        - in: query
+          name: size
+          description: How many of the most recent notifications to return, still oldest first
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         503:
           description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
@@ -325,6 +333,15 @@ components:
           type: object
           additionalProperties:
             type: object
+        created:
+          type: string
+          format: date-time
+          readOnly: true
+          description: When the server wrote the notification
+        link:
+          type: string
+          maxLength: 500
+          description: Path of a console page inside the organization, such as /projects/{id}/jobs/{id}/runs/{id}. Dropped unless it starts with a single slash and cannot leave the organization
 
 
 
