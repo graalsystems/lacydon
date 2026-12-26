@@ -108,7 +108,9 @@ public class S3BucketStorageAdapter implements BucketStorageAdapter {
         return SystemAuthentications.runAsSystem(
                 Mono.zip(
                         this.secretManagerInputPort.findSecretById(tenant, accessKeyId),
-                        this.secretManagerInputPort.findSecretById(tenant, secretKeyId)),
+                        this.secretManagerInputPort.findSecretById(tenant, secretKeyId))
+                        // A missing secret completed empty: an empty listing, taken for an empty bucket.
+                        .switchIfEmpty(Mono.error(() -> StandardErrorCodes.BUCKET_INVALID.wrapAsException("a credential secret of this bucket is missing"))),
                 tenant.getId(), this.issuers);
     }
 

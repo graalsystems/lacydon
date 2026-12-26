@@ -243,6 +243,19 @@ class S3BucketStorageAdapterTest {
         assertEquals("BUCKET_STORAGE_REFUSED", refusal.getError().getCode());
     }
 
+    /** A missing secret completed empty: the sensor took the baseline of an EMPTY bucket. */
+    @Test
+    void aMissingCredentialIsAnErrorNotAnEmptyBucket() {
+        SecretManagerInputPort secrets = mock(SecretManagerInputPort.class);
+        when(secrets.findSecretById(any(), any())).thenReturn(Mono.empty());
+        S3BucketStorageAdapter adapter = new S3BucketStorageAdapter(mock(S3BlobStorageClient.class), secrets);
+
+        InternalException refusal = assertThrows(InternalException.class,
+                () -> adapter.listObjects(new Tenant(), bucket(), "", 10).collectList().block());
+
+        assertEquals("BUCKET_INVALID", refusal.getError().getCode());
+    }
+
     @Test
     void aManagedBucketWithoutEndpointSaysSo() {
         SecretManagerInputPort secrets = mock(SecretManagerInputPort.class);

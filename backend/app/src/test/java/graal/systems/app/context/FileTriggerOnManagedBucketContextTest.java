@@ -146,6 +146,21 @@ class FileTriggerOnManagedBucketContextTest extends FullContextTest {
     }
 
     @Test
+    @DisplayName("a bucket whose secret is gone says so, instead of looking empty")
+    void aMissingSecretIsNotAnEmptyBucket() {
+        put("in/a.csv");
+        FullContext.sql("delete from s_system.secret where name like 'Secret key for managed S3 bucket " + this.name + "'");
+
+        EntityExchangeResult<String> browsed = this.client.get().uri("/api/v1/buckets/" + this.bucketId + "/data?path=/")
+                .header("X-Tenant", FullContext.TENANT_A)
+                .header("Authorization", "Bearer " + FullContext.userToken(FullContext.REALM_A, "sub-a"))
+                .exchange().expectBody(String.class).returnResult();
+
+        assertThat(browsed.getStatus().value()).as(browsed.getResponseBody()).isEqualTo(400);
+        assertThat(browsed.getResponseBody()).contains("BUCKET_INVALID").contains("a credential secret of this bucket is missing");
+    }
+
+    @Test
     @DisplayName("a storage that refuses, then is unreachable: one sentence in the events of the trigger, gone when it works again")
     void aFailingSensorIsSeenByTheOwner() {
         trigger();
