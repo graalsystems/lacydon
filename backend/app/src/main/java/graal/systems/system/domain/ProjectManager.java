@@ -109,7 +109,8 @@ public class ProjectManager implements ProjectManagerInputPort {
     @Override
     public Mono<Void> updateBanner(Tenant tenant, Project project, Flux<Blob> flux) {
         return this.rbacService.doIfPermission(tenant, CommonActions.PROJECT, project.getId(), CommonActions.PROJECT_EDIT,
-                internalUpdateBanner(tenant, project, flux)
+                // Deferred: the storage of the tenant is looked at after the right to edit.
+                Mono.defer(() -> internalUpdateBanner(tenant, project, flux))
         );
     }
 

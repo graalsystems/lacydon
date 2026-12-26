@@ -129,4 +129,42 @@ class RightBeforeValidationTest extends FullContextTest {
         assertThat(news).as("existence oracles through validation, absent from " + INVENTORY).isEmpty();
         assertThat(gone).as("lines of " + INVENTORY + " that are no longer observed: remove them").isEmpty();
     }
+
+    /** The sweep above leaves multipart routes out. An organization of its own: with storage, and with none. */
+    @Test
+    @DisplayName("the banner of a project: who may read it but not edit it gets a 403, whatever the body")
+    void bannerUploadJudgesTheRightFirst() {
+        for (String storage : new String[]{"{\"projects-blob-storage-type\":\"s3\",\"projects-blob-storage-bucket\":\"b\"}", "{}"}) {
+            String id = "c7-banner-" + java.util.UUID.randomUUID().toString().substring(0, 8);
+            FullContext.sql(
+                    "insert into s_tenant.tenant(id, type, name, realm, sku, email, description, metadata, created, updated) values ('"
+                            + id + "', 'standard', '" + id + "', '" + id + "-realm', 'free', 't@graal.test', '', '" + storage + "', now(), now())",
+                    "insert into s_iam.\"user\"(id, tenant_id, remote_user_id, username, password, email, locked, created, updated) values ('"
+                            + id + "', '" + id + "', 'sub-reader', 'reader', '***************', 'r@graal.test', false, now(), now())",
+                    "insert into s_system.project(id, tenant_id, name, description, scope, created, updated, locked, favorite, badge, owner) values ('"
+                            + id + "', '" + id + "', 'P', 'p', 'user', now(), now(), false, false, '#0a0a0a', '" + id + "')",
+                    "insert into s_iam.role_assignment(id, tenant_id, role_id, principal_id, principal_type, resource_id, resource_type, created, updated) values ('"
+                            + id + "', '" + id + "', '0000-0000-0000-0007', '" + id + "', 'user', '" + id + "', 'project', now(), now())");
+            try {
+                String reader = FullContext.userToken(id + "-realm", "sub-reader");
+                String project = "/api/v1/projects/" + id;
+                this.client.get().uri(project).header("X-Tenant", id).header("Authorization", "Bearer " + reader)
+                        .exchange().expectStatus().isOk();
+
+                for (String type : new String[]{"application/json", "text/plain", "multipart/form-data", "multipart/form-data; boundary=x"}) {
+                    EntityExchangeResult<String> answer = this.client.post().uri(project + "/banner")
+                            .header("X-Tenant", id).header("Authorization", "Bearer " + reader)
+                            .header("Content-Type", type).bodyValue("{}".getBytes(StandardCharsets.UTF_8))
+                            .exchange().expectBody(String.class).returnResult();
+
+                    assertThat(answer.getStatus().value()).as("%s, storage %s: %s", type, storage, answer.getResponseBody()).isEqualTo(403);
+                }
+            } finally {
+                for (String table : new String[]{"s_iam.role_assignment", "s_system.project", "s_iam.\"user\""}) {
+                    FullContext.sql("delete from " + table + " where tenant_id = '" + id + "'");
+                }
+                FullContext.sql("delete from s_tenant.tenant where id = '" + id + "'");
+            }
+        }
+    }
 }
