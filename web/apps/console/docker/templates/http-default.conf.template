@@ -11,6 +11,12 @@ map $uri $graal_cache_control {
   ~^/env\.js$            "no-store";
 }
 
+# `Retry-After` of the answers given for want of an API (last `location` but one); empty: no header.
+map $uri $graal_retry_after {
+  default                          "";
+  ~^/(api|mlflow)/|^/(push|mqtt)$  "5";
+}
+
 server {
   listen 8080;
   server_name _;
@@ -28,6 +34,7 @@ server {
   # `blob:` (CSP 3). `object-src 'none'` stays: the preview uses neither <object> nor <embed>.
   add_header Content-Security-Policy "default-src 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'; img-src 'self' data: blob:; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' ${GRAAL_CSP_SCRIPT_SRC}; frame-src 'self' blob: ${GRAAL_CSP_FRAME_SRC}; connect-src 'self' ${GRAAL_CSP_CONNECT_SRC}; form-action 'self'" always;
   add_header Cache-Control $graal_cache_control always;
+  add_header Retry-After $graal_retry_after always;
 
   # Runtime configuration: rendered at startup into the envsubst output directory.
   location = /env.js {
@@ -50,6 +57,15 @@ server {
   # folder does not exist and every request returns 404 (the console makes none: GRAAL_THEME_URL empty).
   location /theme/ {
     try_files $uri =404;
+  }
+
+  # The addresses of the API and of the edge broker, which the ingress gives to their own Services: a request that
+  # arrives here found nobody. Traefik (the ingress of k3s) sends them to `/` for as long as a Service has no ready pod,
+  # so during every restart of a single replica. With the fallback below, a program would read a success (a GET would
+  # get 200 and the page of the console, a POST 405). In the format of the errors of the API.
+  location ~ ^/(api|mlflow)/|^/(push|mqtt)$ {
+    default_type application/json;
+    return 503 '{"code":"SERVICE_UNAVAILABLE","message":"The API is not reachable at the moment: try again in a few seconds."}';
   }
 
   # SPA: any unknown route falls back to index.html.
