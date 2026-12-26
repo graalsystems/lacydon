@@ -500,19 +500,30 @@ public class TriggerManager implements TriggerManagerInputPort {
                 return this.jobManager.createRunForJob(tenant, trigger.getTargetId(), run).map(JobRun::getId);
             });
             return SystemAuthentications.runAsSystem(created, tenantId, this.issuers)
-                    .switchIfEmpty(Mono.error(() -> new IllegalStateException("tenant or target not found")))
+                    .switchIfEmpty(Mono.error(() -> StandardErrorCodes.TRIGGER_INVALID.wrapAsException("tenant or target not found")))
                     .flatMap(runId -> {
                         log.info("trigger {} ({}): run {} launched for {}", trigger.getId(), trigger.getType(), runId, eventKey);
                         return this.triggers.markEvent(trigger.getId(), eventKey, TriggerEvent.FIRED, runId, null, this.instantFactory.now())
                                 .thenReturn(new TriggerEvent(trigger.getId(), eventKey, tenantId, TriggerEvent.FIRED, runId, null, now));
                     })
                     .onErrorResume(e -> {
-                        String detail = StringUtils.abbreviate(String.valueOf(e.getMessage()), 500);
-                        log.warn("trigger {}: {} without a run: {}", trigger.getId(), eventKey, detail);
+                        String detail = launchFailure(e);
+                        log.warn("trigger {}: {} without a run", trigger.getId(), eventKey, e);
                         return this.triggers.markEvent(trigger.getId(), eventKey, TriggerEvent.FAILED, null, detail, this.instantFactory.now())
                                 .thenReturn(new TriggerEvent(trigger.getId(), eventKey, tenantId, TriggerEvent.FAILED, null, detail, now));
                     });
         });
+    }
+
+    /**
+     * What the owner of the trigger reads of a failed launch: the message of an error the API wrote. Any other one may
+     * carry an internal address or a piece of SQL: it stays in the log, under the trigger and the event.
+     */
+    private static String launchFailure(Throwable error) {
+        if (error instanceof InternalException || error instanceof graal.systems.core.FeatureDisabledException) {
+            return StringUtils.abbreviate(error.getMessage(), 500);
+        }
+        return "The launch failed for a reason internal to the platform";
     }
 
     @Override

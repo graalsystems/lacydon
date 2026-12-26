@@ -211,6 +211,25 @@ class TriggerManagerOnPostgresTest {
     }
 
     @Test
+    @DisplayName("a launch that fails: the API's own message is kept, the text of any other exception is not shown")
+    void launchFailureMessage() {
+        Trigger created = this.manager.createTrigger(this.tenant, "p-1", request(Trigger.RUN_COMPLETED)).block();
+        Mockito.doReturn(Mono.error(new IllegalStateException("connect to http://10.1.2.3:9000 failed with secret hunter2")))
+                .doReturn(Mono.error(StandardErrorCodes.JOB_NOT_FOUND.wrapAsException("job-target")))
+                .when(this.jobManager).createRunForJob(any(), anyString(), any());
+
+        this.manager.onRunFinished(this.tenant, PlannedJob.JOB, "job-source", "run-internal", "complete", 0).block();
+        this.manager.onRunFinished(this.tenant, PlannedJob.JOB, "job-source", "run-api", "complete", 0).block();
+
+        List<TriggerEvent> events = this.manager.findEvents(this.tenant, created.getId()).collectList().block();
+        assertThat(events).hasSize(2).allSatisfy(e -> assertThat(e.status()).isEqualTo(TriggerEvent.FAILED));
+        assertThat(events).filteredOn(e -> e.eventKey().equals("run:run-internal")).singleElement()
+                .satisfies(e -> assertThat(e.detail()).isEqualTo("The launch failed for a reason internal to the platform"));
+        assertThat(events).filteredOn(e -> e.eventKey().equals("run:run-api")).singleElement()
+                .satisfies(e -> assertThat(e.detail()).contains("JOB_NOT_FOUND", "job-target"));
+    }
+
+    @Test
     @DisplayName("a chain of triggers stops at 10 links; a run never triggers its own target")
     void boundedString() {
         Trigger created = this.manager.createTrigger(this.tenant, "p-1", request(Trigger.RUN_COMPLETED)).block();
