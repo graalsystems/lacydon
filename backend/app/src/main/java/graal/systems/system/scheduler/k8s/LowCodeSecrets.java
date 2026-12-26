@@ -12,6 +12,7 @@ package graal.systems.system.scheduler.k8s;
 import graal.systems.core.Secret;
 import graal.systems.core.SystemAuthentications;
 import graal.systems.core.Tenant;
+import graal.systems.system.ConnectionSecrets;
 import graal.systems.security.rbac.CommonActions;
 import graal.systems.security.rbac.RbacService;
 import graal.systems.security.rbac.Scope;
@@ -183,7 +184,7 @@ public class LowCodeSecrets {
      * job ({@link SqoopConnections}).
      */
     Mono<String> boundSecret(Tenant tenant, Job job, String id, String host) {
-        return secret(tenant, job, job.getIdentityId(), id, host == null ? Set.of() : Set.of(host), true);
+        return secret(tenant, job, job.getIdentityId(), id, host == null ? Set.of() : Set.of(host), true, true);
     }
 
     /**
@@ -191,7 +192,7 @@ public class LowCodeSecrets {
      * {@code hdfs} connection ({@link KerberosConnections}), which decoding to text would corrupt.
      */
     Mono<String> boundSecretData(Tenant tenant, Job job, String id, String host) {
-        return secret(tenant, job, job.getIdentityId(), id, host == null ? Set.of() : Set.of(host), false);
+        return secret(tenant, job, job.getIdentityId(), id, host == null ? Set.of() : Set.of(host), false, true);
     }
 
     /**
@@ -246,7 +247,7 @@ public class LowCodeSecrets {
     }
 
     private Mono<String> secret(Tenant tenant, Job job, String identityId, String id, Set<String> hosts) {
-        return secret(tenant, job, identityId, id, hosts, true);
+        return secret(tenant, job, identityId, id, hosts, true, false);
     }
 
     /**
@@ -258,7 +259,7 @@ public class LowCodeSecrets {
      */
     Mono<String> boundSecret(Tenant tenant, Job job, String id, String host, java.util.function.Supplier<RuntimeException> refusal) {
         return secret(tenant, job, job.getIdentityId(), id, host == null ? Set.of() : Set.of(host), true,
-                Scope.of(CommonActions.SECRET, id, CommonActions.SECRET_READ), refusal);
+                Scope.of(CommonActions.SECRET, id, CommonActions.SECRET_READ), refusal, true);
     }
 
     /**
@@ -279,21 +280,23 @@ public class LowCodeSecrets {
                 .filter(secret -> !isKerberosKey(secret))
                 .filter(secret -> boundTo(secret, job.getProjectId(), host))
                 .filter(secret -> secret.getLabels() != null && apiHost.equalsIgnoreCase(secret.getLabels().get(LowCodeCredentials.SECRET_API_HOST_LABEL)))
-                .map(secret -> LowCodeS3Credentials.decode(secret.getData()))
+                .map(secret -> ConnectionSecrets.text(id, secret.getData()))
                 .switchIfEmpty(Mono.error(refusal));
     }
 
-    private Mono<String> secret(Tenant tenant, Job job, String identityId, String id, Set<String> hosts, boolean decode) {
+    /** {@code ofConnection}: the secret of a bound connection, not one that a DAG names. */
+    private Mono<String> secret(Tenant tenant, Job job, String identityId, String id, Set<String> hosts, boolean decode,
+                                boolean ofConnection) {
         return secret(tenant, job, identityId, id, hosts, decode, Scope.of(CommonActions.SECRET, id, CommonActions.SECRET_READ),
                 () -> StandardErrorCodes.LOWCODE_SECRET.wrapAsException(
                         "No secret " + id + " is usable by the identity of job " + job.getId()
                                 + ": it must grant this identity /secret/read, carry the label " + LowCodeCredentials.PROJECT_LABEL
                                 + "=" + job.getProjectId() + " and the label " + LowCodeCredentials.SECRET_HOST_LABEL
-                                + " of the destination the DAG opens with it"));
+                                + " of the destination the DAG opens with it"), ofConnection);
     }
 
     private Mono<String> secret(Tenant tenant, Job job, String identityId, String id, Set<String> hosts, boolean decode,
-                                Scope grant, java.util.function.Supplier<RuntimeException> refusal) {
+                                Scope grant, java.util.function.Supplier<RuntimeException> refusal, boolean ofConnection) {
         Mono<String> refused = Mono.error(refusal);
         if (StringUtils.isBlank(identityId) || hosts.size() != 1) {
             return refused;
@@ -311,7 +314,10 @@ public class LowCodeSecrets {
                 .filter(secret -> boundTo(secret, job.getProjectId(), host))
                 .flatMap(secret -> {
                     if (!decode) {
-                        return Mono.just(secret.getData());
+                        return Mono.fromCallable(() -> ConnectionSecrets.binary(id, secret.getData()));
+                    }
+                    if (ofConnection) {
+                        return Mono.fromCallable(() -> ConnectionSecrets.text(id, secret.getData()));
                     }
                     try {
                         return Mono.just(LowCodeS3Credentials.decode(secret.getData()));

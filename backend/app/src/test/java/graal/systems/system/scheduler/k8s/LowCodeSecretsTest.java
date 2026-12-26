@@ -88,16 +88,61 @@ class LowCodeSecretsTest {
         assertThat(resolved.toString()).doesNotContain("test-password");
     }
 
-    @Test
-    @DisplayName("a secret value that is not base64: explicit 400 LOWCODE_SECRET, no longer a 500 'Illegal base64 character'")
-    void aValueThatIsNotBase64IsANamedRefusal() {
-        grant("pg-1", true);
-        Secret clearText = secret("pg-1", "x", BOUND);
+    /** A secret whose value was written as typed, never encoded. */
+    private Secret written(String id, Map<String, String> labels) {
+        grant(id, true);
+        Secret clearText = secret(id, "x", labels);
         clearText.setData("clear-text-password");
-        Mockito.when(this.secrets.findSecretById(any(), eq("pg-1"))).thenReturn(Mono.just(clearText));
+        Mockito.when(this.secrets.findSecretById(any(), eq(id))).thenReturn(Mono.just(clearText));
+        return clearText;
+    }
+
+    @Test
+    @DisplayName("a secret of the DAG that is not base64: explicit 400 LOWCODE_SECRET, no longer a 500 'Illegal base64 character'")
+    void aValueThatIsNotBase64IsANamedRefusal() {
+        written("pg-1", BOUND);
+        assertThatThrownBy(() -> this.lowCodeSecrets.resolve(this.tenant, job("pg-1"), new JobRun()).block())
+                .isInstanceOf(InternalException.class).hasMessageContaining("LOWCODE_SECRET").hasMessageContaining("is not base64")
+                .hasMessageNotContaining("clear-text-password");
+    }
+
+    @Test
+    @DisplayName("the secret of a bound connection that is not base64: 400 CONNECTION_SECRET that says to encode it")
+    void aConnectionValueThatIsNotBase64IsANamedRefusal() {
+        written("pg-1", BOUND);
         assertThatThrownBy(() -> this.lowCodeSecrets.boundSecret(this.tenant, job("pg-1"), "pg-1", "db.example:5432",
                 () -> new IllegalStateException("refusal")).block())
-                .isInstanceOf(InternalException.class).hasMessageContaining("LOWCODE_SECRET").hasMessageContaining("is not base64")
+                .satisfies(LowCodeSecretsTest::saysToEncode);
+        assertThatThrownBy(() -> this.lowCodeSecrets.boundSecret(this.tenant, job("pg-1"), "pg-1", "db.example:5432").block())
+                .satisfies(LowCodeSecretsTest::saysToEncode);
+    }
+
+    @Test
+    @DisplayName("the client secret of a bound OAuth connection that is not base64: the same 400, no longer a 500")
+    void anOAuthValueThatIsNotBase64IsANamedRefusal() {
+        Map<String, String> labels = new java.util.HashMap<>(BOUND);
+        labels.put(LowCodeCredentials.SECRET_API_HOST_LABEL, "api.example:443");
+        written("oauth", labels);
+        assertThatThrownBy(() -> this.lowCodeSecrets.boundSecret(this.tenant, job("oauth"), "oauth", "db.example:5432",
+                "api.example:443", () -> new IllegalStateException("refusal")).block())
+                .satisfies(LowCodeSecretsTest::saysToEncode);
+    }
+
+    @Test
+    @DisplayName("the keytab of a bound connection that is not base64: the same 400, never handed to the run")
+    void aKeytabThatIsNotBase64IsANamedRefusal() {
+        Map<String, String> labels = new java.util.HashMap<>(BOUND);
+        labels.put(LowCodeCredentials.SECRET_KEYTAB_LABEL, "true");
+        written("keytab", labels);
+        assertThatThrownBy(() -> this.lowCodeSecrets.boundSecretData(this.tenant, job("keytab"), "keytab", "db.example:5432").block())
+                .satisfies(LowCodeSecretsTest::saysToEncode);
+    }
+
+    private static void saysToEncode(Throwable refusal) {
+        assertThat(refusal).isInstanceOf(InternalException.class).hasMessageContaining("CONNECTION_SECRET")
+                .hasMessageContaining("is not base64")
+                .hasMessageContaining("replace its value in the console, which encodes it")
+                .hasMessageContaining("or write it in base64 through the API")
                 .hasMessageNotContaining("clear-text-password");
     }
 
