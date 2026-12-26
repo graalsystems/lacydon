@@ -104,7 +104,7 @@ class ExternalJdbcTest {
     }
 
     @Test
-    @DisplayName("lot L07: closed ssl_mode (disable|require|verify), translated per driver; Oracle without TCPS refuses require")
+    @DisplayName("lot L07: closed ssl_mode (disable|require|verify), translated per driver; Oracle over tcps (ADR 0141)")
     void sslModes() {
         PostgreSQLOptions pg = options(PostgreSQLOptions::new, PUBLIC_IP, 5432, "graal", null);
         pg.setSslMode("verify");
@@ -120,8 +120,16 @@ class ExternalJdbcTest {
         my.setSslMode("plaintext");
         assertThatThrownBy(() -> ExternalJdbc.properties(my, "u", "p")).isInstanceOf(InternalException.class);
         OracleOptions ora = options(OracleOptions::new, PUBLIC_IP, 1521, "FREEPDB1", null);
+        assertThat(ExternalJdbc.properties(ora, "u", "p")).doesNotContainKey("oracle.net.ssl_server_dn_match");
         ora.setSslMode("require");
-        assertThatThrownBy(() -> ExternalJdbc.url(ora)).isInstanceOf(InternalException.class);
+        assertThat(ExternalJdbc.url(ora)).isEqualTo("jdbc:oracle:thin:@tcps://203.0.113.7:1521/FREEPDB1");
+        assertThat(ExternalJdbc.properties(ora, "u", "p").getProperty("oracle.net.ssl_server_dn_match")).isEqualTo("false");
+        ora.setSslMode("Verify");
+        assertThat(ExternalJdbc.url(ora)).isEqualTo("jdbc:oracle:thin:@tcps://203.0.113.7:1521/FREEPDB1");
+        assertThat(ExternalJdbc.properties(ora, "u", "p").getProperty("oracle.net.ssl_server_dn_match")).isEqualTo("true");
+        assertThat(ExternalJdbc.properties(ora, "u", "p").getProperty("oracle.net.ssl_allow_weak_dn_match")).isEqualTo("false");
+        ora.setSslMode("disable");
+        assertThat(ExternalJdbc.url(ora)).isEqualTo("jdbc:oracle:thin:@//203.0.113.7:1521/FREEPDB1");
     }
 
     @Test

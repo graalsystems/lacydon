@@ -180,6 +180,7 @@ DataWarehouseManager
 DataWarehouseQuotaGuard
 DatabaseClient <- R2dbcConfiguration#databaseClient
 DatabaseInitializationDependencyConfigurer.DependsOnDatabaseInitializationPostProcessor
+DatabaseKinds
 DeclaredIdentityProviders
 DedicatedEngineStorageReconciliation
 DedicatedHiveCatalogs
@@ -668,6 +669,8 @@ PaymentProviders
 PermissionHandler
 PersistenceExceptionTranslationAutoConfiguration
 PersistenceExceptionTranslationPostProcessor <- PersistenceExceptionTranslationAutoConfiguration#persistenceExceptionTranslationPostProcessor
+PersonalTokenHandler
+PersonalTokenManager
 PingHealthIndicator <- HealthContributorAutoConfiguration#pingHealthContributor
 PlanningConfig
 PlatformAdminFederationSync
@@ -682,6 +685,9 @@ PolarisSettings <- IcebergRestConfig#polarisSettings
 PriceHandler
 PriceManager
 ProcessorMetrics <- SystemMetricsAutoConfiguration#processorMetrics
+ProjectBundleHandler
+ProjectBundleManager
+ProjectBundleRestApiConfig
 ProjectHandler
 ProjectInfoAutoConfiguration
 ProjectInfoProperties
@@ -727,6 +733,7 @@ R2DbcLocalTransactionRepositoryAdapterImpl
 R2DbcLocalUserRepositoryAdapterImpl
 R2DbcMfaAdministratorsAdapterImpl
 R2DbcPaymentMethodRepositoryAdapterImpl
+R2DbcPersonalTokenRepositoryAdapterImpl
 R2DbcPriceRepositoryAdapterImpl
 R2DbcRoleRepositoryAdapterImpl
 R2DbcScimConfigurationRepositoryAdapterImpl
@@ -778,6 +785,7 @@ R2dbcMetricRepositoryAdapterImpl
 R2dbcModelMetadataRepositoryAdapterImpl
 R2dbcNotificationDeliveryRepositoryAdapterImpl
 R2dbcNotificationInboxAdapterImpl
+R2dbcProjectInventoryAdapterImpl
 R2dbcProjectRepositoryAdapterImpl
 R2dbcProperties
 R2dbcQuotaCurrentValueRepositoryAdapterImpl
@@ -794,6 +802,7 @@ R2dbcSessionRepositoryAdapterImpl
 R2dbcSingleUseRepositoryAdapterImpl
 R2dbcSlaRepositoryAdapterImpl
 R2dbcSocialRepositoryAdapterImpl
+R2dbcSqlEndpointQueryRepositoryAdapterImpl
 R2dbcStreamRepositoryAdapterImpl
 R2dbcStyleRepositoryAdapterImpl
 R2dbcTenantRegistryAdapterImpl
@@ -906,6 +915,7 @@ RouterFunction <- MlflowProxyConfig#mlflowProxyRouterFunction
 RouterFunction <- ModuleRoutes#platformModuleRoutes
 RouterFunction <- OozieImportRestApiConfig#oozieImportApiRouterFunction
 RouterFunction <- OrchestrationRestApiConfig#orchestrationApiRouterFunction
+RouterFunction <- ProjectBundleRestApiConfig#projectBundleApiRouterFunction
 RouterFunction <- RestApiConfig#authRouterFunction
 RouterFunction <- RestApiConfig#billingApiRouterFunction
 RouterFunction <- RestApiConfig#codeApiRouterFunction
@@ -920,6 +930,7 @@ RouterFunction <- RestApiConfig#usageMetricsRouterFunction
 RouterFunction <- ScimApiConfiguration#scimRouterFunction
 RouterFunction <- SecretsRotationRoutes#secretsRotationRoutes
 RouterFunction <- SocialRestApiConfig#socialApiRouterFunction
+RouterFunction <- SqlEndpointConfig#sqlEndpointRouterFunction
 RouterFunction <- YarnBridgeConfig#yarnBridgeRouterFunction
 RouterFunctionMapping <- DelegatingWebFluxConfiguration#routerFunctionMapping
 RsaKeyConversionServicePostProcessor <- WebFluxSecurityConfiguration#conversionServicePostProcessor
@@ -1005,6 +1016,11 @@ SpanExporters <- OpenTelemetryTracingAutoConfiguration#spanExporters
 SpanLimits <- OpenTelemetryTracingAutoConfiguration#otelSpanLimits
 SpanProcessors <- OpenTelemetryTracingAutoConfiguration#spanProcessors
 SpelValueExpressionResolver <- ObservationAutoConfiguration#spelValueExpressionResolver
+SqlEndpointConfig
+SqlEndpointConfig.SqlEndpointParts <- SqlEndpointConfig#sqlEndpointParts
+SqlEndpointFilter <- SqlEndpointConfig#sqlEndpointFilter
+SqlEndpointSettings <- SqlEndpointConfig#sqlEndpointSettings
+SqlEndpointSweeper <- SqlEndpointConfig#sqlEndpointSweeper
 SqlEngineConfig
 SqlInitializationProperties
 SqlJobRunner

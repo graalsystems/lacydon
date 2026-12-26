@@ -71,4 +71,7 @@ public interface DataConnectionManagerInputPort {
      * to the project and to the destination. 404 {@code CONNECTION_NOT_FOUND} when absent.
      */
     Mono<graal.systems.system.OpenedConnection> openConnection(Tenant tenant, String projectId, String id);
+
+    /** The database kinds that the installed add-on modules declare (ADR 0140), with the presence of their driver. */
+    Flux<graal.systems.system.ConnectionKind> findConnectionKinds();
 }

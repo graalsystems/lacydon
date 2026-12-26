@@ -26,6 +26,8 @@ ingress:
   kind: ingress
   # Controller class (`kubectl get ingressclass`). Empty = the default class.
   className: nginx
+  # On Traefik only (the controller of k3s), or live notifications never arrive (INSTALL.md §1):
+  # exactPathAnnotations: { traefik.ingress.kubernetes.io/router.priority: "1000" }
   tls:
     enabled: true
     # A `kubernetes.io/tls` Secret covering app.<domain> (and identity.<domain>,

@@ -25,6 +25,33 @@ par Anthropic à l'Agentic AI Foundation, un fonds de la Linux Foundation, le 09
 ([blog du Model Context Protocol](https://blog.modelcontextprotocol.io/posts/2025-12-09-mcp-joins-agentic-ai-foundation/),
 consulté le 19/10/2026).
 
+## Jetons personnels
+
+Un jeton personnel est un mot de passe qu'une personne crée dans la console (« Mes jetons », sur la page des
+préférences) pour la connexion SQL, là où une connexion par le navigateur n'est pas possible. La fonction est
+**désactivée par défaut** : l'installation l'active (`api.personalTokens.enabled` dans le chart,
+`GRAAL_PERSONAL_TOKENS_ENABLED`).
+
+- La valeur est affichée une seule fois. La plateforme ne garde que son empreinte SHA-256 : personne ne peut la relire.
+- Un jeton expire : 30 jours par défaut, 90 au plus (`api.personalTokens.maxLifetime`). Une personne détient au plus
+  10 jetons utilisables (`api.personalTokens.maxPerUser`).
+- Un jeton ne porte aucun droit propre. À chaque usage, la plateforme lit les droits que son propriétaire a à cet
+  instant, et un jeton ne donne jamais les droits d'administrateur de la plateforme.
+- Son propriétaire et les administrateurs de l'organisation peuvent le révoquer. Tout nouvel usage est alors refusé.
+  La connexion SQL retient un jeton qu'elle a accepté pendant 30 secondes par défaut, une minute au plus.
+- Un compte désactivé ou supprimé est refusé en moins d'une minute. Quand la plateforme ne peut pas interroger le
+  fournisseur d'identité, elle refuse.
+- Seule une personne connectée par le navigateur en crée un : ni un compte de service, ni un autre jeton.
+- Les créations et les révocations figurent dans le journal d'audit, avec le nom du jeton.
+
+Ce qu'un jeton ne fait **pas** :
+
+- Il n'ouvre ni la console ni l'API REST. Présenté là, il est refusé.
+- Se déconnecter ou changer de mot de passe ne le révoque pas. Révoquez-le.
+- Une personne retirée seulement d'un annuaire externe qui n'utilise pas le provisionnement SCIM garde son compte dans
+  la plateforme : son jeton fonctionne jusqu'à son expiration ou sa révocation.
+- Un compte désactivé puis réactivé retrouve ses jetons.
+
 ## Secrets d'un tenant
 
 Les secrets d'un tenant (identifiants de ses buckets, secret du client d'une Application graal)

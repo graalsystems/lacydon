@@ -272,6 +272,9 @@ class ConnectionBindingsTest {
         assertThat(ConnectionBindings.dsn("mariadb", "ma.example", 3306, "d", "u", null, null, null)).isEqualTo("mariadb://u@ma.example:3306/d");
         assertThat(ConnectionBindings.dsn("sqlserver", "ms.example", 1433, "d", "u", "p", null, null)).isEqualTo("mssql://u:p@ms.example:1433/d");
         assertThat(ConnectionBindings.dsn("oracle", "ora.example", 1521, "svc", "u", "p", null, null)).isEqualTo("oracle://u:p@ora.example:1521/svc");
+        assertThat(ConnectionBindings.dsn("oracle", "ora.example", 2484, "svc", "u", "p", "require", null)).isEqualTo("tcps://u:p@ora.example:2484/svc");
+        assertThat(ConnectionBindings.dsn("oracle", "ora.example", 2484, "svc", "u", "p", "verify-full", null)).isEqualTo("tcps://u:p@ora.example:2484/svc");
+        assertThat(ConnectionBindings.dsn("oracle", "ora.example", 1521, "svc", "u", "p", "disable", null)).startsWith("oracle://");
         assertThat(ConnectionBindings.dsn("postgresql", "::1", 5432, null, null, null, null, null)).isEqualTo("postgresql://[::1]:5432");
         assertThat(ConnectionBindings.libpqSslMode("verify")).isEqualTo("verify-full");
         assertThat(ConnectionBindings.libpqSslMode(null)).isNull();
@@ -701,5 +704,24 @@ class ConnectionBindingsTest {
                 .hasMessageContaining("RUN_CONNECTION_INVALID").hasMessageContaining("/bucket/edit");
         grant(Scope.of(CommonActions.BUCKET, "b-1", CommonActions.BUCKET_EDIT));
         assertThat(byName(resolve(job(new ConnectionBinding("lac", "destination", "LAKE"))))).containsKey("LAKE_SECRET_ACCESS_KEY");
+    }
+
+    @Test
+    @DisplayName("ADR 0140: a connection whose kind no module declares, or not offered to jobs, is refused before its secret is read")
+    void declaredKindRefused() {
+        DataConnection c = database("sales", DataConnection.MODULE, "db.example.com", 3306);
+        c.setKind(com.example.addon.SampleDatabaseKind.ID);
+        grantSecret("s-sales");
+        storeSecret("s-sales", PASSWORD, "db.example.com:3306");
+        Job job = job(new ConnectionBinding("sales", "source", "SRC"));
+        assertThatThrownBy(() -> resolve(job)).hasMessageContaining("RUN_CONNECTION_INVALID")
+                .hasMessageContaining("not declared by any installed module");
+
+        ConnectionBindings jobsOff = resolver();
+        jobsOff.setDatabaseKinds(new graal.systems.system.DatabaseKinds(List.of(com.example.addon.SampleDatabaseKind.mariadb()
+                .withUses(java.util.EnumSet.of(graal.systems.core.extension.DatabaseKind.Use.TEST)))));
+        assertThatThrownBy(() -> jobsOff.resolve(this.tenant, job, new JobRun()).block(Duration.ofSeconds(5)))
+                .hasMessageContaining("RUN_CONNECTION_INVALID").hasMessageContaining("not offered to jobs");
+        verify(this.secrets, never()).findSecretById(any(), anyString());
     }
 }

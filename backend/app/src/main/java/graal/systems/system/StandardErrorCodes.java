@@ -71,6 +71,10 @@ public enum StandardErrorCodes {
     APPLY_AMBIGUOUS_NAME("APPLY_AMBIGUOUS_NAME", "%s \"%s\" is ambiguous: %s objects of this name exist in the project; rename or delete the duplicates"),
     /** Lot L6: the name in the body, if given, must be the one in the path. */
     APPLY_NAME_MISMATCH("APPLY_NAME_MISMATCH", "The name in the body (%s) differs from the name in the path (%s)"),
+    // ADR 0137: the import of a project's definitions. The last two are answered with 409.
+    PROJECT_IMPORT_INVALID("PROJECT_IMPORT_INVALID", "Project archive invalid: %s"),
+    PROJECT_IMPORT_CHANGED("PROJECT_IMPORT_CHANGED", "The archive or the project is no longer what the plan was made from: make the plan again"),
+    PROJECT_IMPORT_MISSING("PROJECT_IMPORT_MISSING", "The project cannot reach what the archive cites: %s"),
     // Lot L2 (2026-10-21): state refusals, answered with 409 (ConflictException). Lowercase codes, named in the contract.
     WORKFLOW_CONCURRENCY("workflow_concurrency", "Workflow %s already has %s active run(s) (max_active_runs = %s)"),
     WORKFLOW_RUN_NOT_FINISHED("workflow_run_not_finished", "Workflow run %s is not finished (status %s), it cannot be rerun"),

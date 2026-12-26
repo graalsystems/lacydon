@@ -2,7 +2,7 @@
 import { toJsonPatch } from '@graal/api';
 import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
-import { connectionDestination, defaultPort } from './connection-api';
+import { CONNECTION_TYPES, connectionDestination, defaultPort } from './connection-api';
 import {
   connectionDefaults,
   connectionFields,
@@ -142,7 +142,7 @@ describe('connections — creation form', () => {
     expect(payload.connection).not.toHaveProperty('secret_id');
     expect(payload.secret).toEqual({
       name: 'SFTP_METEO',
-      data: ' mot de passe ',
+      data: 'IG1vdCBkZSBwYXNzZSA=', // the base64 of the value, spaces kept
       description: 'sftp-meteo',
       labels: { 'graal.systems/project': 'prj_conso', 'lowcode-host': 'sftp.example.com:22' },
     });
@@ -334,6 +334,16 @@ describe('connections — kerberized hdfs, old mode (ADR 0105, lot H1; deprecate
       { ...kerberized, secretMode: 'new', secretName: 'LAC_KEYTAB', secretValue: 'BQIAAA==' },
       'prj',
     );
+    // A keytab is binary: typed already in base64, sent as typed; its help says so.
+    expect(created.secret?.data).toBe('BQIAAA==');
+    const help = (values: Record<string, unknown>) =>
+      connectionFields(t, CATALOGS, 'create')
+        .filter((field) => field.name === 'secretValue' && (field.visibleWhen?.(values) ?? true))
+        .map((field) => field.description);
+    expect(help({ ...kerberized, secretMode: 'new' })).toEqual(['connections.fields.secretKeytabHelp']);
+    expect(help({ ...connectionDefaults('postgresql'), secretMode: 'new' })).toEqual([
+      'connections.fields.secretValueHelp',
+    ]);
     expect(created.secret?.labels).toEqual({
       'graal.systems/project': 'prj',
       'lowcode-host': 'nn.lac.internal:9870',
@@ -413,6 +423,30 @@ describe('connections — Hive metastore (ADR 0106, lot H2a)', () => {
       'lowcode-host': 'hms.lac.internal:9083',
       'graal.systems/kerberos-keytab': 'true',
     });
+  });
+});
+
+describe('connections — the typed secret is encoded, the platform opens it', () => {
+  const typed = ' pàss € 🔑 ';
+
+  it.each([
+    ['database password', { ...connectionDefaults('postgresql'), host: 'pg.internal' }],
+    ['SFTP password', { ...connectionDefaults('sftp'), host: 'sftp.internal' }],
+    ...['bearer', 'basic', 'header'].map(
+      (authType) =>
+        [
+          `HTTP ${authType}`,
+          { ...connectionDefaults('http'), baseUrl: 'https://api.internal', authType, authHeader: 'X-Key' },
+        ] as const,
+    ),
+  ] as const)('%s: base64 of its UTF-8 bytes, nothing trimmed', (_, values) => {
+    const payload = toConnectionPayload(
+      { ...values, name: 'c', secretMode: 'new', secretName: 'S', secretValue: typed },
+      'prj',
+    );
+    const data = payload.secret?.data ?? '';
+    const bytes = Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
+    expect(new TextDecoder().decode(bytes)).toBe(typed);
   });
 });
 
@@ -591,5 +625,91 @@ describe('connections — Kerberos identity (ADR 0114, lot K2)', () => {
     const read = { id: 'cnx', name: 'hdfs-kdc', type: 'hdfs', host: 'nn', kerberos_managed: true };
     expect(connectionValues(read)).toMatchObject({ kerberosLegacy: true, kerberosManaged: true });
     expect(toJsonPatch(read, toConnectionEditPayload(read, connectionValues(read)))).toEqual([]);
+  });
+});
+
+describe('database kinds of add-on modules (ADR 0140)', () => {
+  const kinds = [
+    {
+      id: 'sample-db',
+      label: 'Sample database',
+      database: 'none' as const,
+      default_port: 7001,
+      default_ssl_mode: 'verify' as const,
+      ssl_modes: [
+        { mode: 'disable' as const, default_port: 7000 },
+        { mode: 'verify' as const, default_port: 7001 },
+      ],
+      driver_present: true,
+      verified: false,
+    },
+  ];
+  const values = {
+    ...connectionDefaults(),
+    name: 'sales',
+    type: 'module:sample-db',
+    host: 'db.example.com',
+    database: 'left-over',
+    username: 'reader',
+  };
+
+  it('sends type module with the kind, and binds the secret to the port of the chosen mode', () => {
+    expect(formDestination(values, kinds)).toBe('db.example.com:7001');
+    expect(formDestination({ ...values, sslMode: 'disable' }, kinds)).toBe('db.example.com:7000');
+    const { connection } = toConnectionPayload(values, 'project-1', kinds);
+    expect(connection).toMatchObject({ type: 'module', kind: 'sample-db', host: 'db.example.com' });
+    expect(connection).not.toHaveProperty('database');
+  });
+
+  /** The fields shown for a choice of type, the kind's text being the key and its values. */
+  const shown = (type: string) =>
+    connectionFields(described, { buckets: [], secrets: [], kinds }, 'create').filter(
+      (field) => !field.visibleWhen || field.visibleWhen({ ...values, type }),
+    );
+  const described = ((key: string, args?: Record<string, string>) =>
+    args ? `${key} ${Object.values(args).join(' ')}` : key) as never;
+
+  it('shows the fields as the kind describes them, without the help of the other types', () => {
+    const fields = Object.fromEntries(shown('module:sample-db').map((field) => [field.name, field]));
+    expect(fields['type']?.description).toBe('connections.kinds.notVerified');
+    expect(fields['port']?.description).toBe(
+      'connections.kinds.portHelp 7000 (connections.sslModes.disable), 7001 (connections.sslModes.verify)',
+    );
+    // This kind takes no database name, and has no "require" mode.
+    expect(fields).not.toHaveProperty('database');
+    expect(fields).not.toHaveProperty('path');
+    expect(fields['sslMode']?.options?.map((option) => option.value)).toEqual([
+      'default',
+      'disable',
+      'verify',
+    ]);
+    expect(fields['sslMode']?.options?.[0]?.label).toBe(
+      'connections.kinds.sslDefault connections.sslModes.verify',
+    );
+    expect(fields['sslMode']).not.toHaveProperty('description');
+    expect(fields['schema']).not.toHaveProperty('placeholder');
+  });
+
+  it('shows each field once, whatever the type', () => {
+    for (const type of ['module:sample-db', 'module:removed', ...CONNECTION_TYPES]) {
+      const names = shown(type).map((field) => field.name);
+      expect(names, type).toEqual([...new Set(names)]);
+      expect(names, type).toContain('type');
+    }
+    const postgresql = shown('postgresql');
+    expect(postgresql.find((field) => field.name === 'port')?.description).toBe(
+      'connections.kinds.portHelp 5432',
+    );
+    expect(postgresql.map((field) => field.name)).toContain('database');
+  });
+
+  it('keeps the kind when the definition of a connection is edited', () => {
+    const stored = { type: 'module', kind: 'sample-db', name: 'sales', host: 'db.example.com', port: 7001 };
+    expect(connectionValues(stored)['type']).toBe('module:sample-db');
+    expect(toConnectionEditPayload(stored, connectionValues(stored))).toMatchObject({
+      type: 'module',
+      kind: 'sample-db',
+      port: 7001,
+    });
   });
 });

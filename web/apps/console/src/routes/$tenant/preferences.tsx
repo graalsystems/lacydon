@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createFileRoute } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
+import { MyTokensSection } from '@/features/access/personal-tokens/my-tokens-section';
 import { PreferencesPage } from '@/features/preferences/preferences-page';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
@@ -12,7 +13,9 @@ function PreferencesRoute() {
   const { t } = useTranslation();
   return (
     <ConsoleShell tenantId={tenant} crumbs={[{ label: t('preferences.title') }]}>
-      <PreferencesPage />
+      <PreferencesPage>
+        <MyTokensSection tenantId={tenant} />
+      </PreferencesPage>
     </ConsoleShell>
   );
 }

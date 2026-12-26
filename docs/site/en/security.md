@@ -25,6 +25,32 @@ to the Agentic AI Foundation, a fund of the Linux Foundation, on 09/12/2025
 ([Model Context Protocol blog](https://blog.modelcontextprotocol.io/posts/2025-12-09-mcp-joins-agentic-ai-foundation/),
 accessed on 19/10/2026).
 
+## Personal tokens
+
+A personal token is a password a person creates in the console ("My tokens", on the preferences page) for the SQL
+connection, where a browser sign-in cannot happen. It is **off by default**: the installation turns it on
+(`api.personalTokens.enabled` in the chart, `GRAAL_PERSONAL_TOKENS_ENABLED`).
+
+- The value is shown once. The platform keeps only its SHA-256 digest, so nobody can read it again.
+- A token expires: 30 days by default, 90 at most (`api.personalTokens.maxLifetime`). One person holds 10 usable
+  tokens at most (`api.personalTokens.maxPerUser`).
+- A token carries no right of its own. At each use the platform reads the rights its owner has at that moment, and
+  a token never gives platform administrator rights.
+- Its owner and the organization administrators can revoke it. A new use is then refused. The SQL connection remembers
+  a token that it has accepted for 30 seconds by default, one minute at most.
+- A disabled or deleted account is refused within one minute. When the platform cannot ask the identity provider, it
+  refuses.
+- Only a person signed in through the browser creates one: not a service account, not another token.
+- Creations and revocations are in the audit log, with the name of the token.
+
+What a token does **not** do:
+
+- It opens neither the console nor the REST API. Presented there, it is refused.
+- Signing out, or changing your password, does not revoke it. Revoke it.
+- A person removed only from an external directory that does not use SCIM provisioning keeps their account in the
+  platform: their token works until it expires or is revoked.
+- An account that is disabled and then enabled again finds its tokens usable again.
+
 ## A tenant's secrets
 
 A tenant's secrets (credentials of its buckets, client secret of a graal Application) are

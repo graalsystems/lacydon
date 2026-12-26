@@ -111,6 +111,21 @@ within the namespace `t_<tenant>`.
      port means creating the engines again. An engine created before the platform served the lake stays without it. A platform
      that does not serve the lake leaves its engines the configuration of their creation.
 
+### Follow-up done on 2026-12-26
+
+6. **The relay names the schema of the tenant.** `SHOW SCHEMAS`, `information_schema.schemata`, `information_schema.tables`
+   without a schema and `system.jdbc.schemas`, what a BI tool asks first, failed with `ICEBERG_CATALOG_ERROR`: Trino lists the
+   root namespaces (`GET v1/<catalog>/namespaces`, no parent) and Polaris answers 403, the role of the engine holding
+   `NAMESPACE_LIST` on the namespace of its tenant only (follow-up 1). The same for the token of a run (PyIceberg
+   `list_namespaces`, Spark `SHOW NAMESPACES`).
+   - That right stays where it is: on the catalog, it would show the names of every tenant.
+   - Once the token is verified, the relay answers this one request itself, without asking Polaris: the namespace of the tenant
+     of the token and nothing else, in one page, `Cache-Control: no-store`. Every other request is relayed as before,
+     `?parent=t_x` included, and Polaris judges it.
+   - The `jdbc` facade lists a namespace only once it exists. The relay does not ask: a token of a run or of an engine is issued
+     only after the namespace was created, so the holder of one never stands before that.
+   - Proven on Polaris 1.8.0 and Trino 483 (`IcebergSchemaListingLiveTest`, `GRAAL_TEST_POLARIS=1`).
+
 ### What remains
 
 - **Not verified for real**: CTAS under the own role (without `NAMESPACE_CREATE`; Polaris 1.8.0 must accept the commit

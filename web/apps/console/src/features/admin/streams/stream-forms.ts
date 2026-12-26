@@ -9,6 +9,7 @@ import {
   type FieldOption,
   type FieldSpec,
   type FormValues,
+  keepingCurrent,
 } from '@/components/patterns';
 import { descriptionField, edited, oneOf, optionalText, text, withText } from '../shared/form-helpers';
 import { MANAGED_ENGINES, STREAM_ENGINES, type ManagedEngine, type StreamInput } from './stream-api';
@@ -209,11 +210,14 @@ export function toStreamPayload(values: FormValues): StreamInput {
 }
 
 /** Definition: name, description and tags. The engine and the options do not change after creation. */
-export function streamEditSchema(t: TFunction) {
+export function streamEditSchema(t: TFunction, current?: string) {
   return z.object({
-    name: z
-      .custom<string>((value) => text(value) !== '', 'required')
-      .refine((value) => TOPIC_NAME.test(text(value)), t('admin.streams.errors.name')),
+    name: keepingCurrent(
+      current,
+      z
+        .custom<string>((value) => text(value) !== '', 'required')
+        .refine((value) => TOPIC_NAME.test(text(value)), t('admin.streams.errors.name')),
+    ),
     description: optionalText(),
     labels: labelsSchema,
   });

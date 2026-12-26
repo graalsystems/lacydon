@@ -1,0 +1,48 @@
+{{- /*
+The SQL endpoint for BI tools (ADR 0139): the Trino client protocol on a host of its own, served by graal-api. Only the
+two paths of the protocol go through; graal-api refuses everything else on this host as well, whatever relays it here.
+Prerequisite outside the chart: a DNS record for the host.
+*/ -}}
+{{- if and .Values.sqlEndpoint.enabled (eq (include "graal.ingressKind" .) "virtualserver") }}
+---
+apiVersion: k8s.nginx.org/v1
+kind: VirtualServer
+metadata:
+  name: {{ include "graal.fullname" . }}-sql-ingress
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "sql-endpoint") | nindent 4 }}
+spec:
+  host: {{ include "graal.sqlEndpointHost" . | quote }}
+  {{- include "graal.vsTls" (dict "ctx" . "component" "sql") | trim | nindent 2 }}
+  upstreams:
+    - name: api
+      service: {{ include "graal.fullname" . }}-api-svc
+      port: 80
+      # Result pages are streamed, never held by the ingress.
+      buffering: false
+      # A statement and the prepared statements a client sends back with it travel in the body and the headers.
+      client-max-body-size: "1m"
+      buffer-size: "32k"
+      # A statement is never sent twice.
+      next-upstream: "error"
+      next-upstream-tries: 1
+      keepalive: 32
+      read-timeout: "120s"
+      send-timeout: "120s"
+  routes:
+    - path: "/v1/statement"
+      action:
+        proxy:
+          upstream: api
+    - path: "/v1/info"
+      action:
+        proxy:
+          upstream: api
+    - path: "/"
+      action:
+        return:
+          code: 404
+          type: text/plain
+          body: "Not Found"
+{{- end }}

@@ -30,6 +30,7 @@ import {
   toTasks,
   toWorkflowPayload,
 } from './workflow-tasks';
+import { workflowCreateRule } from '@/features/workflows/workflow-permissions';
 
 /**
  * Reference screen no. 3 bis — **a wizard**. Brief:
@@ -165,7 +166,7 @@ export function WorkflowWizard({ tenantId, projectId }: { tenantId: string; proj
         }
         onSubmit={(values) => create.mutateAsync(toWorkflowPayload(values))}
         onCancel={() => void navigate({ to: `/${tenantId}/projects/${projectId}/workflows` })}
-        permission={{ permission: '/workflow/create', resource: { type: 'project', id: projectId } }}
+        permission={workflowCreateRule(tenantId, projectId)}
         testId="workflow-wizard"
       />
     </div>

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-2026-12-25-sql-endpoint.xml">
+
+
+    <!-- 2026-12-25 (ADR 0139): the statements running through the SQL endpoint for BI tools: whose they are (their
+         pages are served to their owner only, by any replica), to count them and to cancel the abandoned ones. No
+         statement text. Rows are deleted a while after the query ends. ADDITIVE table; rollback: drop it. -->
+    <changeSet author="graal" id="2026-12-25-sql-endpoint-1-table">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="lake_sql_query"/>
+            </not>
+        </preConditions>
+        <createTable tableName="lake_sql_query">
+            <column name="reservation" type="VARCHAR(64)">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="pk_lake_sql_query"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="user_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="warehouse_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="query_id" type="VARCHAR(64)"/>
+            <column name="next_path" type="VARCHAR(512)"/>
+            <column name="started" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="seen" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="finished" type="TIMESTAMPTZ"/>
+        </createTable>
+        <createIndex tableName="lake_sql_query" indexName="ix_lake_sql_query_owner">
+            <column name="tenant_id"/>
+            <column name="user_id"/>
+            <column name="query_id"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="lake_sql_query"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

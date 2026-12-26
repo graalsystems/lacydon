@@ -87,7 +87,11 @@ class GraalMigrationsChecksumsFromLiquibase5Test {
         // 2026-12-24: meta-0.1-engine-identity and meta-0.1-engine-column-policy-identity (2 changesets).
         // 2026-12-24, ADR 0133: datawarehouse.engine_decisions, how a dedicated engine was last configured (1 changeset).
         // 2026-12-25: ix_table_engine_name, the index of the questions of the engine about a table (1 changeset).
-        assertThat(expected).hasSize(408);
+        // 2026-12-25, ADR 0138: iam-updates-1.16-personal-tokens (1 changeset).
+        // 2026-12-25, ADR 0140: data_connection.kind, the declared kind of a module's database (1 changeset).
+        // 2026-12-25, ADR 0139: lake_sql_query, the statements of the SQL endpoint for BI tools (1 changeset).
+        // 2026-12-26: updates-1.19-trigger-baselined-all, what the baseline of a file trigger read (1 changeset).
+        assertThat(expected).hasSize(412);
 
         ReplicaTestDatabase db = ReplicaTestDatabase.create("migrations_checksums_from_5");
         migrate(db);

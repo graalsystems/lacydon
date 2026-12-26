@@ -5,6 +5,8 @@ import type { JsonPatchOperation } from '@graal/api';
 import type { FieldOption, FieldSpec, FormValues } from '@/components/patterns';
 import type { ContractRoleAssignment } from '@/api/contract';
 import type { TokenKind } from './access-api';
+import { keepingCurrent } from '@/components/patterns';
+import { encodeSecretValue, secretWriting } from './secret-encoding';
 
 /**
  * Forms of the **Access and governance** area (lot L4): token (wizard), role grant,
@@ -369,7 +371,8 @@ const secretValue = z
   .refine((value) => SINGLE_LINE.test(raw(value)), 'invalid');
 
 export const secretCreateSchema = z.object({ name: secretName, description: optional, value: secretValue });
-export const secretEditSchema = z.object({ name: secretName, description: optional });
+export const secretEditSchema = (current?: string) =>
+  z.object({ name: keepingCurrent(current, secretName), description: optional });
 export const secretRotateSchema = z.object({ value: secretValue });
 
 export function secretFields(t: TFunction, mode: 'create' | 'edit'): FieldSpec[] {
@@ -393,7 +396,8 @@ export function secretValueFields(t: TFunction, label: 'value' | 'newValue'): Fi
       name: 'value',
       kind: 'secret',
       label: t(`access.secrets.fields.${label}`),
-      description: t('access.secrets.fields.valueHelp'),
+      // At creation the secret carries no label: nothing but a job reads it as typed.
+      description: t(`access.secrets.fields.${label === 'value' ? 'createValueHelp' : 'valueHelp'}`),
       required: true,
       wide: true,
     },
@@ -412,10 +416,23 @@ export function toSecretCreatePayload(values: FormValues): {
 export const toSecretEditPayload = (entry: Record<string, unknown>, values: FormValues) =>
   edited(entry, values, ['name', 'description']);
 
-/** Replace the value: a single `replace /data`. The old value is never read. */
-export const toSecretRotatePatch = (values: FormValues): JsonPatchOperation[] => [
-  { op: 'replace', path: '/data', value: raw(values['value']) },
-];
+/**
+ * Replace the value: a single `replace /data`. The old value is never read. Encoded when the labels
+ * of the secret say the platform opens it (`secretWriting`).
+ */
+export const toSecretRotatePatch = (
+  values: FormValues,
+  labels: Record<string, string> | undefined,
+): JsonPatchOperation[] => {
+  const value = raw(values['value']);
+  return [
+    {
+      op: 'replace',
+      path: '/data',
+      value: secretWriting(labels) === 'encoded' ? encodeSecretValue(value) : value,
+    },
+  ];
+};
 
 // --- users -------------------------------------------------------------------
 

@@ -112,6 +112,21 @@ class DatabaseMigrationMariaDbDriverTest {
     }
 
     @Test
+    @DisplayName("an Oracle migration follows its ssl_mode too (until ADR 0141 it connected in clear whatever it said)")
+    void anOracleDatabaseFollowsItsSslMode() {
+        Map<String, String> expected = new HashMap<>();
+        expected.put(null, "@//dw-x.ns.svc:3306/proof_db");
+        expected.put("require", "@tcps://dw-x.ns.svc:3306/proof_db?ssl_server_dn_match=false");
+        expected.put("verify", "@tcps://dw-x.ns.svc:3306/proof_db?ssl_server_dn_match=true");
+        expected.forEach((mode, suffix) -> {
+            graal.systems.system.OracleOptions options = new graal.systems.system.OracleOptions();
+            options.setSslMode(mode);
+            assertThat(JdbcUtils.getUrl(warehouse(options), TemplateModels.tenant(), null))
+                    .isEqualTo("jdbc:oracle:thin:" + suffix);
+        });
+    }
+
+    @Test
     @DisplayName("a 'certificate' that would add parameters to the driver is refused")
     void aCertificateCannotInjectParameters() {
         for (String pem : List.of("-----BEGIN CERTIFICATE-----\nQUJD\n-----END CERTIFICATE-----&allowLocalInfile=true",

@@ -14,6 +14,7 @@ package graal.systems.system.blob.s3;
 import graal.systems.system.Bucket;
 import graal.systems.system.*;
 import graal.systems.system.adapter.BucketStorageAdapter;
+import graal.systems.system.blob.ListingPages;
 import graal.systems.system.port.SecretManagerInputPort;
 import graal.systems.core.Blob;
 import graal.systems.core.BlobMetadata;
@@ -31,10 +32,13 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.util.function.Tuple2;
 import reactor.util.function.Tuples;
+import software.amazon.awssdk.core.exception.SdkClientException;
+import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.model.*;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
 
@@ -87,6 +91,11 @@ public class S3BucketStorageAdapter implements BucketStorageAdapter {
     @Value("${keycloak.issuers:}")
     private String issuers;
 
+    /** The time the storage has to answer one listing of the file triggers. */
+    @lombok.Setter(lombok.AccessLevel.PACKAGE)
+    @Value("${graal.system.triggers.list-timeout:PT1M}")
+    private Duration listTimeout = Duration.ofMinutes(1);
+
     /**
      * The two secrets of a bucket, read <strong>in the name of the platform</strong>. The caller has already
      * passed {@code /bucket/read} (BucketManager): reading the bucket must not require of them a read
@@ -99,7 +108,9 @@ public class S3BucketStorageAdapter implements BucketStorageAdapter {
         return SystemAuthentications.runAsSystem(
                 Mono.zip(
                         this.secretManagerInputPort.findSecretById(tenant, accessKeyId),
-                        this.secretManagerInputPort.findSecretById(tenant, secretKeyId)),
+                        this.secretManagerInputPort.findSecretById(tenant, secretKeyId))
+                        // A missing secret completed empty: an empty listing, taken for an empty bucket.
+                        .switchIfEmpty(Mono.error(() -> StandardErrorCodes.BUCKET_INVALID.wrapAsException("a credential secret of this bucket is missing"))),
                 tenant.getId(), this.issuers);
     }
 
@@ -109,6 +120,9 @@ public class S3BucketStorageAdapter implements BucketStorageAdapter {
             return credentials(tenant, managedS3Uri.getAccessKey(), managedS3Uri.getSecretKey())
                     .map(t2 -> {
                         String endpoint = managedS3Uri.getEndpoint();
+                        if (endpoint == null || endpoint.isBlank()) {
+                            throw StandardErrorCodes.BUCKET_INVALID.wrapAsException("the infrastructure of this managed bucket gives no storage endpoint");
+                        }
                         if (!endpoint.startsWith("http://") && !endpoint.startsWith("https://")) {
                             endpoint = "https://" + endpoint;
                         }
@@ -219,22 +233,46 @@ public class S3BucketStorageAdapter implements BucketStorageAdapter {
 
     @Override
     public Flux<graal.systems.system.StoredObject> listObjects(Tenant tenant, Bucket bucket, String prefix, int limit) {
+        int max = Math.max(1, limit);
         return toMetadata(tenant, bucket)
                 .flatMapMany(metadata -> {
                     String rootPath = listingPrefix(bucket.getUri().getPath(), "");
                     String rootedPrefix = keyFor(bucket.getUri().getPath(), prefix == null ? "" : prefix);
-                    return Mono.fromFuture(this.s3BlobStorageClient.s3Client(metadata, BUCKET)
-                                    .listObjectsV2(ListObjectsV2Request.builder()
-                                            .bucket(getBucketName(bucket))
-                                            .prefix(rootedPrefix)
-                                            .maxKeys(Math.max(1, Math.min(1000, limit)))
-                                            .build()))
-                            .flatMapMany(r -> Flux.fromIterable(r.contents()))
+                    S3AsyncClient client = this.s3BlobStorageClient.s3Client(metadata, BUCKET);
+                    // S3 returns at most 1,000 keys per page, sorted: all pages are followed until max.
+                    java.util.function.Function<String, Mono<ListObjectsV2Response>> page =
+                            token -> Mono.fromFuture(() -> client.listObjectsV2(ListObjectsV2Request.builder()
+                                    .bucket(getBucketName(bucket))
+                                    .prefix(rootedPrefix)
+                                    .maxKeys(Math.min(1000, max))
+                                    .continuationToken(token)
+                                    .build()));
+                    return ListingPages.follow(page, r -> Boolean.TRUE.equals(r.isTruncated()) ? r.nextContinuationToken() : null,
+                                    this.listTimeout)
+                            .concatMap(r -> Flux.fromIterable(r.contents()), 0)
                             .filter(o -> !o.key().endsWith("/"))
+                            .take(max)
                             .map(o -> new graal.systems.system.StoredObject(
                                     o.key().startsWith(rootPath) ? o.key().substring(rootPath.length()) : o.key(),
-                                    o.eTag(), o.size(), o.lastModified()));
+                                    o.eTag(), o.size(), o.lastModified()))
+                            .onErrorMap(S3BucketStorageAdapter::refused);
                 });
+    }
+
+    /**
+     * A refusal or an outage of the storage as {@code BUCKET_STORAGE_REFUSED}: the S3 code and the HTTP status,
+     * never the message of the client (it quotes the address).
+     */
+    private static Throwable refused(Throwable error) {
+        Throwable cause = error instanceof java.util.concurrent.CompletionException && error.getCause() != null ? error.getCause() : error;
+        if (cause instanceof S3Exception e) {
+            String code = e.awsErrorDetails() == null ? null : e.awsErrorDetails().errorCode();
+            return StandardErrorCodes.BUCKET_STORAGE_REFUSED.wrapAsException((code == null ? "error" : code) + " (HTTP " + e.statusCode() + ")");
+        }
+        if (cause instanceof SdkClientException) {
+            return StandardErrorCodes.BUCKET_STORAGE_REFUSED.wrapAsException("the storage can not be reached");
+        }
+        return error;
     }
 
     @Override

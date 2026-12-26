@@ -323,3 +323,28 @@ describe('ResourceForm', () => {
     });
   });
 });
+
+describe('ResourceForm — a form that can only be refused', () => {
+  it('disables the button, writes why next to it, and sends nothing', () => {
+    const onCreate = vi.fn();
+    renderWithProviders(
+      <ResourceForm
+        mode="create"
+        schema={schema}
+        fields={fields}
+        initialValues={{ name: 'conso', description: '' }}
+        blocked={(values) => (values['name'] === 'conso' ? 'The driver is missing.' : undefined)}
+        onCreate={onCreate}
+      />,
+    );
+    const button = screen.getByTestId('resource-form-submit');
+    expect(button).toHaveProperty('disabled', true);
+    expect(button.getAttribute('aria-describedby')).toBe('resource-form-blocked');
+    expect(screen.getByRole('status').textContent).toBe('The driver is missing.');
+    // Enter in a field submits the form without the button.
+    fireEvent.submit(screen.getByTestId('resource-form'));
+    expect(onCreate).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText(/Nom/u), { target: { value: 'ventes' } });
+    expect(button).toHaveProperty('disabled', false);
+  });
+});

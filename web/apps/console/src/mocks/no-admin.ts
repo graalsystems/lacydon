@@ -22,3 +22,10 @@ export const forbiddenFor = (actions: string) =>
  */
 export const lakeReadRefused = () =>
   typeof sessionStorage !== 'undefined' && sessionStorage.getItem('graal.mock.lake-read') === 'refused';
+
+/**
+ * Project Reader (e2e, mocks only: `sessionStorage['graal.mock.project-reader'] = '1'`): reads the
+ * project and changes nothing in it.
+ */
+export const projectReader = () =>
+  typeof sessionStorage !== 'undefined' && sessionStorage.getItem('graal.mock.project-reader') === '1';

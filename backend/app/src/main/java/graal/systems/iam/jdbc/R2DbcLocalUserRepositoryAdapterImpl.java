@@ -217,6 +217,12 @@ public class R2DbcLocalUserRepositoryAdapterImpl implements LocalUserRepositoryA
                         .sql("delete from s_iam.group_member where tenant_id = :tenant_id and user_id = :id")
                         .bind("tenant_id", tenant.getId())
                         .bind("id", id)
+                        .then())
+                // ADR 0138: their personal tokens too.
+                .then(this.databaseClient
+                        .sql("delete from s_iam.personal_token where tenant_id = :tenant_id and user_id = :id")
+                        .bind("tenant_id", tenant.getId())
+                        .bind("id", id)
                         .then());
     }
 
@@ -225,7 +231,11 @@ public class R2DbcLocalUserRepositoryAdapterImpl implements LocalUserRepositoryA
         return this.databaseClient
                 .sql("delete from s_iam.user where tenant_id = :tenant_id ")
                 .bind("tenant_id", tenant.getId())
-                .then();
+                .then()
+                .then(this.databaseClient
+                        .sql("delete from s_iam.personal_token where tenant_id = :tenant_id")
+                        .bind("tenant_id", tenant.getId())
+                        .then());
     }
 
 

@@ -65,9 +65,12 @@ export type ClusterSecretRefusal = 'notKubernetes' | 'shared' | 'noNamespace';
 export function clusterSecretRefusal(
   infrastructure: ContractInfrastructureFull,
 ): ClusterSecretRefusal | undefined {
-  if ((infrastructure.target?.type ?? '').toLowerCase() !== 'kubernetes') return 'notKubernetes';
   if (infrastructure.type !== 'private') return 'shared';
-  if (!infrastructure.target?.namespace?.trim()) return 'noNamespace';
+  // The target is shown to the platform administrator only: absent, the server judges.
+  const target = infrastructure.target;
+  if (!target) return undefined;
+  if ((target.type ?? '').toLowerCase() !== 'kubernetes') return 'notKubernetes';
+  if (!target.namespace?.trim()) return 'noNamespace';
   return undefined;
 }
 
@@ -179,6 +182,7 @@ export function identityIssues(
     realms: readonly KerberosRealm[];
     secrets: readonly FieldOption[];
     managedRealm?: string | undefined;
+    currentName?: string | undefined;
     /** `cluster-secret`: the OFFERED infrastructures (`clusterSecretCatalog`); absent, not checked here. */
     infrastructures?: readonly FieldOption[] | undefined;
   },
@@ -186,7 +190,9 @@ export function identityIssues(
   const issues: IdentityIssue[] = [];
   const name = text(values['name']);
   if (name === '') issues.push({ path: 'name', key: 'required' });
-  else if (!IDENTITY_NAME.test(name)) issues.push({ path: 'name', key: 'name' });
+  // Editing: the saved name is accepted as it is.
+  else if (name !== context.currentName?.trim() && !IDENTITY_NAME.test(name))
+    issues.push({ path: 'name', key: 'name' });
   if (source === 'managed') {
     if (!context.managedRealm) issues.push({ path: 'name', key: 'noKdc' });
     return issues;

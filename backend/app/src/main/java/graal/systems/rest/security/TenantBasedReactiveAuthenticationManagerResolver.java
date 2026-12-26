@@ -249,6 +249,12 @@ public class TenantBasedReactiveAuthenticationManagerResolver implements Reactiv
         return !raw.contains("//") && !head.contains("%") && !raw.toLowerCase(java.util.Locale.ROOT).matches(".*%(2e|2f|5c|3b|00|25).*");
     }
 
+    /**
+     * Prefix of a personal token ({@code PersonalTokens.PREFIX}, ADR 0138). It opens its own doors, never the API: it is
+     * refused here whatever the route, before anything could take it for something else.
+     */
+    public static final String PERSONAL_TOKEN_PREFIX = "gp1.";
+
     public WebClient webClient;
 
     @PostConstruct
@@ -324,6 +330,10 @@ public class TenantBasedReactiveAuthenticationManagerResolver implements Reactiv
     }
 
     private Mono<ReactiveAuthenticationManager> prepareManager(ServerWebExchange exchange) {
+        String presented = exchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
+        if (presented != null && presented.regionMatches(true, 0, "Bearer " + PERSONAL_TOKEN_PREFIX, 0, 7 + PERSONAL_TOKEN_PREFIX.length())) {
+            return Mono.just(authentication -> Mono.error(new BadCredentialsException("A personal token does not open the API")));
+        }
         String tenantId;
         if (this.useTenantClaim) {
             try {

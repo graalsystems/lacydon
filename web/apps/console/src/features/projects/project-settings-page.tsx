@@ -7,6 +7,7 @@ import { projectQuery, queryKeys } from '@/api/queries';
 import { classifyError, errorDetail, PageHeader, ResourceForm, ResourceState } from '@/components/patterns';
 import { DeleteAction } from '@/features/access/delete-action';
 import { ProjectColorSection } from './project-color';
+import { ProjectDefinitionsSection } from './project-definitions';
 import {
   projectSettingsFields,
   projectSettingsSchema,
@@ -62,7 +63,7 @@ export function ProjectSettingsPage({ tenantId, projectId }: { tenantId: string;
         key={data.updated ?? ''}
         mode="edit"
         original={data}
-        schema={projectSettingsSchema()}
+        schema={projectSettingsSchema(data.name)}
         fields={projectSettingsFields(t)}
         initialValues={projectSettingsValues(data)}
         toPayload={(values) => toProjectSettingsPayload(data, values)}
@@ -71,6 +72,7 @@ export function ProjectSettingsPage({ tenantId, projectId }: { tenantId: string;
         testId="project-settings-form"
       />
       <ProjectColorSection key={data.badge ?? ''} tenantId={tenantId} project={data} />
+      <ProjectDefinitionsSection key={projectId} tenantId={tenantId} projectId={projectId} name={name} />
       <section
         aria-labelledby="project-danger-title"
         className="space-y-3 rounded-xl border border-danger/30 px-4 py-4"

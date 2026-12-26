@@ -25,6 +25,8 @@ import { kerberosK2Cases } from './handlers.contract.kerberos-k2';
 import { resetKerberosK2Db } from './kerberos-k2-handlers';
 import { resetScimDb } from './scim-handlers';
 import { scimCases } from './handlers.contract.scim';
+import { resetPersonalTokensDb } from './personal-tokens-handlers';
+import { personalTokenCases } from './handlers.contract.personal-tokens';
 import { resetMfaDb } from './mfa-handlers';
 import { l5Cases, L5_CONTRACT_DEFECTS } from './handlers.contract.l5';
 import { l07Cases, L07_CONTRACT_DEFECTS } from './handlers.contract.l07';
@@ -719,6 +721,7 @@ const CASES: Case[] = [
   },
   // SQL warehouses (paginated `findDataWarehouses`, detail, tables, migrations, log).
   { name: 'warehouses', method: 'GET', path: '/datawarehouses', query: 'page=0&size=20', status: 200 },
+  { name: 'what to type into a BI tool', method: 'GET', path: '/me/sql-endpoint', status: 200 },
   {
     name: 'warehouses of a new tenant',
     method: 'GET',
@@ -1031,7 +1034,7 @@ const CASES: Case[] = [
     name: 'replace the value of a secret',
     method: 'PATCH',
     path: '/secrets/sec_export_s3',
-    body: accessForms.toSecretRotatePatch({ value: 'new-dummy-value' }),
+    body: accessForms.toSecretRotatePatch({ value: 'new-dummy-value' }, undefined),
     contentType: 'application/json-patch+json',
     status: 200,
   },
@@ -1270,6 +1273,7 @@ const CASES: Case[] = [
   // ADR 0114 (lot K2) — tenant realms, project identities, `kerberos_identity_id` of a connection.
   ...kerberosK2Cases(),
   ...scimCases(),
+  ...personalTokenCases(),
   // Lot L07: connections, lineage, quality, catalog search, per-step preview.
   ...l07Cases(),
   // Firewall (2026-11-06): the outbound flows opened by the connections of all the projects read.
@@ -1687,6 +1691,7 @@ describe('MSW mocks ↔ backend contract', () => {
     resetKerberosK2Db();
     sessionStorage.removeItem('graal.mock.kerberos-k2');
     resetScimDb();
+    resetPersonalTokensDb();
     resetMfaDb();
     resetOrchestrationMock();
     resetAlertsMock();

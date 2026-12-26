@@ -30,6 +30,7 @@ import { readOnlyNodeLinks, stepLink, stepLinkLabel, stepTarget } from './step-l
 import { StepNode, type StepFlowNode } from './step-node';
 import { isStepType } from './step-types';
 import { stepEdges, stepsFromWorkflow } from './workflow-graph';
+import { workflowRule } from '@/features/workflows/workflow-permissions';
 
 /**
  * The graph of a run (ADR 0102): each step colored by its status (succeeded, failed, skipped, running,
@@ -131,7 +132,7 @@ export function WorkflowRunGraph({
                     <p className="text-2xs text-muted-foreground">{task['message']}</p>
                   )}
                 </div>
-                <Can permission="/run/create" resource={{ type: 'workflow', id: workflowId }} mode="disable">
+                <Can {...workflowRule('/run/create', workflowId, projectId)} mode="disable">
                   <Button
                     size="sm"
                     onClick={() => setDecision({ step: item.name, approved: true })}
@@ -141,7 +142,7 @@ export function WorkflowRunGraph({
                     {t('workflowEditor.run.approvals.approve')}
                   </Button>
                 </Can>
-                <Can permission="/run/create" resource={{ type: 'workflow', id: workflowId }} mode="disable">
+                <Can {...workflowRule('/run/create', workflowId, projectId)} mode="disable">
                   <Button
                     size="sm"
                     variant="outline"

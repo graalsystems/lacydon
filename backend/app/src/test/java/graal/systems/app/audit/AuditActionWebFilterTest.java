@@ -175,6 +175,58 @@ class AuditActionWebFilterTest {
         assertThat(registry.get("graal.audit.actions").tag("outcome", "lost").counter().count()).isEqualTo(1.0);
     }
 
+    /** The person of a personal token, as its owner is given to the rest of graal-api. */
+    private static InternalAuthentication holder() {
+        graal.systems.core.User user = new graal.systems.core.User();
+        user.setId("local-1");
+        user.setUsername("alice");
+        Jwt jwt = Jwt.withTokenValue("graal-personal-token").header("alg", "none").subject("alice-id").claim("azp", "personal-token:tk-1").build();
+        return new InternalAuthentication("tenant-a", AuthenticationType.USER, user, jwt, List.of(), false, null);
+    }
+
+    @Test
+    @DisplayName("a query of the SQL endpoint: a READ by its person, on its data warehouse, under the engine's name for it")
+    void aQueryOfTheLakeIsRecorded() {
+        Port port = new Port(false);
+        port.delay = java.time.Duration.ofMillis(300);
+        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest
+                .post("https://sql.example.org/v1/statement").header("X-Real-IP", "198.51.100.4")
+                .header("Authorization", "Basic do-not-keep").body("select 'do-not-keep'"));
+        filter(port, true, new SimpleMeterRegistry()).lakeQuery(exchange, holder(), "dwh-1", "20261225_101010_00001_abcde").block();
+
+        // Awaited: when the answer leaves, the line is in the database.
+        assertThat(port.recorded).hasSize(1);
+        AuditAction line = port.recorded.getFirst();
+        assertThat(line.tenantId()).isEqualTo("tenant-a");
+        assertThat(line.principalType()).isEqualTo("USER");
+        assertThat(line.principalId()).as("the id the console's actions carry").isEqualTo("local-1");
+        assertThat(line.principalName()).isEqualTo("alice");
+        assertThat(line.azp()).as("through which personal token").isEqualTo("personal-token:tk-1");
+        assertThat(line.actor()).isEqualTo(AuditAction.HUMAN);
+        assertThat(line.action()).as("as the console's queries").isEqualTo("/query/create");
+        assertThat(line.kind()).isEqualTo(AuditAction.READ);
+        assertThat(line.resourceType()).isEqualTo("datawarehouse");
+        assertThat(line.resourceId()).isEqualTo("dwh-1");
+        assertThat(line.externalRef()).isEqualTo("20261225_101010_00001_abcde");
+        assertThat(line.path()).isEqualTo("/v1/statement");
+        assertThat(line.ip()).isEqualTo("198.51.100.4");
+        assertThat(line.result()).isEqualTo(AuditAction.ALLOWED);
+        assertThat(line.toString()).doesNotContain("do-not-keep");
+    }
+
+    @Test
+    @DisplayName("a query of the SQL endpoint: no line when reads are not logged, and a lost line does not fail the query")
+    void aQueryOfTheLakeIsARead() {
+        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.post("https://sql.example.org/v1/statement"));
+        Port port = new Port(false);
+        filter(port, false, new SimpleMeterRegistry()).lakeQuery(exchange, holder(), "dwh-1", "q-1").block();
+        assertThat(port.recorded).isEmpty();
+
+        AuditActionWebFilter unavailable = filter(new Port(true), true, new SimpleMeterRegistry());
+        unavailable.lakeQuery(exchange, holder(), "dwh-1", "q-1").block();
+        assertThat(unavailable.lostCount()).isEqualTo(1);
+    }
+
     @Test
     @DisplayName("the response WAITS for its entry: when it has left, the entry is in the database (slow database)")
     void theResponseWaitsForItsLine() {
@@ -279,5 +331,63 @@ class AuditActionWebFilterTest {
         play(filter, MockServerWebExchange.from(MockServerHttpRequest.post("/actuator/refresh")), agent(),
                 status(HttpStatus.OK), null);
         assertThat(port.recorded).isEmpty();
+    }
+
+    @Test
+    @DisplayName("every refusal of rights is DENIED, whatever its code and status; a broken query is not")
+    void refusalsByWhatTheyAre() {
+        graal.systems.core.Error error = new graal.systems.core.Error();
+        error.setCode("SOME_CODE");
+        for (RuntimeException refusal : List.of(new graal.systems.core.ForbiddenException(error),
+                new graal.systems.core.RefusedException(error))) {
+            Port port = new Port(false);
+            MockServerWebExchange exchange = MockServerWebExchange.from(
+                    MockServerHttpRequest.post("/api/v1/datawarehouses/d1/queries"));
+            play(filter(port, false, new SimpleMeterRegistry()), exchange, agent(), e -> Mono.error(refusal), HttpStatus.BAD_REQUEST);
+            assertThat(port.recorded).singleElement().satisfies(line -> {
+                assertThat(line.result()).as(refusal.getClass().getSimpleName()).isEqualTo(AuditAction.DENIED);
+                assertThat(line.httpStatus()).isEqualTo(400);
+            });
+        }
+        Port port = new Port(false);
+        play(filter(port, false, new SimpleMeterRegistry()),
+                MockServerWebExchange.from(MockServerHttpRequest.post("/api/v1/datawarehouses/d1/queries")), agent(),
+                e -> Mono.error(new graal.systems.core.InternalException(error)), HttpStatus.BAD_REQUEST);
+        assertThat(port.recorded).singleElement().satisfies(line -> assertThat(line.result()).isEqualTo(AuditAction.ALLOWED));
+    }
+
+    @Test
+    @DisplayName("a 403 that a handler answers itself is a refusal, on a read too when reads are not logged")
+    void refusalAnsweredByTheHandler() {
+        for (MockServerHttpRequest request : List.of(MockServerHttpRequest.post("/api/v1/agents/a1/runs").build(),
+                MockServerHttpRequest.get("/api/v1/agents/a1").build())) {
+            Port port = new Port(false);
+            play(filter(port, false, new SimpleMeterRegistry()), MockServerWebExchange.from(request), agent(),
+                    status(HttpStatus.FORBIDDEN), HttpStatus.INTERNAL_SERVER_ERROR);
+            assertThat(port.recorded).as(request.getMethod().name()).singleElement().satisfies(line -> {
+                assertThat(line.result()).isEqualTo(AuditAction.DENIED);
+                assertThat(line.httpStatus()).isEqualTo(403);
+            });
+        }
+    }
+
+    @Test
+    @DisplayName("a refusal of the SQL endpoint is written whether reads are logged or not; a query taken is not")
+    void endpointRefusals() {
+        Port port = new Port(false);
+        AuditActionWebFilter filter = filter(port, false, new SimpleMeterRegistry());
+        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.post("/v1/statement"));
+        filter.lakeQuery(exchange, agent(), "dwh-1", "q1").block();
+        assertThat(port.recorded).isEmpty();
+        filter.lakeQueryRefused(exchange, agent(), "dwh-1", "q1").block();
+        assertThat(port.recorded).singleElement().satisfies(line -> {
+            assertThat(line.result()).isEqualTo(AuditAction.DENIED);
+            assertThat(line.httpStatus()).isEqualTo(403);
+            assertThat(line.action()).isEqualTo("/query/create");
+            assertThat(line.resourceType()).isEqualTo("datawarehouse");
+            assertThat(line.resourceId()).isEqualTo("dwh-1");
+            assertThat(line.externalRef()).isEqualTo("q1");
+            assertThat(line.kind()).isEqualTo(AuditAction.READ);
+        });
     }
 }

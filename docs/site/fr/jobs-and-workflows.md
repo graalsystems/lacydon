@@ -110,6 +110,43 @@ Des parcours complets, commandes et sorties attendues comprises :
 [un projet dbt](/docs/data-platform/guides/dbt-project),
 [comprendre un run en échec](/docs/data-platform/guides/debug-failed-run).
 
+## Garder, copier ou déplacer un projet
+
+Les définitions d'un projet peuvent sortir de la plateforme dans un zip de fichiers JSON, un par connexion, job,
+workflow et déclencheur, puis revenir : dans le même projet, dans un autre, ou dans une autre installation. Dans la
+console, ouvrez les réglages du projet. Depuis un terminal :
+
+```bash
+graalctl api /projects/<PROJECT_ID>/export > definitions.zip
+graalctl api -X POST /projects/<PROJECT_ID>/imports/project -d @definitions.zip      # le plan, rien n'est écrit
+graalctl api -X POST /projects/<PROJECT_ID>/imports/project -d @definitions.zip \
+  -q dry_run=false -q expected=<empreinte du plan>
+```
+
+Les fichiers sont faits pour être gardés dans git. Quand un objet en cite un autre, vous lisez son nom
+(`@{job:load-orders}`), jamais un identifiant. À l'import, chaque nom est recherché avec vos droits. S'il manque quelque
+chose, ou si deux objets portent le même nom, rien n'est écrit et le plan dit lesquels. Les objets sont ensuite écrits
+un par un : l'import s'arrête au premier refus et dit ce qui a été écrit. Il s'arrête aussi si la connexion avec
+l'appelant est coupée. Relisez le plan pour voir ce qui reste.
+
+Les planifications ne démarrent pas par défaut : un nouveau job ou workflow arrive sans sa planification horaire, et un
+nouveau déclencheur sur l'arrivée de fichiers arrive désactivé. Ajoutez `-q start_schedules=true` pour les écrire comme
+elles sont dans l'archive.
+
+Ce que l'archive ne contient **pas** :
+
+- les exécutions, les journaux, les sessions et leurs résultats ;
+- les valeurs des secrets, les identités Kerberos, le secret de signature d'un déclencheur webhook ;
+- les endpoints, les espaces de travail et les expériences ;
+- les buckets, entrepôts, flux, magasins de données, infrastructures, appareils, identités, utilisateurs et groupes :
+  les définitions les citent par leur nom, et ils doivent exister là où vous importez ;
+- les fichiers de code des bibliothèques : ils sont cités par leur nom de fichier et doivent d'abord y être déposés.
+
+**Lisez les fichiers avant de les partager.** Un mot de passe saisi en clair est exporté tel quel, où qu'il soit : un
+script, un argument, une variable d'environnement, un réglage du job (une clé de stockage dans les propriétés Spark, par
+exemple), l'adresse, les paramètres, un en-tête ou le corps d'une étape HTTP. Une URL de notification qui porte un jeton
+aussi.
+
 ## Pour aller plus loin
 
 - [Orchestration](/platform/orchestration), la page du site

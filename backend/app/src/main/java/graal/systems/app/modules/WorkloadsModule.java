@@ -91,6 +91,8 @@ public class WorkloadsModule {
     @Configuration(proxyBeanMethods = false)
     @RuntimeFlag("graal.system.domain.enabled")
     @Import({graal.systems.system.domain.DomainConfiguration.class,
+            // The database kinds of the add-on modules (ADR 0140), checked at startup, same flag.
+            graal.systems.system.DatabaseKinds.class,
             // The SQL engines of the warehouses (ADR 0020, 2026-09-30), under the flag of the domain that
             // uses them: when off, its port receives the 501 stub of DisabledModulePorts.
             graal.systems.system.sql.SqlEngineConfig.class,
@@ -98,6 +100,8 @@ public class WorkloadsModule {
             graal.systems.system.iceberg.IcebergRestConfig.class,
             // The questions of the dedicated engines before they read (ADR 0133), same flag: /api/v1/lake-decisions.
             graal.systems.system.lake.LakeDecisionConfig.class,
+            // The SQL endpoint for BI tools (ADR 0139), same flag; graal.lake.sql-endpoint.enabled is false by default.
+            graal.systems.system.api.sqlendpoint.SqlEndpointConfig.class,
             // The login theme of a tenant's realm (F9.11, 2026-10-10), same flag.
             graal.systems.system.keycloak.KeycloakThemeConfig.class,
             graal.systems.system.connection.ConnectionProbeConfig.class,

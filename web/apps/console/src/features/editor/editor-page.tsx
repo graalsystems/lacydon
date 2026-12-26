@@ -83,6 +83,7 @@ import {
   type NodeParams,
   type NodeTypeId,
 } from './node-types';
+import { jobCreateRule } from '@/features/jobs/job-permissions';
 
 /**
  * Low-code editor — brief `docs/porting/wave-1/low-code-editor.md`, **act 3 of the demo**.
@@ -387,11 +388,7 @@ function GraphEditor({
                   <TooltipContent>{createJobBlocked}</TooltipContent>
                 </Tooltip>
               ) : (
-                <Can
-                  permission="/job/create"
-                  resource={{ type: 'project', id: targetProject }}
-                  mode="disable"
-                >
+                <Can {...jobCreateRule(targetProject)} mode="disable">
                   <Button variant="outline" asChild data-testid="editor-create-job">
                     <Link to={newJobHref} search={{ type: 'lowcode', graph: graphId }}>
                       <PlayIcon />

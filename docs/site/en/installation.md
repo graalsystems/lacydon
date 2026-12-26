@@ -142,6 +142,24 @@ does not open.
   characters), then back it up the way you back up a database encryption key. **Losing it is losing
   the projects' secrets.**
 
+#### Giving the root from somewhere else
+
+By default the chart reads the root from the application Secret. `api.saltKeyFrom: external` changes this:
+
+- the chart gives `graal-api` neither `GRAAL_SECRETS_SALT_KEY` nor `GRAAL_SECRETS_PREVIOUS_SALT_KEYS`;
+- it no longer requires them in the Secret;
+- something else MUST give the property `graal.secrets.salt-key` when `graal-api` starts, for example an add-on module.
+  Without it, `graal-api` refuses to start.
+
+`api.extraEnv` passes settings, `api.extraVolumes` and `api.extraVolumeMounts` pass files and directories.
+
+What it does not do:
+
+- It does not provide the root. The chart only stops mounting it.
+- It does not move your root. On an existing installation, give the same value: another one opens none of the secrets
+  already stored.
+- It does not keep the root out of the memory of `graal-api`.
+
 ### Object storage
 
 | Variable                                                                         | Role                                                                                                                                                                     |

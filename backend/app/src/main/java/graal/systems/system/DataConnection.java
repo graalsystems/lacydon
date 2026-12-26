@@ -38,6 +38,11 @@ public class DataConnection implements Serializable {
     public static final String S3 = "s3";
     public static final String SFTP = "sftp";
     public static final String HTTP = "http";
+    /**
+     * A database whose kind an add-on module declares (ADR 0140); {@link #getKind()} names it. Its port is always
+     * written on the connection, so that it keeps its destination when the module is gone.
+     */
+    public static final String MODULE = "module";
     public static final String HDFS = "hdfs";
     /** A customer's Hive metastore (Thrift, ADR 0106, lot H2a): read, never written. */
     public static final String HIVE_METASTORE = "hive-metastore";
@@ -71,9 +76,9 @@ public class DataConnection implements Serializable {
     public static final String ECPHORIA = "ecphoria";
     public static final Set<String> DATASTORES = Set.of(NEO4J, MILVUS, QDRANT, OPENSEARCH, ECPHORIA);
 
-    public static final Set<String> DATABASES = Set.of(POSTGRESQL, MYSQL, MARIADB, SQLSERVER, ORACLE);
+    public static final Set<String> DATABASES = Set.of(POSTGRESQL, MYSQL, MARIADB, SQLSERVER, ORACLE, MODULE);
     public static final List<String> TYPES = List.of(POSTGRESQL, MYSQL, MARIADB, SQLSERVER, ORACLE, S3, SFTP, HTTP, HDFS, HIVE_METASTORE, TRINO, KAFKA, PULSAR,
-            NEO4J, MILVUS, QDRANT, OPENSEARCH, ECPHORIA);
+            NEO4J, MILVUS, QDRANT, OPENSEARCH, ECPHORIA, MODULE);
     /**
      * The types a user does not declare: graal creates them for its managed resources (ADR 0108). Exception: a
      * KERBERIZED {@code kafka} (external broker over SASL GSSAPI, K0 test bench of ADR 0114).
@@ -98,6 +103,8 @@ public class DataConnection implements Serializable {
     private String name;
     private String description;
     private String type;
+    /** {@code module}: the identifier of the declared kind (ADR 0140). */
+    private String kind;
     private String projectId;
 
     /** Database, SFTP, HDFS (namenode): the host. */

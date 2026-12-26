@@ -45,8 +45,8 @@ public interface BucketStorageAdapter {
 
     /**
      * The objects under {@code prefix} (recursively, without delimiter), at most {@code limit}, keys
-     * RELATIVE to the bucket (2026-10-10: the sensor of file arrival triggers). A single
-     * page, no per-object header read.
+     * RELATIVE to the bucket (2026-10-10: the sensor of file arrival triggers). Every
+     * page of the storage is read until {@code limit} is reached, no per-object header read.
      */
     default Flux<graal.systems.system.StoredObject> listObjects(Tenant tenant, Bucket bucket, String prefix, int limit) {
         return Flux.error(new graal.systems.core.FeatureDisabledException("bucket-listing/" + (bucket.getUri() == null ? "?" : bucket.getUri().getClass().getSimpleName())));

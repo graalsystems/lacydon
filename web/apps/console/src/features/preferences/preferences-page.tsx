@@ -30,7 +30,7 @@ const isLanguage = (value: string): value is Language => (LANGUAGES as readonly 
  * hide (the entry leads to the overview of the last project), so it is not ported.
  * The same settings stay reachable in one action from the user menu and the ⌘K palette.
  */
-export function PreferencesPage() {
+export function PreferencesPage({ children }: { children?: ReactNode }) {
   const { t, i18n } = useTranslation();
   const { preference, setMode } = useTheme();
   const language = i18n.resolvedLanguage ?? 'en';
@@ -87,6 +87,8 @@ export function PreferencesPage() {
         )}
       </Section>
       <p className="text-2xs text-muted-foreground">{t('preferences.stored')}</p>
+      {/* What the account adds under the settings of this browser (personal tokens). */}
+      {children}
     </div>
   );
 }

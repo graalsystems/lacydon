@@ -1,4 +1,4 @@
-package graal.systems.system.sql;
+package graal.systems.system;
 
 /*-
  * #%L
@@ -14,10 +14,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.time.Duration;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 /** Which tables a query names (ADR 0131): every one of them, wherever it hides. */
 class ReadTablesTest {
@@ -59,8 +61,9 @@ class ReadTablesTest {
         assertThat(ReadTables.of("SELECT * FROM (WITH x AS (SELECT 1) SELECT * FROM x) a, x")).containsExactly(List.of("x"));
         // a qualified name never designates a WITH query
         assertThat(ReadTables.of("WITH secret AS (SELECT 1) SELECT * FROM iceberg.t_a.secret")).containsExactly(SECRET);
-        // a doubt about the case leaves a table, which the caller must be able to read
-        assertThat(ReadTables.of("WITH \"X\" AS (SELECT 1) SELECT * FROM x")).containsExactly(List.of("x"));
+        // the engine does not tell one case from another, quoted or not (SqlEndpointContainersTest asks it)
+        assertThat(ReadTables.of("WITH \"X\" AS (SELECT 1) SELECT * FROM x")).isEmpty();
+        assertThat(ReadTables.of("WITH x AS (SELECT 1) SELECT * FROM \"X\"")).isEmpty();
     }
 
     @Test
@@ -86,6 +89,14 @@ class ReadTablesTest {
     })
     void failsClosed(String sql) {
         assertThatThrownBy(() -> ReadTables.of(sql)).isInstanceOf(ReadTables.Unreadable.class);
+    }
+
+    @Test
+    @DisplayName("3 KB that the grammar reads for more than twenty seconds are refused in time")
+    void tooSlow() {
+        String sql = "SELECT " + "ARRAY[".repeat(400) + "1" + "]".repeat(400);
+        assertThatThrownBy(() -> assertTimeoutPreemptively(Duration.ofSeconds(15), () -> ReadTables.of(sql, Duration.ofMillis(300))))
+                .isInstanceOf(ReadTables.Unreadable.class).hasMessageContaining("too long to read");
     }
 
     /**

@@ -84,7 +84,7 @@ export function k2DemoSecrets(at: (offsetMs: number) => string): K2DemoSecret[] 
       id: 'krb-hive-keytab',
       name: 'KRB_HIVE_KEYTAB',
       description: 'Keytab of the svc-hive account, set on the hive-ad connection (old mode).',
-      data: 'dummy-value-keytab-hive',
+      data: btoa('dummy-value-keytab-hive'),
       created: at(-20 * DAY),
       updated: at(-20 * DAY),
       labels: {

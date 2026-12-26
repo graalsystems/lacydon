@@ -146,7 +146,9 @@ public class BucketHandler {
                                                 .flatMap(r -> ServerResponse
                                                         .ok()
                                                         .bodyValue(r))
-                                                .onErrorResume(ex -> {
+                                                // A refusal of the platform keeps its code and sentence; the rest
+                                                // (a driver's message, an address) stays in the log.
+                                                .onErrorResume(ex -> !(ex instanceof graal.systems.core.InternalException), ex -> {
                                                     log.error("Can not fetch children for bucket {} on path {}", bucketId, path, ex);
                                                     return ServerResponse.badRequest().build();
                                                 })

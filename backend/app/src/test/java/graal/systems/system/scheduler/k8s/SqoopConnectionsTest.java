@@ -60,6 +60,12 @@ class SqoopConnectionsTest {
                 .isEqualTo("jdbc:sqlserver://ms.example:14330;databaseName=energie;encrypt=true;trustServerCertificate=true;loginTimeout=30");
         assertThat(SqoopConnections.jdbcUrl(connection("oracle", "ora.example", null, null)))
                 .isEqualTo("jdbc:oracle:thin:@//ora.example:1521/energie");
+        assertThat(SqoopConnections.jdbcUrl(connection("oracle", "ora.example", 2484, "verify")))
+                .isEqualTo("jdbc:oracle:thin:@tcps://ora.example:2484/energie?ssl_server_dn_match=true");
+        assertThat(SqoopConnections.jdbcUrl(connection("oracle", "ora.example", 2484, "require")))
+                .isEqualTo("jdbc:oracle:thin:@tcps://ora.example:2484/energie?ssl_server_dn_match=false");
+        assertThat(SqoopConnections.destination(SqoopConnections.jdbcUrl(connection("oracle", "ora.example", 2484, "verify"))))
+                .isEqualTo("ora.example:2484");
         assertThatThrownBy(() -> SqoopConnections.jdbcUrl(connection("sftp", "h", null, null))).isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -70,6 +76,9 @@ class SqoopConnectionsTest {
         assertThat(SqoopConnections.destination("jdbc:mysql://my.example:3307/db?x=1")).isEqualTo("my.example:3307");
         assertThat(SqoopConnections.destination("jdbc:sqlserver://ms.example;databaseName=x")).isEqualTo("ms.example:1433");
         assertThat(SqoopConnections.destination("jdbc:oracle:thin:@//ora.example:1522/svc")).isEqualTo("ora.example:1522");
+        assertThat(SqoopConnections.destination("jdbc:oracle:thin:@tcps://ora.example/svc?ssl_server_dn_match=true"))
+                .isEqualTo("ora.example:1521");
+        assertThat(SqoopConnections.destination("jdbc:oracle:thin:@(DESCRIPTION=(ADDRESS=(PROTOCOL=tcps)(HOST=x)))")).isNull();
         assertThat(SqoopConnections.destination("jdbc:h2:mem:x")).isNull();
         assertThat(SqoopConnections.connectOption("import --connect=jdbc:postgresql://h/d --table t")).isEqualTo("jdbc:postgresql://h/d");
     }

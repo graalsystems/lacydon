@@ -323,10 +323,12 @@ export const inspectConnection = defineTool({
 const refused = (what: string) =>
   z
     .never({
-      error: `${what} is never accepted: store the credential as a platform secret and pass its secret_id.`,
+      error: `${what} is never accepted: pass the secret_id of a platform secret. A person types the credential in the console ("New connection").`,
     })
     .optional()
-    .describe('Never accepted. Store the credential as a platform secret (console) and pass `secret_id`.');
+    .describe(
+      'Never accepted. Pass `secret_id`; a person types the credential in the console ("New connection").',
+    );
 
 /** The refused names: no field of the tool carries the VALUE of a secret. */
 export const REFUSED_CONNECTION_FIELDS = [
@@ -395,8 +397,10 @@ export const createConnection = defineTool({
   title: 'Create a data connection',
   description:
     'Declare a data connection in a project, for low-code jobs to read or write it. The credential is NEVER passed ' +
-    'here: create a platform secret first (console), bound to the project and to host:port, and pass its ' +
-    '`secret_id`. Required by type: databases host, database, username, secret_id; sftp host, username, ' +
+    'here: pass the `secret_id` of a platform secret bound to the project and to host:port (labels ' +
+    '`graal.systems/project` and `lowcode-host` in `list_secrets`). When there is none, a person creates the ' +
+    'connection and its secret together in the console ("New connection"). ' +
+    'Required by type: databases host, database, username, secret_id; sftp host, username, ' +
     'secret_id; hdfs and hive-metastore host (Kerberos: plus kerberos_identity_id, a Kerberos identity of the ' +
     'project from list_kerberos_identities; the former kerberos_principal, kerberos_kdcs and secret_id = the keytab ' +
     'are deprecated, still accepted); ' +

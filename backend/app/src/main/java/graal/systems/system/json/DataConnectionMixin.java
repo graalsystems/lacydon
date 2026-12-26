@@ -27,6 +27,8 @@ public abstract class DataConnectionMixin {
     private String hostKey;
     @JsonProperty("ssl_mode")
     private String sslMode;
+    @JsonProperty("kind")
+    private String kind;
     @JsonProperty("auth_type")
     private String authType;
     @JsonProperty("auth_header")

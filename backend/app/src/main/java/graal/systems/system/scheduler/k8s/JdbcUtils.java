@@ -25,11 +25,16 @@ public abstract class JdbcUtils {
     public static String getUrl(DataWarehouse dataWarehouse, Tenant tenant, SharedPublicUrlsUtils sharedPublicUrlsUtils) {
         Object rawOptions = dataWarehouse.getOptions();
         if (rawOptions instanceof OracleOptions options) {
-            return "jdbc:oracle:thin:@%s:%s/%s".formatted(options.getHost(), options.getPort(), options.getDatabase());
+            // Same ssl_mode as everywhere else (ADR 0141): until then a migration connected in clear whatever it said.
+            return OracleOptions.jobJdbcUrl(options.getHost(), options.getPort() == null ? 1521 : options.getPort(),
+                    options.getDatabase(), options.getSslMode());
         } else if (rawOptions instanceof SynapseOptions options) {
-            return "jdbc:sqlserver://%s:%s;database=%s;encrypt=true;trustServerCertificate=true;loginTimeout=30;".formatted(options.getHost(), options.getPort(), options.getDatabase());
+            // As in ExternalJdbc, a Synapse whose ssl_mode says anything is encrypted AND checked.
+            return "jdbc:sqlserver://%s:%s;database=%s;encrypt=true;trustServerCertificate=%s;loginTimeout=30;".formatted(
+                    options.getHost(), options.getPort(), options.getDatabase(), sslMode(options) == null);
         } else if (rawOptions instanceof PostgreSQLOptions options) {
-            return "jdbc:postgresql://%s:%s/%s?currentSchema=%s".formatted(options.getHost(), options.getPort(), options.getDatabase(), options.getSchema());
+            return "jdbc:postgresql://%s:%s/%s?currentSchema=%s".formatted(options.getHost(), options.getPort(), options.getDatabase(), options.getSchema())
+                    + postgresqlTlsParameters(dataWarehouse.getType(), options);
         } else if (rawOptions instanceof MySQLOptions || rawOptions instanceof MariaDBOptions) {
             ExternalDataWarehouseOptions options = (ExternalDataWarehouseOptions) rawOptions;
             return "jdbc:mariadb://%s:%s/%s".formatted(options.getHost(), options.getPort(), options.getDatabase())
@@ -37,7 +42,8 @@ public abstract class JdbcUtils {
         } else if (rawOptions instanceof SnowflakeOptions options) {
             return "jdbc:snowflake://%s:%s/?db=%s&schema=%s".formatted(options.getHost(), options.getPort(), options.getDatabase(), options.getSchema());
         } else if (rawOptions instanceof DB2Options options) {
-            return "jdbc:db2://%s:%s/%s".formatted(options.getHost(), options.getPort(), options.getDatabase());
+            return "jdbc:db2://%s:%s/%s".formatted(options.getHost(), options.getPort(), options.getDatabase())
+                    + db2TlsParameters(options);
         } else if (rawOptions instanceof StarburstOptions) {
             return "jdbc:trino://%s:%s/%s?SSL=true&SSLVerification=NONE".formatted(
                     sharedPublicUrlsUtils.getHostFromInfrastructureWithPrefix(tenant.getId(), dataWarehouse.getInfrastructureId(), dataWarehouse.getId()),
@@ -49,7 +55,69 @@ public abstract class JdbcUtils {
                     443,
                     "default");
         }
-        throw new IllegalStateException("Unexpected value: " + dataWarehouse.getOptions().getClass());
+        throw noDriver(dataWarehouse);
+    }
+
+    /**
+     * A migration runs in an image that only holds drivers of the platform's own engines. A kind declared by a module
+     * (ADR 0140) is refused under the name the user knows, like an engine nobody migrates.
+     */
+    private static RuntimeException noDriver(DataWarehouse dataWarehouse) {
+        Object options = dataWarehouse.getOptions();
+        String kind = options instanceof ModuleOptions module ? module.getKind()
+                : options == null ? "unknown" : options.getClass().getSimpleName().replace("Options", "");
+        return StandardErrorCodes.INVALID_DEFINITION.wrapAsException(
+                "a database migration has no driver for a data warehouse of kind " + kind);
+    }
+
+    /** The {@code ssl_mode} of a warehouse, as {@code ExternalJdbc} reads it: null when nobody chose one. */
+    private static String sslMode(ExternalDataWarehouseOptions options) {
+        String mode = options.getSslMode();
+        if (mode == null || mode.isBlank()) {
+            return null;
+        }
+        String lower = mode.strip().toLowerCase(java.util.Locale.ROOT);
+        return switch (lower) {
+            case "disable", "require", "verify" -> lower;
+            default -> throw new IllegalStateException("Unexpected ssl_mode: " + lower);
+        };
+    }
+
+    /**
+     * PostgreSQL. A MANAGED database whose certificate the server set (ADR 0100): {@code verify-full} pinned on that
+     * certificate, passed inline, whatever {@code ssl_mode} says, as graal-api connects to it. Otherwise the
+     * {@code ssl_mode}; {@code verify} names the factory on the JVM's trust store, without which pgjdbc looks for
+     * {@code ~/.postgresql/root.crt}, a file the run does not have. Appended last: what a schema name could add
+     * before it does not override it.
+     */
+    static String postgresqlTlsParameters(String warehouseType, ExternalDataWarehouseOptions options) {
+        String pem = options.getTlsCertificate();
+        if ("managed".equals(warehouseType) && pem != null && !pem.isBlank()) {
+            return "&sslmode=verify-full&sslfactory=org.postgresql.ssl.SingleCertValidatingFactory&sslfactoryarg="
+                    + java.net.URLEncoder.encode(pem.strip(), java.nio.charset.StandardCharsets.UTF_8);
+        }
+        String mode = sslMode(options);
+        if (mode == null) {
+            return "";
+        }
+        return switch (mode) {
+            case "disable" -> "&sslmode=disable";
+            case "require" -> "&sslmode=require";
+            default -> "&sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory";
+        };
+    }
+
+    /** DB2 (JCC): {@code sslConnection}, and the host name checked on top for {@code verify}, as in ExternalJdbc. */
+    static String db2TlsParameters(ExternalDataWarehouseOptions options) {
+        String mode = sslMode(options);
+        if (mode == null) {
+            return "";
+        }
+        return switch (mode) {
+            case "disable" -> ":sslConnection=false;";
+            case "require" -> ":sslConnection=true;";
+            default -> ":sslConnection=true;sslClientHostnameValidation=BASIC;";
+        };
     }
 
     /**
@@ -89,57 +157,6 @@ public abstract class JdbcUtils {
         };
     }
 
-    public static String getListTablesQuery(DataWarehouse dataWarehouse) {
-        Object rawOptions = dataWarehouse.getOptions();
-        if (rawOptions instanceof TrinoOptions) {
-            return """
-                    SHOW TABLES;
-                    """;
-        } else if (rawOptions instanceof StarburstOptions) {
-            return """
-                    SHOW TABLES;
-                    """;
-        } else if (rawOptions instanceof OracleOptions) {
-            return """
-                    SELECT table_name as tablename
-                    FROM all_tables
-                    ORDER BY table_name ASC;
-                    """;
-        } else if (rawOptions instanceof SynapseOptions) {
-            return """
-                    SELECT table_name as tablename
-                    FROM information_schema.tables
-                    WHERE table_type = 'BASE TABLE'
-                    ORDER BY table_name ASC;
-                    """;
-        } else if (rawOptions instanceof PostgreSQLOptions) {
-            return """
-                    SELECT tablename
-                    FROM pg_catalog.pg_tables
-                    WHERE schemaname != 'pg_catalog'
-                    AND schemaname != 'information_schema'
-                    ORDER BY tablename ASC;
-                    """;
-        } else if (rawOptions instanceof SnowflakeOptions) {
-            return """
-                    select table_name as tablename
-                    from information_schema.tables
-                    where table_type = 'BASE TABLE'
-                    order by table_schema,
-                            table_name;
-                    """;
-        }
-        // MySQLOptions / MariaDBOptions / DB2Options: not covered in legacy either.
-        throw new IllegalStateException("Unexpected value: " + dataWarehouse.getOptions().getClass());
-    }
-
-    public static String getColumnTableName(DataWarehouse dataWarehouse) {
-        if (dataWarehouse.getOptions() instanceof SnowflakeOptions) {
-            return "TABLENAME";
-        }
-        return "tablename";
-    }
-
     public static String getDriver(DataWarehouse dataWarehouse) {
         Object rawOptions = dataWarehouse.getOptions();
         if (rawOptions instanceof OracleOptions) {
@@ -156,12 +173,12 @@ public abstract class JdbcUtils {
         } else if (rawOptions instanceof SnowflakeOptions) {
             return "net.snowflake.client.jdbc.SnowflakeDriver";
         } else if (rawOptions instanceof DB2Options) {
-            return "com.ibm.db2.jdbc.app.DB2Driver";
+            return "com.ibm.db2.jcc.DB2Driver";
         } else if (rawOptions instanceof StarburstOptions) {
             return "io.trino.jdbc.TrinoDriver";
         } else if (rawOptions instanceof TrinoOptions) {
             return "io.trino.jdbc.TrinoDriver";
         }
-        throw new IllegalStateException("Unexpected value: " + dataWarehouse.getOptions().getClass());
+        throw noDriver(dataWarehouse);
     }
 }

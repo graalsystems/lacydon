@@ -118,6 +118,351 @@ paths:
           description: Method Not Allowed
         500:
           description: Internal Server Error
+  /me/tokens:
+    get:
+      tags:
+          - user
+      summary: Retrieve the personal tokens of the current user
+      description: Never the value of a token. The usable ones come first; 200 at most.
+      operationId: findPersonalTokens
+      parameters:
+          - in: header
+            name: X-Tenant
+            schema:
+              type: string
+            required: true
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '501':
+          description: 'Not Implemented: personal tokens are not enabled on this installation (code feature_disabled)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '401':
+          description: Unauthorized
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PersonalToken'
+        '403':
+          description: 'Forbidden: not a user of the organization signed in through the browser (code PERSONAL_TOKEN_BROWSER_ONLY)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+    post:
+      tags:
+          - user
+      summary: Create a personal token
+      description: Its value is in this answer and nowhere else. A token opens what its scopes name, never this API.
+      operationId: createPersonalToken
+      parameters:
+          - in: header
+            name: X-Tenant
+            schema:
+              type: string
+            required: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewPersonalToken'
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '501':
+          description: 'Not Implemented: personal tokens are not enabled on this installation (code feature_disabled)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '401':
+          description: Unauthorized
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonalToken'
+        '400':
+          description: Bad Request (code PERSONAL_TOKEN_INVALID)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: not a user of the organization signed in through the browser (code PERSONAL_TOKEN_BROWSER_ONLY)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '409':
+          description: 'Conflict: too many usable tokens (code PERSONAL_TOKEN_LIMIT)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+  /me/tokens/{tokenId}:
+    delete:
+      tags:
+          - user
+      summary: Revoke a personal token of the current user
+      description: Takes effect at the next use of the token. A token already revoked stays so.
+      operationId: revokePersonalToken
+      parameters:
+          - in: header
+            name: X-Tenant
+            schema:
+              type: string
+            required: true
+          - in: path
+            name: tokenId
+            schema:
+              type: string
+            required: true
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '501':
+          description: 'Not Implemented: personal tokens are not enabled on this installation (code feature_disabled)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '401':
+          description: Unauthorized
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '204':
+          description: Revoked
+        '403':
+          description: 'Forbidden: not a user of the organization signed in through the browser (code PERSONAL_TOKEN_BROWSER_ONLY)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (code PERSONAL_TOKEN_NOT_FOUND)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+  /users/{userId}/tokens:
+    get:
+      tags:
+          - user
+      summary: Retrieve the personal tokens of a user
+      description: 'For an administrator of the organization (/tenant/admin): names and dates only.'
+      operationId: findPersonalTokensOfUser
+      parameters:
+          - in: header
+            name: X-Tenant
+            schema:
+              type: string
+            required: true
+          - in: path
+            name: userId
+            schema:
+              type: string
+            required: true
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '501':
+          description: 'Not Implemented: personal tokens are not enabled on this installation (code feature_disabled)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '401':
+          description: Unauthorized
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PersonalToken'
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+  /users/{userId}/tokens/{tokenId}:
+    delete:
+      tags:
+          - user
+      summary: Revoke a personal token of a user
+      description: For an administrator of the organization (/tenant/admin).
+      operationId: revokePersonalTokenOfUser
+      parameters:
+          - in: header
+            name: X-Tenant
+            schema:
+              type: string
+            required: true
+          - in: path
+            name: userId
+            schema:
+              type: string
+            required: true
+          - in: path
+            name: tokenId
+            schema:
+              type: string
+            required: true
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '501':
+          description: 'Not Implemented: personal tokens are not enabled on this installation (code feature_disabled)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '401':
+          description: Unauthorized
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '204':
+          description: Revoked
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (code PERSONAL_TOKEN_NOT_FOUND)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
   /users:
     get:
       tags:
@@ -2984,6 +3329,60 @@ components:
           additionalProperties:
             type: object
 
+    NewPersonalToken:
+      type: object
+      required:
+          - name
+          - scopes
+      properties:
+        name:
+          type: string
+          maxLength: 100
+        scopes:
+          type: array
+          items:
+            type: string
+            enum:
+                - lake:query
+        days:
+          type: integer
+          minimum: 1
+          description: Lifetime; 30 when absent, bounded by the installation (90 by default)
+    PersonalToken:
+      type: object
+      required:
+          - id
+          - name
+          - created
+          - expires
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        scopes:
+          type: array
+          items:
+            type: string
+          description: Absent from what an administrator reads
+        last_four:
+          type: string
+          description: The last four characters of the value; absent from what an administrator reads
+        created:
+          type: string
+          format: date-time
+        expires:
+          type: string
+          format: date-time
+        revoked:
+          type: string
+          format: date-time
+        last_used:
+          type: string
+          format: date-time
+        token:
+          type: string
+          description: The value, only in the answer to the creation
     RoleAndAssignment:
       type: object
       properties:

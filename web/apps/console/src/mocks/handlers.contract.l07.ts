@@ -108,6 +108,7 @@ export function l07Cases(): L07Case[] {
   );
   return [
     // --- connections --------------------------------------------------------------------------
+    { name: 'L07 kinds declared by add-on modules', method: 'GET', path: '/connections/kinds', status: 200 },
     { name: 'L07 project connections', method: 'GET', path: CONNECTIONS, status: 200 },
     {
       name: 'L07 connections of an unknown project',

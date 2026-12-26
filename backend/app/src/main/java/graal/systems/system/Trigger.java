@@ -52,6 +52,8 @@ public class Trigger {
     /** The PUBLIC URL of the webhook ({@code graal.system.triggers.public-url} + path), returned, never written. */
     private String hookUrl;
     private boolean baselined;
+    /** The baseline read the whole listing: false on a baseline of the first page only (before 2026-12-26). */
+    private boolean baselinedAll;
     private String owner;
     private Instant created;
     private Instant updated;

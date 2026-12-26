@@ -12,7 +12,7 @@ import { classifyError, problemDescription, problemTitle } from './errors';
 import { FormFields } from './form/form-fields';
 import type { FieldSpec } from './form/field-spec';
 import { useResourceForm, type FieldErrors, type FormApi, type FormValues } from './form/form-state';
-import { usePermission, type ResourceRef } from './permissions';
+import { useRule, type PermissionRule } from './permissions';
 import { ResourceState } from './resource-state';
 
 /**
@@ -50,7 +50,7 @@ export function Wizard({
   onSubmit: (values: FormValues) => Promise<unknown>;
   submitLabel?: string;
   onCancel?: () => void;
-  permission?: { permission: string; resource: ResourceRef };
+  permission?: PermissionRule;
   mapServerError?: (error: ApiError) => { fields?: FieldErrors };
   testId?: string;
 }) {
@@ -58,7 +58,7 @@ export function Wizard({
   const [index, setIndex] = useState(0);
   const step = steps[index];
   const form = useResourceForm(step?.schema ?? EMPTY_SCHEMA, initialValues);
-  const access = usePermission(permission?.permission, permission?.resource);
+  const access = useRule(permission);
 
   const mutation = useMutation({
     mutationFn: (values: FormValues) => onSubmit(values),

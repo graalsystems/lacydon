@@ -251,13 +251,49 @@ function problem(input: Record<string, unknown>, projectId: string, tenant: stri
   return undefined;
 }
 
+/**
+ * `ConnectionSecrets`: the platform opens the secret of a connection, its data is the base64 of the
+ * value. Without this check the mock accepted a value sent as typed, and no test saw the defect.
+ */
+function unreadableSecret(secretId: string | undefined) {
+  const data = secretId ? (accessDb.secret(secretId) as { data?: string } | undefined)?.data : undefined;
+  if (data === undefined || /^[A-Za-z0-9+/]*={0,2}$/u.test(data.replace(/\s/gu, ''))) return undefined;
+  return error(
+    400,
+    'CONNECTION_SECRET',
+    `The value of secret ${secretId} is not base64, so the platform cannot open it: replace its value in the console, which encodes it, or write it in base64 through the API (the data of the secret)`,
+  );
+}
+
 const project = (projectId: string) => db.project(projectId);
 const owner = `${CURRENT_USER.firstname} ${CURRENT_USER.lastname}`;
+
+const KIND_WITHOUT_DRIVER = {
+  id: 'sample-db',
+  label: 'Sample DB',
+  database: 'required',
+  default_port: 7000,
+  default_ssl_mode: 'verify',
+  ssl_modes: [{ mode: 'verify', default_port: 7000 }],
+  uses: ['warehouse', 'test'],
+  driver_present: false,
+  driver_instructions: 'Put sample.jar in the drivers directory of the platform and restart.',
+  verified: true,
+};
 
 export function l07Handlers() {
   const base = '/projects/:projectId/connections';
   return [
     // --- connections ------------------------------------------------------------------------
+    // ADR 0140: the kinds that add-on modules declare; the mocks have no module.
+    // `sessionStorage['graal.mock.kind-without-driver']`: a module declares a warehouse kind whose driver is missing.
+    http.get(route('/connections/kinds'), () =>
+      json(
+        globalThis.sessionStorage?.getItem('graal.mock.kind-without-driver') ? [KIND_WITHOUT_DRIVER] : [],
+        'connection',
+      ),
+    ),
+
     http.get(route(base), ({ params }) => {
       const projectId = String(params['projectId']);
       if (!project(projectId)) return error(404, 'PROJECT_NOT_FOUND', `Project ${projectId} doesn't exist`);
@@ -350,7 +386,7 @@ export function l07Handlers() {
           'CONNECTION_NOT_FOUND',
           `Connection ${String(params['connectionId'])} doesn't exist`,
         );
-      return json(testResult(connection), 'connection-test');
+      return unreadableSecret(connection.secret_id) ?? json(testResult(connection), 'connection-test');
     }),
 
     http.post(route(`${base}/:connectionId/inspect`), async ({ params, request }) => {
@@ -369,6 +405,8 @@ export function l07Handlers() {
       const offset = typeof body.offset === 'number' ? body.offset : 0;
       if (!Number.isInteger(offset) || offset < 0 || offset > 1000)
         return error(400, 'CONNECTION_INVALID', 'Connection invalid: offset must be between 0 and 1000');
+      const refused = unreadableSecret(connection.secret_id);
+      if (refused) return refused;
       const object = text(body.object).replace(/^\/+/u, '') || undefined;
       const inspection = inspect(connection, object, limit, offset);
       if (!inspection)

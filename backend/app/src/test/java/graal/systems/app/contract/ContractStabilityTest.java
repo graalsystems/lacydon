@@ -115,12 +115,18 @@ class ContractStabilityTest {
     // with the lines above: 365, 586, 497.
     // 2026-12-25 (ADR 0133): POST /lake-decisions/{tenantId}/{datawarehouseId}/{question} (decideLakeAccess) and the schemas
     // LakeQuestion, LakeDecision — recounted with the parser (PyYAML) on merged.yaml: 366, 587, 499.
-    private static final int PATHS = 366;
-    private static final int OPERATIONS = 587;
+    // ADR 0138, personal tokens: /me/tokens and /users/{userId}/tokens (+4 paths, +5 operations, +2 schemas) — 370, 592, 501.
+    // ADR 0140: GET /connections/kinds (+1 path, +1 operation) and ModuleOptions, ConnectionKind,
+    // ConnectionKindSslMode (+3 schemas) — 371, 593, 504.
+    // ADR 0137: GET /projects/{projectId}/export, POST /projects/{projectId}/imports/project and PUT
+    // /projects/{projectId}/triggers/by-name/{name} (+3 paths, +3 operations), and seven schemas — 374, 596, 511.
+    // ADR 0139: GET /me/sql-endpoint (describeSqlEndpoint) and the schema SqlEndpoint — 375, 597, 512.
+    private static final int PATHS = 375;
+    private static final int OPERATIONS = 597;
     // 2026-11-14 (ADR 0118): DbmateOptions (+1 schema) — 343, 545, 469.
     // 2026-12-12 (ADR 0120): the ecphoria engine — EcphoriaDataStoreOptions, EcphoriaEmbedding, EcphoriaClientKey,
     // EcphoriaExternalClient (+4 schemas, no path) — recounted with the parser (PyYAML) on merged.yaml: 360, 579, 492.
-    private static final int SCHEMAS = 499;
+    private static final int SCHEMAS = 512;
 
     private static final Set<String> HTTP_METHODS =
             Set.of("get", "put", "post", "delete", "patch", "head", "options", "trace");

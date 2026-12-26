@@ -52,7 +52,7 @@ export const toPreviewInput = (values: FormValues) => ({
 /**
  * "Preview" panel of a low-code job (lot L07, F2.4): choose a DAG step
  * (`options.definition.tasks`), launch (`POST /jobs/{id}/previews`), follow (read again every 2.5 s),
- * display the rows. The action launches a run: guarded like "Run now" (`/job/run`).
+ * display the rows. The action launches a run: guarded like "Run now" (`/run/create`).
  */
 export function JobPreviewTab({
   tenantId,
@@ -119,7 +119,7 @@ export function JobPreviewTab({
             const created = await createPreview(jobId, payload as ReturnType<typeof toPreviewInput>);
             setPreviewId(created.id);
           }}
-          permission={{ permission: '/job/run', resource: { type: 'job', id: jobId } }}
+          permission={{ permission: '/run/create', resource: { type: 'job', id: jobId } }}
           testId="job-preview-form"
         />
       </div>

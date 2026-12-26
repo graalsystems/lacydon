@@ -221,7 +221,7 @@ public class ExperimentManager implements ExperimentManagerInputPort {
     public Mono<ExperimentRun> createRunForExperiment(Tenant tenant, Project project, Experiment experiment, ExperimentRun run) {
         return this.rbacService.doIfAnyPermissions(tenant,
                 List.of(
-                        Scope.of(CommonActions.PROJECT, project.getId(), CommonActions.EXPERIMENT_EDIT),
+                        Scope.of(CommonActions.EXPERIMENT, experiment.getId(), CommonActions.EXPERIMENT_EDIT),
                         Scope.of(CommonActions.PROJECT, project.getId(), CommonActions.EXPERIMENT_EDIT)
                 ),
                 this.quotaManagerInputPort.canUpdateQuota(tenant, Quotas.EXPERIMENTRUNS_MAX, 1)

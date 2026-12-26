@@ -38,7 +38,10 @@ export const RESERVED_BINDING_PREFIXES = [
   'VIDEO',
 ] as const;
 
-const DATABASES = ['postgresql', 'mysql', 'mariadb', 'sqlserver', 'oracle'] as const;
+// `module` (ADR 0140): a database kind an add-on module declares.
+const DATABASES = ['postgresql', 'mysql', 'mariadb', 'sqlserver', 'oracle', 'module'] as const;
+/** No address of a made-up scheme for a declared kind: the JDBC address alone. */
+const NOT_FOR_MODULE: readonly string[] = ['URL', 'CREDENTIALS'];
 /**
  * The types a binding can hand to a run: databases, `http`, `s3` and `ecphoria` — the MANAGED connection of an
  * Ecphoria store (`ConnectionBindingRules.supports`, extended ADR 0109). The other managed stores cannot be bound.
@@ -152,7 +155,9 @@ export function bindingVariables(
           : (DATABASES as readonly string[]).includes(type ?? '')
             ? DATABASE_SUFFIXES
             : [];
-  return suffixes.map(([suffix, kind]) => ({ name: bindingVariable(prefix, suffix), kind }));
+  return suffixes
+    .filter(([suffix]) => type !== 'module' || !NOT_FOR_MODULE.includes(suffix))
+    .map(([suffix, kind]) => ({ name: bindingVariable(prefix, suffix), kind }));
 }
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');

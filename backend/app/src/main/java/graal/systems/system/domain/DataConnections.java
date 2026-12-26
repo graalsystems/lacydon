@@ -12,6 +12,7 @@ package graal.systems.system.domain;
 import graal.systems.core.InternalException;
 import graal.systems.core.net.DestinationPolicy;
 import graal.systems.system.DataConnection;
+import graal.systems.system.DatabaseKinds;
 import graal.systems.system.StandardErrorCodes;
 
 import java.util.List;
@@ -70,6 +71,11 @@ final class DataConnections {
 
     /** Validates and normalizes (in place); explicit {@code CONNECTION_INVALID} otherwise. */
     static DataConnection validate(DataConnection c) {
+        return validate(c, DatabaseKinds.NONE);
+    }
+
+    /** With the database kinds that the installed modules declare (ADR 0140). */
+    static DataConnection validate(DataConnection c, DatabaseKinds kinds) {
         kerberosIdentity(c);
         if (c.getName() == null || c.getName().isBlank() || c.getName().length() > 255) {
             throw invalid("name is required (255 characters at most)");
@@ -80,6 +86,12 @@ final class DataConnections {
             throw invalid("type must be one of " + DataConnection.TYPES);
         }
         c.setType(type);
+        if (!DataConnection.MODULE.equals(type) && c.getKind() != null && !c.getKind().isBlank()) {
+            throw invalid("kind is only for a connection of type module");
+        }
+        if (!DataConnection.MODULE.equals(type)) {
+            c.setKind(null);
+        }
         if (DataConnection.MANAGED_ONLY_TYPES.contains(type) && !(DataConnection.KAFKA.equals(type) && kerberized(c))) {
             throw invalid("trino, kafka, pulsar, neo4j, milvus, qdrant, opensearch and ecphoria connections are created by graal for its"
                     + " managed data warehouses, streams and data stores"
@@ -91,7 +103,9 @@ final class DataConnections {
         c.setStreamId(null);
         c.setDataStoreId(null);
         warehouse(c);
-        if (c.relational()) {
+        if (DataConnection.MODULE.equals(type)) {
+            declaredDatabase(c, kinds);
+        } else if (c.relational()) {
             database(c);
         } else {
             switch (type) {
@@ -221,11 +235,41 @@ final class DataConnections {
             if (!SSL_MODES.contains(mode)) {
                 throw invalid("ssl_mode must be one of " + SSL_MODES);
             }
-            if (DataConnection.ORACLE.equals(c.getType()) && !"disable".equals(mode)) {
-                throw invalid("ssl_mode require|verify is not supported for oracle");
-            }
             c.setSslMode(mode);
         }
+        clear(c, true, false, false, false, false, false);
+    }
+
+    /**
+     * A database of a declared kind (ADR 0140): the same checks of host, port, names, user and secret as the
+     * platform's own databases, and what the kind says about the database name, the modes and the default port.
+     */
+    private static void declaredDatabase(DataConnection c, DatabaseKinds kinds) {
+        String id = c.getKind() == null ? "" : c.getKind().strip();
+        DatabaseKinds.Declared kind = kinds.find(id);
+        if (kind == null) {
+            throw invalid(id.isEmpty() ? "kind is required for a connection of type module" : DatabaseKinds.unknown(id));
+        }
+        c.setKind(id);
+        host(c);
+        port(c);
+        c.setDatabase(name("database", c.getDatabase(), false));
+        c.setSchema(name("schema", c.getSchema(), false));
+        try {
+            kind.checkDatabase(c.getDatabase(), c.getSchema());
+            String mode = c.getSslMode() == null || c.getSslMode().isBlank() ? null : c.getSslMode().strip().toLowerCase(Locale.ROOT);
+            // The port is written on the connection: its destination does not depend on the module being there.
+            int port = c.getPort() == null ? kind.defaultPort(mode) : c.getPort();
+            kind.encryption(mode);
+            // The address is written once here, so that what the connection would refuse at use is refused now.
+            kind.address(mode, c.getHost(), port, c.getDatabase(), c.getSchema());
+            c.setSslMode(mode);
+            c.setPort(port);
+        } catch (IllegalArgumentException e) {
+            throw invalid(e.getMessage());
+        }
+        user(c, true);
+        secret(c, true);
         clear(c, true, false, false, false, false, false);
     }
 
@@ -622,7 +666,9 @@ final class DataConnections {
         if (host == null || host.isEmpty()) {
             throw invalid("host is required");
         }
-        if (!DestinationPolicy.HOSTNAME.matcher(host).matches() && !IPV6.matcher(host).matches()) {
+        // An IPv6 literal has two colons or more: "db:5432" is a host and its port, and would never connect.
+        boolean ipv6 = host.indexOf(':') != host.lastIndexOf(':') && IPV6.matcher(host).matches();
+        if (!ipv6 && !DestinationPolicy.HOSTNAME.matcher(host).matches()) {
             throw invalid("host is malformed");
         }
         c.setHost(host.toLowerCase(Locale.ROOT));

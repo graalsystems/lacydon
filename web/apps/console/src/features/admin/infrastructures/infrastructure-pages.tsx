@@ -472,7 +472,7 @@ function DefinitionForm({
       <ResourceForm
         mode="edit"
         original={infrastructure}
-        schema={infrastructureSchema(t, types, options)}
+        schema={infrastructureSchema(t, types, { ...options, currentName: infrastructure.name })}
         fields={infrastructureFields(t, types, { ...options, mode: 'edit' })}
         initialValues={infrastructureValuesOf(infrastructure, types)}
         toPayload={(values) =>

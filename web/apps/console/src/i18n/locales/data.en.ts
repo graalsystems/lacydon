@@ -45,6 +45,16 @@ export const connectionsEn: DeepStrings<typeof connectionsFr> = {
     trino: 'Trino',
     kafka: 'Kafka',
     pulsar: 'Pulsar',
+    module: 'Database (add-on module)',
+  },
+  kinds: {
+    driverMissing: 'The JDBC driver is not installed.',
+    notVerified: 'Not verified on a real system.',
+    portHelp: 'Empty: {{ports}}.',
+    portHelpOracle: 'Empty: {{ports}}. Encrypted Oracle usually listens on 2484.',
+    sslDefault: 'Default: {{mode}}',
+    unknown:
+      'No installed module declares the kind of database “{{kind}}”: this connection can only be read or deleted.',
   },
   sslModes: {
     default: 'Driver default',
@@ -79,13 +89,13 @@ export const connectionsEn: DeepStrings<typeof connectionsFr> = {
     type: 'Type',
     host: 'Host',
     port: 'Port',
-    portHelp: 'Empty: the type’s default port (5432, 3306, 1433, 1521, 22, 9870, 9083).',
     database: 'Database',
     databaseHelp: 'Oracle: the service name.',
     schema: 'Schema',
     username: 'User',
     sslMode: 'Encryption',
-    sslModeHelp: 'Oracle only accepts “no encryption”.',
+    sslModeHelp:
+      'Oracle: the driver default is no encryption. Encrypted, the port is the listener’s TCPS port, often 2484.',
     rpcPort: 'RPC port',
     hiveVersion: 'Hive version',
     hiveVersionHelp:
@@ -123,7 +133,8 @@ export const connectionsEn: DeepStrings<typeof connectionsFr> = {
     secretName: 'New secret name',
     secretNameHelp: 'Letters, digits, “_”, “.” and “-”. It will be bound to the project and the destination.',
     secretValue: 'Secret value',
-    secretValueHelp: 'Sent once, sealed by the platform, never shown again.',
+    secretValueHelp: 'Type it as it is. Sent once, sealed by the platform, never shown again.',
+    secretKeytabHelp: 'The keytab in base64. Sent once, sealed by the platform, never shown again.',
     tokenUrl: 'Token endpoint URL',
     tokenUrlHelp:
       'https only. The secret is bound to this host; the token obtained goes to the base URL host.',
@@ -142,6 +153,7 @@ export const connectionsEn: DeepStrings<typeof connectionsFr> = {
   errors: {
     name: 'Lowercase letters, digits, “-” and “_”, 63 characters at most.',
     baseUrl: 'An http(s)://host[:port] URL, without a path.',
+    kindSslMode: 'This kind of database offers: {{modes}}.',
     secretHost: 'This secret is bound to {{host}}, the connection targets {{destination}}.',
     secretName: 'A secret name: letters, digits, “_”, “.” and “-”.',
     noDestination: 'Fill in the host (or URL) first: the secret is bound to that destination.',

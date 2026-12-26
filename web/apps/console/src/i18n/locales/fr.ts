@@ -11,6 +11,7 @@ import { secretStoreFr } from './secret-store.fr';
 import { kerberosFr } from './kerberos.fr';
 import { kerberosK2Fr } from './kerberos-k2.fr';
 import { scimFr } from './scim.fr';
+import { personalTokensFr } from './personal-tokens.fr';
 import { billingFr } from './billing.fr';
 import { catalogAccessFr, catalogTableFr, glossaryFr } from './catalog.fr';
 import { catalogSearchFr, connectionsFr, lineageFr, previewFr, qualityFr } from './data.fr';
@@ -20,6 +21,7 @@ import { resourceUsageFr } from './usage.fr';
 import { filePreviewFr } from './file-preview.fr';
 import { orchestrationFr } from './orchestration.fr';
 import { referencesFr } from './references.fr';
+import { resourceTypesFr } from './resource-types.fr';
 import { workflowEditorFr } from './workflow-editor.fr';
 import { alertsFr } from './alerts.fr';
 import { managedWarehouseFr } from './managed-warehouses.fr';
@@ -29,10 +31,13 @@ import {
   preferencesFr,
   projectMetricsFr,
   projectSettingsFr,
+  projectDefinitionsFr,
   warehouseManageFr,
 } from './gestures.fr';
+import { sqlEndpointFr } from './sql-endpoint.fr';
 
 export const fr = {
+  sqlEndpoint: sqlEndpointFr,
   common: {
     appName: 'graal',
     search: 'Rechercher',
@@ -62,6 +67,8 @@ export const fr = {
     home: 'Retour à l’accueil',
   },
   patterns: {
+    driverMissing:
+      'Le pilote {{database}} n’est pas installé. La personne qui exploite la plateforme peut l’ajouter.',
     reference: {
       label: 'Référence :',
       copy: 'Copier la référence de l’erreur',
@@ -2145,6 +2152,10 @@ export const fr = {
         'Cet écran couvre les connexions. Les actions des humains et des agents sont dans le journal d’audit.',
     },
     auditActions: {
+      personalToken: 'jeton personnel',
+      personalTokenId: 'jeton personnel {{id}}',
+      engineQuery: 'Requête du moteur',
+      externalRef: 'Référence externe',
       title: 'Journal d’audit',
       subtitle: 'Les actions menées dans l’organisation {{tenant}} — par des humains et par des agents.',
       scopeNote:
@@ -2348,6 +2359,8 @@ export const fr = {
         value: 'Valeur',
         newValue: 'Nouvelle valeur',
         valueHelp: 'Saisie masquée, sur une ligne. Elle ne sera plus jamais affichée.',
+        createValueHelp:
+          'Saisie masquée, sur une ligne, jamais réaffichée. Un job la reçoit telle quelle ; une valeur que la plateforme lit elle-même (identifiant de registre) se saisit en base64.',
       },
       newTitle: 'Nouveau secret',
       newSubtitle: 'La valeur est chiffrée avant d’être écrite, et ne sera plus jamais affichée.',
@@ -2362,6 +2375,13 @@ export const fr = {
         renameHint: 'Renommer un secret change la clé que lisent les jobs : mettez-les à jour.',
         rotateHint:
           'Remplacez la valeur sans jamais lire l’ancienne. Les prochains runs liront la nouvelle valeur.',
+        writing: {
+          encoded:
+            'La plateforme lit ce secret : saisissez la valeur telle quelle, elle est encodée en base64 pour vous.',
+          keytab: 'Ce secret est une keytab : collez-la en base64, elle est envoyée telle quelle.',
+          asTyped:
+            'La valeur est envoyée telle quelle, et un job la reçoit ainsi. Si la plateforme la lit elle-même (identifiant de registre), saisissez-la en base64.',
+        },
         rotate: 'Remplacer la valeur',
         managedKey:
           'Clé du bucket géré « {{bucket}} » : la plateforme la pose et la garde alignée sur son utilisateur S3. Sa valeur ne se remplace pas ici.',
@@ -3178,6 +3198,7 @@ export const fr = {
   social: socialFr,
   // 2026-10-10 — lot L01, billing (invoices, transactions, payment methods): `billing.fr.ts`.
   billing: billingFr,
+  personalTokens: personalTokensFr,
   gallery: galleryFr,
   // 2026-10-10: global search (ADR 0043): `search.fr.ts`.
   search: searchFr,
@@ -3201,6 +3222,7 @@ export const fr = {
   // 2026-10-23 — gaps with the Angular console (project settings and metrics, buckets,
   // warehouses, preferences): `gestures.fr.ts`.
   projectSettings: projectSettingsFr,
+  projectDefinitions: projectDefinitionsFr,
   projectMetrics: projectMetricsFr,
   bucketManage: bucketManageFr,
   warehouseManage: warehouseManageFr,
@@ -3212,6 +3234,7 @@ export const fr = {
   filePreview: filePreviewFr,
   // 2026-11-04 — references between objects (name + link): `references.fr.ts`.
   references: referencesFr,
+  resourceTypes: resourceTypesFr,
   // 2026-11-05 — connections bound to a job (ADR 0109): `bindings.fr.ts`.
   connectionBindings: connectionBindingsFr,
   // 2026-11-06 — project contents, project color, attachment of secrets: `project-overview.fr.ts`.

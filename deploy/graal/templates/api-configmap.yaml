@@ -416,6 +416,17 @@ data:
   {{- end }}
   # ADR 0028: the domain of the workspaces, one host per workspace (`<id>.<domain>`). Empty: 501.
   GRAAL_PLATFORM_WORKSPACE_DOMAIN: {{ ternary (include "graal.workspacesDomain" .) "" .Values.workspaces.enabled | quote }}
+  {{- if .Values.sqlEndpoint.enabled }}
+  {{- /* ADR 0139: a BI tool sends a password, so the endpoint is never rendered without TLS. */}}
+  {{- if not .Values.ingress.tls.enabled }}{{ fail "graal: sqlEndpoint.enabled needs ingress.tls.enabled — passwords are never accepted in clear." }}{{ end }}
+  {{- if not .Values.api.personalTokens.enabled }}{{ fail "graal: sqlEndpoint.enabled needs api.personalTokens.enabled — a personal token is the password of a BI tool, no other is accepted." }}{{ end }}
+  GRAAL_LAKE_SQL_ENDPOINT_ENABLED: "true"
+  GRAAL_LAKE_SQL_ENDPOINT_HOST: {{ include "graal.sqlEndpointHost" . | quote }}
+  GRAAL_LAKE_SQL_ENDPOINT_MAX_RUNNING_PER_USER: {{ .Values.sqlEndpoint.maxRunningPerUser | quote }}
+  GRAAL_LAKE_SQL_ENDPOINT_MAX_RUNNING_PER_ORGANIZATION: {{ .Values.sqlEndpoint.maxRunningPerOrganization | quote }}
+  GRAAL_LAKE_SQL_ENDPOINT_MAX_DURATION: {{ .Values.sqlEndpoint.maxDuration | quote }}
+  GRAAL_LAKE_SQL_ENDPOINT_IDLE_TIMEOUT: {{ .Values.sqlEndpoint.idleTimeout | quote }}
+  {{- end }}
 
   # ── Billing model (ADR 0089): `self-hosted` (default) or `saas` ────
   # Another value would stop graal-api at startup: the render refuses it first.
@@ -544,6 +555,18 @@ data:
   {{- if and (hasKey . "reads") (ne (toString .reads) "") }}
   # Audit log of reads (F8.10): `graal.audit.reads.enabled`.
   GRAAL_AUDIT_READS: {{ .reads | quote }}
+  {{- end }}
+  {{- end }}
+  {{- with .Values.api.personalTokens }}
+  {{- if .enabled }}
+  # Personal tokens (ADR 0138): `graal.personal-tokens.*`.
+  GRAAL_PERSONAL_TOKENS_ENABLED: "true"
+  {{- with .maxLifetime }}
+  GRAAL_PERSONAL_TOKENS_MAX_LIFETIME: {{ . | quote }}
+  {{- end }}
+  {{- with .maxPerUser }}
+  GRAAL_PERSONAL_TOKENS_MAX_PER_USER: {{ . | quote }}
+  {{- end }}
   {{- end }}
   {{- end }}
   {{- with .Values.api.modules }}

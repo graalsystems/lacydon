@@ -94,7 +94,8 @@ class ApplyManagerTest {
                     });
                 });
         this.apply = new ApplyManager(this.rbac, this.jobs, Mockito.mock(WorkflowManagerInputPort.class), this.connections, this.jobRepo,
-                Mockito.mock(WorkflowRepositoryAdapter.class));
+                Mockito.mock(WorkflowRepositoryAdapter.class), Mockito.mock(graal.systems.system.port.TriggerManagerInputPort.class),
+                Mockito.mock(graal.systems.system.adapter.TriggerRepositoryAdapter.class));
     }
 
     private static Job job(String name, String image) {

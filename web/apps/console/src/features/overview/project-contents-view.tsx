@@ -29,7 +29,7 @@ import { isWorkspaceType } from '@/features/admin/workspaces/workspace-forms';
 import { connectionsQuery, isKnownConnectionType } from '@/features/data/connections/connection-api';
 import { connectionHref } from '@/features/data/connections/connection-href';
 import { warehousesQuery } from '@/features/data/warehouses/warehouse-api';
-import { warehouseEngine } from '@/features/data/warehouses/warehouse-model';
+import { warehouseEngine, declaredEngine } from '@/features/data/warehouses/warehouse-model';
 import { WarehouseStatusBadge } from '@/features/data/warehouses/warehouse-status';
 import { JOB_TYPE_REGISTRY } from '@/features/jobs/job-types';
 import { isJobType } from '@/features/jobs/types';
@@ -407,7 +407,10 @@ function WarehousesSection({ tenantId, projectId }: { tenantId: string; projectI
       name: warehouse.name ?? warehouse.id ?? '—',
       href: warehouse.id ? `/${tenantId}/sql/${encodeURIComponent(warehouse.id)}` : undefined,
       icon: <WorkloadIcon kind="warehouse" type={warehouse.options?.type} />,
-      meta: engine === 'unknown' ? (warehouse.options?.type ?? '—') : t(`data.warehouses.engines.${engine}`),
+      meta:
+        engine === 'unknown'
+          ? (declaredEngine(warehouse.options) ?? warehouse.options?.type ?? '—')
+          : t(`data.warehouses.engines.${engine}`),
       status: <WarehouseStatusBadge status={warehouse.status} />,
     };
   });

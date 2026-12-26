@@ -62,3 +62,19 @@ shared Trino keep their rule, the right on the data warehouse.
 - Views of the REST catalog are disabled on the dedicated engine
   (`iceberg.rest-catalog.view-endpoints-enabled=false`), and a view is not a catalog table: a restricted
   principal is refused it by name.
+
+## Follow-up of 2026-12-26: what a project grants is told on what it contains
+
+`GET /permissions` asked about oneself answered what is held on a job and on the organization, while its checks
+also accept what is held on the project of the job. A member whose rights come from the project was told less
+than the API let them do, and a console that draws its buttons from this route refused them.
+
+For a job, a workflow, an experiment, an endpoint and a workspace, the answer now adds the permissions on the
+resource that its checks accept from the project, and only those (`ProjectHeldPermissions`). The patterns held
+on the project are not passed on: `/*` or `/job/*` would promise the sharing of a job, which looks at the job
+alone. `/run/cancel` is no check of its own: it is told when the right that cancelling takes is held, the edit
+right on the job or the workflow, or the delete right on the project. Each entry is asked of the enforcement
+itself, so groups and organization roles count as they do there. The checks did not change, nor did the answer
+about another principal.
+
+A check that starts or stops accepting the project changes its line in `ProjectHeldPermissions`.

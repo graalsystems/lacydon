@@ -866,8 +866,23 @@ def _system_cafile():
     return None
 
 
-def sql_connect_args(scheme, ssl_mode):
-    """`connect_args` (SQLAlchemy) of the driver, for `ssl_mode` (closed enumeration). Absent: {}."""
+def _unverified_context():
+    """`ssl_mode: require`: encrypted, the certificate is not looked at."""
+    import ssl
+
+    context = ssl.create_default_context()
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    return context
+
+
+def sql_connect_args(scheme, ssl_mode, host=None, port=None, service=None):
+    """`connect_args` (SQLAlchemy) of the driver, for `ssl_mode` (closed enumeration). Absent: {}.
+
+    Oracle over TLS also needs `host`, `port` and `service`: SQLAlchemy builds a connect descriptor
+    that says `PROTOCOL=TCP`, and the driver's `protocol` argument does not change a descriptor it is
+    given. With that argument alone the connection was made in CLEAR (ADR 0141): the whole
+    descriptor is replaced."""
     if ssl_mode is None:
         return {}
     if scheme == "postgresql":
@@ -890,7 +905,18 @@ def sql_connect_args(scheme, ssl_mode):
     if scheme == "oracle":
         if ssl_mode == "disable":
             return {}
-        return {"protocol": "tcps", "ssl_server_dn_match": ssl_mode == "verify"}
+        if host is None or port is None or service is None:
+            raise ValueError("oracle over TLS: host, port and service are required")
+        args = {
+            "dsn": (
+                f"(DESCRIPTION=(ADDRESS=(PROTOCOL=tcps)(HOST={host})(PORT={port}))"
+                f"(CONNECT_DATA=(SERVICE_NAME={service})))"
+            ),
+            "ssl_server_dn_match": ssl_mode == "verify",
+        }
+        if ssl_mode == "require":
+            args["ssl_context"] = _unverified_context()
+        return args
     if scheme == "sqlserver":
         if ssl_mode == "disable":
             return {}

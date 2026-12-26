@@ -474,6 +474,13 @@ graal:
     # The API's URL as a graal-run pod reaches it (init containers that download
     # files and secrets). Empty = the tenant metadata (api-endpoint-internal), the legacy behavior.
     internal-url: ${GRAAL_API_INTERNAL_URL:}
+  # ADR 0138 — personal tokens, for a tool that only knows a user name and a password. A token opens the doors it was
+  # created for, never the API. Off by default: 501 on the routes, and no token is accepted.
+  personal-tokens:
+    enabled: ${GRAAL_PERSONAL_TOKENS_ENABLED:false}
+    # The longest a token may live (ISO 8601, at least one day), and the most usable ones per person.
+    max-lifetime: ${GRAAL_PERSONAL_TOKENS_MAX_LIFETIME:P90D}
+    max-per-user: ${GRAAL_PERSONAL_TOKENS_MAX_PER_USER:10}
   # ADR 0020 / 0021 (D-O12) — the SQL engines. A `trino` warehouse is a SCHEMA of the PLATFORM's
   # Trino (chart deploy/graal, `trino.*`), never a Trino deployed per tenant in graal-run.
   # Lot L07 (ADR 0070, 0071): PRIVATE ranges that graal-api is allowed to reach itself to
@@ -851,6 +858,20 @@ graal:
   # configured: a running engine keeps its own until it is restarted.
   lake:
     engine-decisions: ${GRAAL_LAKE_ENGINE_DECISIONS:auto}
+    # ADR 0139: the SQL endpoint for BI tools, on a host of its own. Off by default. On, every dedicated SQL engine
+    # that reads the lake asks graal-api before each read, whatever `engine-decisions` says.
+    sql-endpoint:
+      enabled: ${GRAAL_LAKE_SQL_ENDPOINT_ENABLED:false}
+      # Host name that serves the Trino protocol and nothing else (no scheme, no port). Required when enabled.
+      host: ${GRAAL_LAKE_SQL_ENDPOINT_HOST:}
+      max-running-per-user: ${GRAAL_LAKE_SQL_ENDPOINT_MAX_RUNNING_PER_USER:10}
+      max-running-per-organization: ${GRAAL_LAKE_SQL_ENDPOINT_MAX_RUNNING_PER_ORGANIZATION:50}
+      max-duration: ${GRAAL_LAKE_SQL_ENDPOINT_MAX_DURATION:PT1H}
+      # A statement no client asked a page of for this long is cancelled on the engine.
+      idle-timeout: ${GRAAL_LAKE_SQL_ENDPOINT_IDLE_TIMEOUT:PT5M}
+      # How long a password that was accepted is not checked again: a revoked one keeps working that long. PT1M at most.
+      authentication-cache: ${GRAAL_LAKE_SQL_ENDPOINT_AUTHENTICATION_CACHE:PT30S}
+      failed-attempts-per-minute: ${GRAAL_LAKE_SQL_ENDPOINT_FAILED_ATTEMPTS_PER_MINUTE:30}
   # YARN bridge (L12, ADR 0054): HMAC key of bridge tokens (YARN_BRIDGE_TOKEN_KEY from Infisical, ≥ 32 bytes,
   # the SAME as that of the yarn-bridge component). Empty = no token issued, /yarn/v1 in 501.
   yarn:

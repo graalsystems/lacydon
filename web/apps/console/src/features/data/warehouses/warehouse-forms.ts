@@ -27,7 +27,16 @@ import {
   STORAGE_SIZE,
   type ManagedCatalog,
 } from './managed-warehouse';
-import { WAREHOUSE_ENGINES } from './warehouse-model';
+import { MODULE_ENGINE, WAREHOUSE_ENGINES } from './warehouse-model';
+import { kindPort, moduleChoice, type ConnectionKind } from '../connections/connection-api';
+import {
+  builtinPortHelp,
+  described,
+  kindFields,
+  kindNote,
+  kindPortHelp,
+  kindSslOptions,
+} from '../connections/kind-fields';
 
 /**
  * Forms of a SQL warehouse (porting README #74, legacy `data/datawarehouse/new`): creation and
@@ -74,6 +83,13 @@ const SNOWFLAKE_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_$]{0,254}$/u;
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 const externalOf = (value: unknown): ExternalEngine | undefined =>
   EXTERNAL_ENGINES.find((engine) => engine === value);
+/** ADR 0140: a database kind of an add-on module, chosen as `module:<id>`. */
+const isDeclared = (value: unknown) => typeof value === 'string' && value.startsWith(`${MODULE_ENGINE}:`);
+const declaredOf = (value: unknown, kinds: readonly ConnectionKind[]) =>
+  kinds.find((kind) => moduleChoice(kind.id) === value);
+/** The kinds a warehouse can be created on. */
+const warehouseKinds = (kinds: readonly ConnectionKind[]) =>
+  kinds.filter((kind) => kind.uses?.includes('warehouse'));
 /** Hosting of a PostgreSQL, MySQL or MariaDB database: connection to an existing database, or managed database. */
 export const HOSTINGS = ['external', 'managed'] as const;
 export const hasHostingChoice = (values: Record<string, unknown>) => isManagedEngine(values['engine']);
@@ -85,7 +101,7 @@ const isDedicatedTrino = (values: Record<string, unknown>) => values['engine'] =
 export const needsInfrastructure = (values: Record<string, unknown>) =>
   isManagedHosting(values) || isDedicatedTrino(values);
 const isExternal = (values: Record<string, unknown>) =>
-  externalOf(values['engine']) !== undefined && !isManagedHosting(values);
+  (externalOf(values['engine']) !== undefined || isDeclared(values['engine'])) && !isManagedHosting(values);
 const hasDatabase = (values: Record<string, unknown>) => isExternal(values) || isManagedHosting(values);
 const isSnowflake = (values: Record<string, unknown>) => values['engine'] === 'snowflake';
 /** A database reached by host and port (all but Snowflake, reached by its account). */
@@ -155,14 +171,21 @@ function refineManaged(
     context.addIssue({ code: 'custom', path: ['database'], message: t('managedWarehouse.errors.database') });
 }
 
-export function warehouseSchema(t: TFunction, catalog: ManagedCatalog = EMPTY_MANAGED_CATALOG) {
+export function warehouseSchema(
+  t: TFunction,
+  catalog: ManagedCatalog = EMPTY_MANAGED_CATALOG,
+  kinds: readonly ConnectionKind[] = [],
+) {
   return (
     z
       .object({
         name: nameSchema,
         description: descriptionSchema,
         engine: z.custom<string>(
-          (value) => typeof value === 'string' && (WAREHOUSE_ENGINES as readonly string[]).includes(value),
+          (value) =>
+            typeof value === 'string' &&
+            ((WAREHOUSE_ENGINES as readonly string[]).includes(value) ||
+              declaredOf(value, warehouseKinds(kinds)) !== undefined),
           'required',
         ),
         host: z.unknown().optional(),
@@ -223,8 +246,20 @@ export function warehouseSchema(t: TFunction, catalog: ManagedCatalog = EMPTY_MA
           )
             context.addIssue({ code: 'custom', path: ['port'], message: t('warehouseManage.errors.port') });
         }
+        const kind = declaredOf(values.engine, kinds);
+        if (kind) {
+          const mode = values.sslMode;
+          const modes = (kind.ssl_modes ?? []).map((entry) => entry.mode);
+          if (mode !== 'default' && !modes.some((known) => known === mode))
+            context.addIssue({
+              code: 'custom',
+              path: ['sslMode'],
+              message: t('connections.errors.kindSslMode', { modes: modes.join(', ') }),
+            });
+        }
+        const databaseRequired = !kind || kind.database === 'required';
         for (const key of ['database', 'username'] as const)
-          if (text(values[key]) === '')
+          if ((key !== 'database' || databaseRequired) && text(values[key]) === '')
             context.addIssue({ code: 'custom', path: [key], message: 'required' });
         const secretKey = isKeyPair(values) ? 'privateKey' : 'password';
         const secret = values[secretKey];
@@ -232,6 +267,18 @@ export function warehouseSchema(t: TFunction, catalog: ManagedCatalog = EMPTY_MA
           context.addIssue({ code: 'custom', path: [secretKey], message: 'required' });
       })
   );
+}
+
+/** A kind whose driver this installation lacks can only be refused: why, or `undefined`. */
+export function warehouseBlocked(
+  t: TFunction,
+  values: FormValues,
+  kinds: readonly ConnectionKind[],
+): string | undefined {
+  const kind = declaredOf(values['engine'], kinds);
+  return kind && kind.driver_present === false
+    ? t('patterns.driverMissing', { database: kind.label })
+    : undefined;
 }
 
 export const warehouseDefaults = (catalog: ManagedCatalog = EMPTY_MANAGED_CATALOG): FormValues => ({
@@ -290,10 +337,12 @@ function managedFields(t: TFunction, catalog: ManagedCatalog): FieldSpec[] {
       required: true,
       options: catalog.selectable.map((infrastructure) => ({
         value: infrastructure.id,
-        label: t('managedWarehouse.infrastructureOption', {
-          name: infrastructure.name,
-          namespace: infrastructure.namespace,
-        }),
+        label: infrastructure.namespace
+          ? t('managedWarehouse.infrastructureOption', {
+              name: infrastructure.name,
+              namespace: infrastructure.namespace,
+            })
+          : infrastructure.name,
       })),
       visibleWhen: needsInfrastructure,
       wide: true,
@@ -329,7 +378,34 @@ function managedFields(t: TFunction, catalog: ManagedCatalog): FieldSpec[] {
   ];
 }
 
-export function warehouseFields(t: TFunction, catalog: ManagedCatalog = EMPTY_MANAGED_CATALOG): FieldSpec[] {
+export function warehouseFields(
+  t: TFunction,
+  catalog: ManagedCatalog = EMPTY_MANAGED_CATALOG,
+  kinds: readonly ConnectionKind[] = [],
+): FieldSpec[] {
+  /** ADR 0140: a declared kind brings its own version of these fields. */
+  const ofKinds = (describe: (kind: ConnectionKind) => FieldSpec | undefined) =>
+    kindFields(warehouseKinds(kinds), 'engine', describe);
+  const engineField: FieldSpec = {
+    name: 'engine',
+    kind: 'select',
+    label: t('warehouseManage.fields.engine'),
+    required: true,
+    options: [
+      ...WAREHOUSE_ENGINES.map((engine) => ({
+        value: engine,
+        label: t(`warehouseManage.engineOptions.${engine}`),
+      })),
+      ...warehouseKinds(kinds).map((kind) => ({ value: moduleChoice(kind.id), label: kind.label })),
+    ],
+  };
+  const portField: FieldSpec = {
+    name: 'port',
+    kind: 'number',
+    label: t('warehouseManage.fields.port'),
+    min: 1,
+    max: 65535,
+  };
   return [
     {
       name: 'name',
@@ -339,16 +415,11 @@ export function warehouseFields(t: TFunction, catalog: ManagedCatalog = EMPTY_MA
       placeholder: 'conso-sql',
     },
     {
-      name: 'engine',
-      kind: 'select',
-      label: t('warehouseManage.fields.engine'),
+      ...engineField,
       description: t('warehouseManage.fields.engineHelp'),
-      required: true,
-      options: WAREHOUSE_ENGINES.map((engine) => ({
-        value: engine,
-        label: t(`warehouseManage.engineOptions.${engine}`),
-      })),
+      visibleWhen: (values) => !isDeclared(values['engine']),
     },
+    ...ofKinds((kind) => described(engineField, kindNote(t, kind))),
     {
       name: 'hosting',
       kind: 'select',
@@ -370,15 +441,18 @@ export function warehouseFields(t: TFunction, catalog: ManagedCatalog = EMPTY_MA
       placeholder: 'pg.internal.example',
       visibleWhen: isHostBased,
     },
-    {
-      name: 'port',
-      kind: 'number',
-      label: t('warehouseManage.fields.port'),
-      description: t('warehouseManage.fields.portHelp'),
-      min: 1,
-      max: 65535,
-      visibleWhen: isHostBased,
-    },
+    ...WAREHOUSE_ENGINES.flatMap((engine): FieldSpec[] =>
+      isHostBased({ ...warehouseDefaults(), engine })
+        ? [
+            {
+              ...portField,
+              description: builtinPortHelp(t, engine, DEFAULT_PORTS[engine as ExternalEngine]),
+              visibleWhen: (values) => values['engine'] === engine && isHostBased(values),
+            },
+          ]
+        : [],
+    ),
+    ...ofKinds((kind) => described(portField, kindPortHelp(t, kind))),
     {
       name: 'account',
       kind: 'text',
@@ -408,16 +482,32 @@ export function warehouseFields(t: TFunction, catalog: ManagedCatalog = EMPTY_MA
       kind: 'text',
       label: t('warehouseManage.fields.database'),
       required: true,
-      visibleWhen: hasDatabase,
+      visibleWhen: (values) => hasDatabase(values) && !isDeclared(values['engine']),
     },
+    ...ofKinds((kind) =>
+      kind.database === 'none'
+        ? undefined
+        : {
+            name: 'database',
+            kind: 'text',
+            label: t('warehouseManage.fields.database'),
+            required: kind.database === 'required',
+          },
+    ),
     { name: 'schema', kind: 'text', label: t('warehouseManage.fields.schema'), visibleWhen: isExternal },
     {
       name: 'sslMode',
       kind: 'select',
       label: t('warehouseManage.fields.sslMode'),
       options: SSL_MODES.map((mode) => ({ value: mode, label: t(`warehouseManage.sslModes.${mode}`) })),
-      visibleWhen: isHostBased,
+      visibleWhen: (values) => isHostBased(values) && !isDeclared(values['engine']),
     },
+    ...ofKinds((kind) => ({
+      name: 'sslMode',
+      kind: 'select',
+      label: t('warehouseManage.fields.sslMode'),
+      options: kindSslOptions(t, kind),
+    })),
     {
       name: 'authentication',
       kind: 'select',
@@ -465,6 +555,7 @@ export function warehouseFields(t: TFunction, catalog: ManagedCatalog = EMPTY_MA
 export function toWarehousePayload(
   values: FormValues,
   catalog: ManagedCatalog = EMPTY_MANAGED_CATALOG,
+  kinds: readonly ConnectionKind[] = [],
 ): WarehouseInput {
   const description = text(values['description']);
   const labels = labelsPayload(values['labels']);
@@ -473,6 +564,29 @@ export function toWarehousePayload(
     ...(description ? { description } : {}),
     ...(labels ? { labels } : {}),
   };
+  const kind = declaredOf(values['engine'], kinds);
+  if (kind) {
+    const mode = values['sslMode'];
+    const port = typeof values['port'] === 'number' ? values['port'] : kindPort(kind, mode);
+    const database = kind.database === 'none' ? '' : text(values['database']);
+    const schema = text(values['schema']);
+    const password = values['password'];
+    return {
+      ...base,
+      type: 'external',
+      username: text(values['username']),
+      password: typeof password === 'string' ? password : '',
+      options: {
+        type: MODULE_ENGINE,
+        kind: kind.id,
+        host: text(values['host']),
+        ...(port ? { port } : {}),
+        ...(database ? { database } : {}),
+        ...(schema ? { schema } : {}),
+        ...(mode === 'disable' || mode === 'require' || mode === 'verify' ? { ssl_mode: mode } : {}),
+      },
+    };
+  }
   const engine = externalOf(values['engine']);
   // ADR 0104: a managed Trino ALWAYS carries its infrastructure (dedicated Trino); without it, the server answers
   // 501.

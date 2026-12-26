@@ -47,6 +47,7 @@ public class R2dbcDataConnectionRepositoryAdapterImpl implements DataConnectionR
         c.setName(row.get("name", String.class));
         c.setDescription(row.get("description", String.class));
         c.setType(row.get("type", String.class));
+        c.setKind(row.get("kind", String.class));
         c.setHost(row.get("host", String.class));
         c.setPort(row.get("port", Integer.class));
         c.setDatabase(row.get("database_name", String.class));
@@ -161,12 +162,12 @@ public class R2dbcDataConnectionRepositoryAdapterImpl implements DataConnectionR
                             database_name, schema_name, username, secret_id, bucket_id, base_url, path, host_key, ssl_mode,
                             auth_type, auth_header, rpc_port, address, kerberos_principal, kerberos_kdcs, kerberos_service_principal,
                             datanodes, catalog_sync, data_warehouse_id, stream_id, data_store_id, managed, owner, created, updated,
-                            token_url, client_id, scope, token_subject, hive_version, kerberos_managed, kerberos_identity_id)
+                            token_url, client_id, scope, token_subject, hive_version, kerberos_managed, kerberos_identity_id, kind)
                         values (:id, :tenant_id, :project_id, :name, :description, :type, :host, :port,
                             :database_name, :schema_name, :username, :secret_id, :bucket_id, :base_url, :path, :host_key, :ssl_mode,
                             :auth_type, :auth_header, :rpc_port, :address, :kerberos_principal, :kerberos_kdcs, :kerberos_service_principal,
                             :datanodes, :catalog_sync, :data_warehouse_id, :stream_id, :data_store_id, :managed, :owner, :created, :updated,
-                            :token_url, :client_id, :scope, :token_subject, :hive_version, :kerberos_managed, :kerberos_identity_id)
+                            :token_url, :client_id, :scope, :token_subject, :hive_version, :kerberos_managed, :kerberos_identity_id, :kind)
                         """), tenant, c)
                 .bind("managed", c.platformManaged())
                 .bind("owner", fromOrEmpty(c.getOwner(), String.class))
@@ -187,7 +188,7 @@ public class R2dbcDataConnectionRepositoryAdapterImpl implements DataConnectionR
                             datanodes = :datanodes, catalog_sync = :catalog_sync, data_warehouse_id = :data_warehouse_id,
                             stream_id = :stream_id, data_store_id = :data_store_id, updated = :updated, token_url = :token_url, client_id = :client_id,
                             scope = :scope, token_subject = :token_subject, hive_version = :hive_version,
-                            kerberos_managed = :kerberos_managed, kerberos_identity_id = :kerberos_identity_id
+                            kerberos_managed = :kerberos_managed, kerberos_identity_id = :kerberos_identity_id, kind = :kind
                         where tenant_id = :tenant_id and project_id = :project_id and id = :id
                         """), tenant, c)
                 .fetch().rowsUpdated()
@@ -212,6 +213,7 @@ public class R2dbcDataConnectionRepositoryAdapterImpl implements DataConnectionR
                 .bind("name", c.getName())
                 .bind("description", fromOrEmpty(c.getDescription(), String.class))
                 .bind("type", c.getType())
+                .bind("kind", fromOrEmpty(c.getKind(), String.class))
                 .bind("host", fromOrEmpty(c.getHost(), String.class))
                 .bind("port", fromOrEmpty(c.getPort(), Integer.class))
                 .bind("database_name", fromOrEmpty(c.getDatabase(), String.class))

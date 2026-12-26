@@ -13,6 +13,7 @@ import graal.systems.core.Tenant;
 import graal.systems.system.DataConnection;
 import graal.systems.system.Job;
 import graal.systems.system.Project;
+import graal.systems.system.Trigger;
 import graal.systems.system.StandardErrorCodes;
 import graal.systems.system.Workflow;
 import graal.systems.system.api.common.TenantWebArgumentResolver;
@@ -36,7 +37,7 @@ import static graal.systems.system.api.Constants.DATA_JOB;
 import static graal.systems.system.api.Constants.DATA_WORKFLOW;
 
 /**
- * {@code PUT /projects/{project_id}/apply/{jobs|workflows|connections}/{name}} (lot L6, 2026-10-21): the
+ * {@code PUT /projects/{project_id}/apply/{jobs|workflows|connections|triggers}/{name}} (lot L6, 2026-10-21): the
  * idempotent apply by name. 201 if the object is created, 200 if it is updated; the write permission is
  * checked by the domain BEFORE the body is read. The project is read first (absent: 404
  * {@code PROJECT_NOT_FOUND}).
@@ -82,5 +83,12 @@ public class ApplyHandler {
         return withProject(request, (tenant, project) -> this.apply
                 .applyConnection(tenant, project, name, request.bodyToMono(DataConnection.class))
                 .flatMap(a -> respond(request, a, DATA_CONNECTION)));
+    }
+
+    public Mono<ServerResponse> applyTrigger(ServerRequest request) {
+        String name = request.pathVariable("name");
+        return withProject(request, (tenant, project) -> this.apply
+                .applyTrigger(tenant, project, name, request.bodyToMono(Trigger.class))
+                .flatMap(a -> respond(request, a, MediaType.APPLICATION_JSON)));
     }
 }

@@ -222,6 +222,13 @@
           }
         },
         {
+          "page": "bi-tools",
+          "label": {
+            "fr": "Connecter un outil de BI",
+            "en": "Connect a BI tool"
+          }
+        },
+        {
           "page": "ml",
           "label": {
             "fr": "Machine learning",

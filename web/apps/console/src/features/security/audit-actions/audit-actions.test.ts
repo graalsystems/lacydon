@@ -152,7 +152,8 @@ describe('journal d’audit — mock', () => {
     expect(all.rows.every((row) => row.actor && row.kind)).toBe(true);
     const reads = await page('kind=READ&limit=200');
     expect(reads.rows.length).toBeGreaterThan(0);
-    expect(reads.rows.every((row) => row.method === 'GET')).toBe(true);
+    // A query through the SQL endpoint is a read sent by POST.
+    expect(reads.rows.every((row) => row.method === 'GET' || row.path === '/v1/statement')).toBe(true);
     const agentReads = await page('actor=AGENT&kind=READ&limit=200');
     expect(agentReads.rows.length).toBeGreaterThan(0);
     expect(agentReads.rows.every((row) => row.principal_type === 'CLIENT')).toBe(true);

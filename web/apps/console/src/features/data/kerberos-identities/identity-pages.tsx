@@ -261,10 +261,15 @@ function useIdentityCatalogs(tenantId: string, projectId: string) {
     passwordSecrets: labelledSecrets(secrets.data ?? [], projectId, secretLabelOf('password')),
     infrastructures: cluster.selectable.map((infrastructure) => ({
       value: infrastructure.id,
+      // The namespace is part of the target, which not everybody is shown.
       label: t(
-        infrastructure.trusted
-          ? 'kerberosK2.identities.form.infrastructureOption'
-          : 'kerberosK2.identities.form.infrastructureOptionUntrusted',
+        !infrastructure.namespace
+          ? infrastructure.trusted
+            ? 'kerberosK2.identities.form.infrastructureOptionNamed'
+            : 'kerberosK2.identities.form.infrastructureOptionNamedUntrusted'
+          : infrastructure.trusted
+            ? 'kerberosK2.identities.form.infrastructureOption'
+            : 'kerberosK2.identities.form.infrastructureOptionUntrusted',
         { name: infrastructure.name, namespace: infrastructure.namespace },
       ),
     })),
@@ -397,12 +402,13 @@ function identityFields(t: TFunction, source: IdentitySource, catalogs: Catalogs
   return fields;
 }
 
-function identitySchema(t: TFunction, source: IdentitySource, catalogs: Catalogs) {
+function identitySchema(t: TFunction, source: IdentitySource, catalogs: Catalogs, currentName?: string) {
   return z.record(z.string(), z.unknown()).superRefine((values, context) => {
     for (const issue of identityIssues(source, values as FormValues, {
       realms: catalogs.realms,
       secrets: secretsFor(catalogs, source),
       managedRealm: catalogs.managedRealm,
+      currentName,
       infrastructures: catalogs.infrastructures,
     }))
       context.addIssue({
@@ -663,7 +669,7 @@ function DefinitionTab({
       <ResourceForm
         mode="edit"
         original={identity}
-        schema={identitySchema(t, source, catalogs)}
+        schema={identitySchema(t, source, catalogs, identity.name)}
         fields={identityFields(t, source, catalogs)}
         initialValues={identityValues(identity)}
         toPayload={(values) => toIdentityEdit(identity, values)}

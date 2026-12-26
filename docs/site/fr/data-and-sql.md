@@ -103,6 +103,63 @@ L'opération n'accepte qu'**une instruction de lecture** (`SELECT`, `WITH`, `VAL
 s'exécute quand vous pouvez lire toutes les tables qu'elle nomme, écrites `iceberg.schema.table` ; un refus dit laquelle l'a arrêtée. Le parcours complet, du fichier CSV à la requête, est dans le
 guide [Ingérer un CSV et l'interroger en SQL](/docs/data-platform/guides/csv-to-sql).
 
+## Bases externes : le chiffrement
+
+Un entrepôt SQL ou une connexion de données peut désigner une base que vous exploitez déjà :
+PostgreSQL, MySQL, MariaDB, SQL Server ou Oracle. `ssl_mode` dit comment graal-api lui parle :
+`disable` (en clair), `require` (chiffré, le certificat n'est pas vérifié) ou `verify` (chiffré, et le
+certificat et le nom du serveur sont vérifiés).
+
+**Migrations de base.** Un job `database-migration` suit `ssl_mode` pour PostgreSQL, MySQL, MariaDB,
+Synapse, DB2 et Oracle ; sans lui, il se connecte comme avant. Un job avec `require` ou `verify` face à
+un serveur sans TLS fonctionnait jusqu'ici, en clair : il échoue désormais.
+
+L'image Liquibase de la plateforme embarque les pilotes PostgreSQL et MariaDB (ce dernier sert aussi
+MySQL), et aucun autre. Pour Oracle, Synapse ou DB2, désignez une image à vous qui embarque le pilote, par
+exemple construite à partir de celle de la plateforme avec le jar du pilote ajouté dans
+`/opt/liquibase/lib` : le réglage est `api.runtimeImages.liquibase` dans les valeurs Helm
+(`GRAAL_RUNTIME_IMAGE_LIQUIBASE`). SQL Server n'a pas du tout de migration de base.
+
+**Oracle.** Sans `ssl_mode`, la connexion est en clair. Avec `require` ou `verify`, elle va vers un
+port TCPS de votre écouteur, souvent 2484 : indiquez ce port, le défaut reste 1521. Si TLS n'est pas
+possible, la connexion échoue : elle ne repasse jamais en clair. Le champ base est le nom de service.
+
+Un flux low-code en Pandas qui disait `require` ou `verify` face à un port en clair fonctionnait
+jusqu'ici, en clair. Il échoue désormais : indiquez-lui le port TCPS.
+
+Ce que cela ne fait pas :
+
+- Aucun champ pour une autorité de certification privée. `verify` utilise le magasin de confiance de
+  l'environnement Java de graal-api.
+- Ni certificat client, ni wallet Oracle.
+- Un job (Sqoop, migration de base, job lié à la connexion) vérifie le certificat avec son propre
+  magasin de confiance, même quand la connexion dit `require` : un job ne peut pas sauter cette
+  vérification. Avec un certificat auto-signé, il échoue.
+- Un flux low-code diffère : en PySpark, `require` vérifie quand même le certificat, et en Pandas,
+  `verify` demande un nom d'hôte, pas une adresse IP.
+- Un job qui reçoit la connexion en variables doit les utiliser : `_JDBC_URL` dit `tcps`, et
+  `_SSLMODE` dit ce qui est attendu. Avec TLS, `_URL` commence par `tcps://` et non `oracle://`, pour
+  qu'un client qui se connecterait en clair ne puisse pas l'utiliser tel quel.
+
+## Bases ajoutées par un module
+
+Un module complémentaire peut déclarer un type de base de données. Ce type apparaît alors dans les choix d'une
+nouvelle connexion de données et, s'il le permet, d'un nouvel entrepôt SQL externe.
+
+- Le **pilote JDBC** n'est pas forcément fourni avec la plateforme. Placez le jar dans le répertoire désigné par
+  `GRAAL_DATAWAREHOUSE_DRIVERS_DIR` (par défaut `/opt/graal/drivers`) puis redémarrez. La console signale un pilote
+  absent. La licence du pilote vous lie à son éditeur.
+- Les règles de destination, les secrets et les permissions sont ceux des autres bases. Une règle réseau peut aussi
+  être nécessaire pour atteindre le port de la base.
+- Un type peut être marqué **non vérifié** : il n'a jamais été essayé sur un système réel.
+- Une **exécution** qui référence une telle connexion reçoit son adresse JDBC, l'utilisateur et le mot de passe, pas
+  le pilote : le traitement apporte le pilote (son image, ou une bibliothèque et le réglage de classpath de Spark ou
+  de Java).
+- L'**éditeur low-code** ne propose pas ces connexions.
+- Les requêtes sont envoyées en lecture seule, mais certains pilotes n'y voient qu'une indication : ne donnez au
+  compte que des droits de lecture.
+- Si le module est retiré, ses connexions et ses entrepôts peuvent encore être listés, lus et supprimés, pas utilisés.
+
 ## Magasins gérés : graphe, vecteurs, recherche
 
 À côté du lakehouse, la plateforme déploie des **magasins non SQL gérés**, rattachés à un projet :

@@ -285,7 +285,8 @@ def test_ssl_mode_becomes_fixed_jdbc_options(client, scheme, mode, expected):
 @pytest.mark.parametrize("mode", ["disable", "require", "verify"])
 def test_ssl_mode_pandas_connect_args(client, scheme, mode):
     _, code = generated(client, sql_dag(scheme, ssl_mode=mode), "pandas")
-    assert f"connect_args=gr.sql_connect_args('{scheme}', '{mode}')" in code
+    address = ", 'db', 1521, 'base'" if scheme == "oracle" and mode != "disable" else ""
+    assert f"connect_args=gr.sql_connect_args('{scheme}', '{mode}'{address})" in code
 
 
 def test_sqlserver_pandas_tls_is_refused_by_name(client):

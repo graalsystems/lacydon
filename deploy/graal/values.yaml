@@ -73,6 +73,13 @@ ingress:
   # `ingress` only: annotations ADDED to each Ingress, which win
   # over the chart's ones (settings of a controller other than ingress-nginx).
   annotations: {}
+  # `ingress` only: annotations of the two EXACT paths of the application host, `/push` (live notifications) and `/mqtt`
+  # (edge boxes). Not empty = these paths get an Ingress of their own, which carries them. Needed on TRAEFIK, which tries
+  # its routes from the longest rule to the shortest: Path(`/push`) comes after the PathPrefix(`/`) of the console, which
+  # answers in its place. A priority puts them first:
+  #   traefik.ingress.kubernetes.io/router.priority: "1000"
+  # Leave empty elsewhere: some controllers create one load balancer per Ingress.
+  exactPathAnnotations: {}
   tls:
     # `false` = HTTP only. Not recommended outside a test workstation: Keycloak freezes the
     # scheme of its `KC_HOSTNAME` into the token issuer, and the public URLs
@@ -474,6 +481,16 @@ api:
   # reads from the log, never writes. An empty value is not emitted (rule 2bis).
   audit:
     reads: true
+
+  # ── Personal tokens (ADR 0138) ───────────────────────────────────────────
+  # A person creates, in the console, a password reserved to the SQL connection. `enabled: false` (the default of
+  # application.yml): the routes answer 501 and no token is accepted. `maxLifetime` is an ISO-8601 duration of at least
+  # one day (90 days if empty), `maxPerUser` the number of usable tokens of one person (10 if empty).
+  # GRAAL_PERSONAL_TOKENS_ENABLED / _MAX_LIFETIME / _MAX_PER_USER. An empty value is not emitted (rule 2bis).
+  personalTokens:
+    enabled: false
+    maxLifetime: ""
+    maxPerUser: ""
 
   # ── Add-on modules (ADR 0130) ─────────────────────────────────────
   # GRAAL_MODULES_REMOVED. The database remembers the modules it has run with; graal-api refuses to start when one
@@ -929,6 +946,21 @@ api:
   # (rendering fails on a name that looks like one): `secretEnv` below. For example, the private ranges connections may reach:
   #   extraEnv: { GRAAL_CONNECTIONS_ALLOWED_CIDRS: "10.20.0.0/16" }
   extraEnv: {}
+
+  # ── Where the root of the vault comes from (ADR 0142) ────────────────────────────
+  # `secret` (default): `GRAAL_SECRETS_SALT_KEY` (and, during a rotation, `GRAAL_SECRETS_PREVIOUS_SALT_KEYS`) come from
+  # the application Secret. `external`: the chart mounts neither and requires neither; something else MUST give
+  # graal-api the property `graal.secrets.salt-key` when it starts (an add-on module, an injector in front of the
+  # process), or graal-api refuses to start. An existing installation keeps the SAME root: another one opens nothing.
+  saltKeyFrom: secret
+
+  # ── Volumes of graal-api this chart has no value for ─────────────────────────────
+  # Added as they are to the pod and to the `api` container: a file a setting of `extraEnv` points at, a socket, a
+  # directory a library writes into. The root filesystem of the container is read-only. For example:
+  #   extraVolumes: [{ name: root-access, secret: { secretName: graal-root-access, defaultMode: 0440 } }]
+  #   extraVolumeMounts: [{ name: root-access, mountPath: /etc/graal/root-access, readOnly: true }]
+  extraVolumes: []
+  extraVolumeMounts: []
 
   # ── Secrets: INFISICAL name → name READ by the application ─────────────────────
   # `envFrom: secretRef` injects the keys under the name the Secret carries and cannot
@@ -1426,6 +1458,22 @@ console:
   resources:
     requests: { cpu: 25m, memory: 32Mi }
     limits: { cpu: 200m, memory: 128Mi }
+
+
+# SQL endpoint for BI tools (ADR 0139): graal-api speaks the Trino client protocol on a host of its own,
+# `sql.<hostPrefix><domain>`, which serves nothing else. Off by default. Needs personal tokens, the only passwords it
+# accepts (`api.personalTokens.enabled`), TLS (`ingress.tls.enabled`), the Iceberg REST catalog
+# (`trino.catalog.type: rest`; without it graal-api logs an error and answers 501 on this host), and a DNS record for the
+# host (outside the chart). On, every dedicated SQL engine that reads the lake asks graal-api before each read: an engine
+# started before must be restarted.
+sqlEndpoint:
+  enabled: false
+  prefix: sql
+  host: ""                        # full override of the host name
+  maxRunningPerUser: 10           # statements running at once
+  maxRunningPerOrganization: 50
+  maxDuration: PT1H
+  idleTimeout: PT5M               # a statement nobody asks a page of is cancelled
 
 # ── MCP server (web/apps/mcp) ───────────────────────────────────────────────
 # SEPARATE host `mcp.<hostPrefix><domain>` (templates/virtualserver-mcp.yaml), "presented

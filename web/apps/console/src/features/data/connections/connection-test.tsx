@@ -4,7 +4,7 @@ import { CheckIcon, KeyRoundIcon, PlugZapIcon, XIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { Can, errorDetail, ResourceState } from '@/components/patterns';
+import { Can, errorDetail, missingDriver, ResourceState } from '@/components/patterns';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DefinitionList, DefinitionRow } from '../definition';
@@ -43,7 +43,8 @@ export function ConnectionTestTab({
   const test = useMutation({
     mutationFn: () => testConnection(projectId, id),
     onSuccess: setResult,
-    onError: (error) => toast.error(errorDetail(error) ?? t('connections.test.failed')),
+    onError: (error) =>
+      toast.error(missingDriver(t, error) ?? errorDetail(error) ?? t('connections.test.failed')),
   });
   const pin = useMutation({
     mutationFn: (hostKey: string) => pinHostKey(projectId, id, hostKey),

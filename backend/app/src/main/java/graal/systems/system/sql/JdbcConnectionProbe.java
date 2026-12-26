@@ -10,6 +10,7 @@ package graal.systems.system.sql;
  */
 
 import graal.systems.core.InternalException;
+import graal.systems.core.extension.DatabaseKind;
 import graal.systems.core.net.DestinationPolicy;
 import graal.systems.system.*;
 import graal.systems.system.adapter.ConnectionProbeAdapter;
@@ -58,8 +59,22 @@ public class JdbcConnectionProbe implements ConnectionProbeAdapter {
         return DataConnection.DATABASES.contains(type);
     }
 
+    @Override
+    public boolean hasDriver(String driverClass) {
+        return ExternalDrivers.available(driverClass);
+    }
+
     static ExternalDataWarehouseOptions options(DataConnection c) {
+        return options(c, DatabaseKinds.NONE);
+    }
+
+    static ExternalDataWarehouseOptions options(DataConnection c, DatabaseKinds kinds) {
         ExternalDataWarehouseOptions o = switch (c.getType()) {
+            case DataConnection.MODULE -> {
+                ModuleOptions module = new ModuleOptions();
+                module.setKind(c.getKind());
+                yield module.resolve(kinds);
+            }
             case DataConnection.POSTGRESQL -> new PostgreSQLOptions();
             case DataConnection.MYSQL -> new MySQLOptions();
             case DataConnection.MARIADB -> new MariaDBOptions();
@@ -77,11 +92,40 @@ public class JdbcConnectionProbe implements ConnectionProbeAdapter {
 
     /** Resolution and opening, replaceable in tests (the destination rule remains that of {@link ExternalJdbc}). */
     private ExternalJdbc.Resolver resolver = java.net.InetAddress::getAllByName;
-    private ExternalJdbc.Connector connector = java.sql.DriverManager::getConnection;
+    private ExternalJdbc.Connector connector = ExternalJdbc.DRIVER_MANAGER;
 
     void setNetwork(ExternalJdbc.Resolver resolver, ExternalJdbc.Connector connector) {
         this.resolver = resolver;
         this.connector = connector;
+    }
+
+    /** ADR 0140: the database kinds of the add-on modules. */
+    private DatabaseKinds databaseKinds = DatabaseKinds.NONE;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setDatabaseKinds(DatabaseKinds databaseKinds) {
+        this.databaseKinds = databaseKinds;
+    }
+
+    /**
+     * Why a connection of a declared kind cannot do {@code use}, or {@code null}: no module declares the kind,
+     * the kind does not offer that use, or the driver is missing.
+     */
+    private String unusable(DataConnection c, DatabaseKind.Use use) {
+        if (!DataConnection.MODULE.equals(c.getType())) {
+            return null;
+        }
+        DatabaseKinds.Declared kind = this.databaseKinds.find(c.getKind());
+        if (kind == null) {
+            return DatabaseKinds.unknown(c.getKind());
+        }
+        if (!kind.uses().contains(use)) {
+            return "a " + kind.label() + " connection is not offered for this";
+        }
+        if (!ExternalDrivers.available(kind.driverClass())) {
+            return "the JDBC driver of " + kind.label() + " is not installed. " + kind.driverInstructions();
+        }
+        return null;
     }
 
     private graal.systems.k8s.NamespaceUtils namespaceUtils;
@@ -104,7 +148,11 @@ public class JdbcConnectionProbe implements ConnectionProbeAdapter {
      * (never those of the connection's row), the connection's database or, failing that, the warehouse's.
      */
     static ExternalDataWarehouseOptions options(DataConnection c, DataWarehouse managed) {
-        ExternalDataWarehouseOptions o = options(c);
+        return options(c, managed, DatabaseKinds.NONE);
+    }
+
+    static ExternalDataWarehouseOptions options(DataConnection c, DataWarehouse managed, DatabaseKinds kinds) {
+        ExternalDataWarehouseOptions o = options(c, kinds);
         if (managed == null) {
             return o;
         }
@@ -124,7 +172,8 @@ public class JdbcConnectionProbe implements ConnectionProbeAdapter {
                 : DestinationPolicy.managed(JdbcDataWarehouseSqlAdapter.managedServiceName(managed.getId()), this::forbiddenManagedNamespace);
         String pinned = managed == null ? null : JdbcDataWarehouseSqlAdapter.pinnedCertificate(managed);
         try {
-            return ExternalJdbc.connect(c.getId(), options(c, managed), c.getUsername(), secret, this.resolver, this.connector, policy, pinned);
+            return ExternalJdbc.connect(c.getId(), options(c, managed, this.databaseKinds), c.getUsername(), secret, this.resolver, this.connector,
+                    policy, pinned);
         } catch (InternalException e) {
             if (e.getError() != null && "DATAWAREHOUSE_INVALID".equals(e.getError().getCode())) {
                 throw StandardErrorCodes.CONNECTION_INVALID.wrapAsException(e.getError().getMessage() + (managed == null
@@ -148,6 +197,14 @@ public class JdbcConnectionProbe implements ConnectionProbeAdapter {
     @Override
     public ConnectionTestResult test(DataConnection c, String secret, DataWarehouse managed) {
         long start = System.nanoTime();
+        String unusable = unusable(c, DatabaseKind.Use.TEST);
+        if (unusable != null) {
+            ConnectionTestResult r = new ConnectionTestResult();
+            r.setOk(false);
+            r.setMessage(unusable);
+            r.setLatencyMs(0L);
+            return r;
+        }
         try (Connection connection = open(c, secret, managed)) {
             DatabaseMetaData md = connection.getMetaData();
             ConnectionTestResult r = new ConnectionTestResult();
@@ -177,6 +234,10 @@ public class JdbcConnectionProbe implements ConnectionProbeAdapter {
     @Override
     public ConnectionInspection inspect(DataConnection c, String secret, String object, int limit, DataWarehouse managed) {
         long start = System.nanoTime();
+        String unusable = unusable(c, DatabaseKind.Use.BROWSE);
+        if (unusable != null) {
+            throw StandardErrorCodes.CONNECTION_INVALID.wrapAsException(unusable);
+        }
         try (Connection connection = open(c, secret, managed)) {
             connection.setAutoCommit(false);
             connection.setReadOnly(true);
@@ -212,6 +273,11 @@ public class JdbcConnectionProbe implements ConnectionProbeAdapter {
         return identifier;
     }
 
+    private boolean databaseIsSchema(DataConnection c) {
+        DatabaseKinds.Declared kind = DataConnection.MODULE.equals(c.getType()) ? this.databaseKinds.find(c.getKind()) : null;
+        return kind != null && kind.databaseIsSchema();
+    }
+
     private static String catalog(Connection connection, DataConnection c) throws SQLException {
         // MySQL and MariaDB put the database in the JDBC "catalog", not in the schema.
         return connection.getCatalog();
@@ -222,6 +288,9 @@ public class JdbcConnectionProbe implements ConnectionProbeAdapter {
         String schema = fold(md, c.getSchema());
         if (schema == null && DataConnection.ORACLE.equals(c.getType())) {
             schema = fold(md, c.getUsername());
+        }
+        if (schema == null && databaseIsSchema(c)) {
+            schema = fold(md, c.getDatabase());
         }
         ConnectionInspection inspection = new ConnectionInspection();
         try (ResultSet rs = md.getTables(catalog(connection, c), schema, "%", new String[]{"TABLE", "VIEW"})) {
@@ -252,7 +321,8 @@ public class JdbcConnectionProbe implements ConnectionProbeAdapter {
             }
         }
         DatabaseMetaData md = connection.getMetaData();
-        String schema = fold(md, parts.length == 2 ? parts[0] : c.getSchema());
+        String namespace = c.getSchema() == null && databaseIsSchema(c) ? c.getDatabase() : c.getSchema();
+        String schema = fold(md, parts.length == 2 ? parts[0] : namespace);
         String table = fold(md, parts[parts.length - 1]);
         ConnectionInspection inspection = new ConnectionInspection();
         try (ResultSet rs = md.getColumns(catalog(connection, c), schema, table, "%")) {

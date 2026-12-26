@@ -47,6 +47,7 @@ import { formatDuration, formatRelative, formatTime } from '@/lib/format';
 import { WorkflowRunGraph } from './graph/run-graph';
 import { latestAttempts, stepLink } from './graph/step-links';
 import { taskKindLabel } from './workflow-tasks';
+import { workflowRule, workflowRunDeleteRule } from '@/features/workflows/workflow-permissions';
 
 /**
  * Detail of a workflow run — brief `docs/porting/wave-1/workflow-run-detail.md`
@@ -170,7 +171,7 @@ export function WorkflowRunPage({
       onTabChange={(next) => onTabChange(next === 'events' ? 'events' : 'summary')}
       actions={
         <>
-          <Can permission="/workflow/delete" resource={{ type: 'workflow', id: workflowId }}>
+          <Can {...workflowRunDeleteRule(workflowId, projectId)}>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" size="icon" aria-label={t('common.moreActions')}>
@@ -189,9 +190,9 @@ export function WorkflowRunPage({
               </DropdownMenuContent>
             </DropdownMenu>
           </Can>
-          {/* `/run/cancel` is the legacy chain. It is not granted in the mocks:
-              the button stays visible and not clickable, with its tooltip. */}
-          <Can permission="/run/cancel" resource={{ type: 'workflow', id: workflowId }} mode="disable">
+          {/* `/run/cancel` is not granted on a workflow in the mocks: the button stays visible and not
+              clickable, with its tooltip. */}
+          <Can {...workflowRule('/run/cancel', workflowId, projectId)} mode="disable">
             <Button
               variant="outline"
               disabled={!live || kill.isPending}

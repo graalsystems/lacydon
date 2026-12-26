@@ -100,8 +100,8 @@ test('/$tenant/roles/$roleId — permissions, holders with Agent badge, live rev
 
   await expect(page.getByTestId('role-detail')).toBeVisible();
   const permissions = page.getByTestId('role-permissions');
-  await expect(permissions.locator('[data-permission]')).toHaveCount(8);
-  await expect(permissions.locator('[data-permission="/job/run"]')).toBeVisible();
+  await expect(permissions.locator('[data-permission]')).toHaveCount(6);
+  await expect(permissions.locator('[data-permission="/run/create"]')).toBeVisible();
   // No deletion permission: "it has no deletion tool". A built-in role offers no box to tick.
   await expect(permissions.locator('[data-permission$="/delete"]')).toHaveCount(0);
   await expect(page.getByTestId('permission-picker')).toHaveCount(0);
@@ -144,7 +144,7 @@ test('/$tenant/roles/assignments — overview, permissions on demand, revocation
 
   // A role’s permissions are loaded on demand, row by row.
   await agentRow.getByTestId('assignment-permissions-rol_project_contributor').click();
-  await expect(page.getByTestId('assignment-permissions')).toContainText('/job/run');
+  await expect(page.getByTestId('assignment-permissions')).toContainText('/run/create');
   await page.keyboard.press('Escape');
 
   // In-memory filter: agents only.

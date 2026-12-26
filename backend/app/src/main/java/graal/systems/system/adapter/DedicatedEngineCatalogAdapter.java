@@ -33,8 +33,15 @@ public interface DedicatedEngineCatalogAdapter {
     /** The key of the engine Secret that carries the {@code opa.context-file} (base64), ADR 0133. */
     String DECISIONS_KEY = "opa-context.properties";
 
-    /** Where an engine asks before each read, and the key that proves it is the one asking (ADR 0133). */
-    record Decisions(String url, String key) {
+    /**
+     * Where an engine asks before each read, and the key that proves it is the one asking (ADR 0133). {@code metadata}:
+     * the sessions of the lake may also read the lists a SQL driver reads, {@code system.jdbc} (ADR 0139).
+     */
+    record Decisions(String url, String key, boolean metadata) {
+        public Decisions(String url, String key) {
+            this(url, key, false);
+        }
+
         @Override
         public String toString() {
             return "Decisions[url=" + this.url + "]";

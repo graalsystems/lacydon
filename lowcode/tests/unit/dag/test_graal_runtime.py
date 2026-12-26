@@ -11,6 +11,7 @@ import hashlib
 import importlib.util
 import json
 import re
+import ssl
 import struct
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -490,10 +491,21 @@ def test_sql_connect_args_are_fixed(gr):
         "sslrootcert": "system",
     }
     assert gr.sql_connect_args("mysql", "disable") == {"ssl_disabled": True}
-    assert gr.sql_connect_args("oracle", "require") == {
-        "protocol": "tcps",
-        "ssl_server_dn_match": False,
+    # Oracle: a whole descriptor that says tcps (the `protocol` argument alone connected in clear).
+    descriptor = (
+        "(DESCRIPTION=(ADDRESS=(PROTOCOL=tcps)(HOST=db)(PORT=2484))"
+        "(CONNECT_DATA=(SERVICE_NAME=base)))"
+    )
+    require = gr.sql_connect_args("oracle", "require", "db", 2484, "base")
+    assert require["dsn"] == descriptor
+    assert require["ssl_server_dn_match"] is False
+    assert require["ssl_context"].verify_mode == ssl.CERT_NONE
+    assert gr.sql_connect_args("oracle", "verify", "db", 2484, "base") == {
+        "dsn": descriptor,
+        "ssl_server_dn_match": True,
     }
+    with pytest.raises(ValueError):
+        gr.sql_connect_args("oracle", "require")
     with pytest.raises(ValueError):
         gr.sql_connect_args("sqlserver", "require")
 

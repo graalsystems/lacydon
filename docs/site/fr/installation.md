@@ -145,6 +145,24 @@ autre ne s'ouvre pas.
   `openssl rand -hex 16` (au moins 32 caractères), puis à sauvegarder comme vous sauvegardez une
   clé de chiffrement de base de données. **La perdre équivaut à perdre les secrets des projets.**
 
+#### Donner la racine depuis ailleurs
+
+Par défaut, le chart lit la racine dans le Secret applicatif. `api.saltKeyFrom: external` change cela :
+
+- le chart ne donne à `graal-api` ni `GRAAL_SECRETS_SALT_KEY` ni `GRAAL_SECRETS_PREVIOUS_SALT_KEYS` ;
+- il ne les exige plus dans le Secret ;
+- autre chose DOIT fournir la propriété `graal.secrets.salt-key` au démarrage de `graal-api`, par exemple un module
+  complémentaire. Sans elle, `graal-api` refuse de démarrer.
+
+`api.extraEnv` passe des réglages, `api.extraVolumes` et `api.extraVolumeMounts` passent des fichiers et des dossiers.
+
+Ce que cela ne fait pas :
+
+- Cela ne fournit pas la racine. Le chart cesse seulement de la monter.
+- Cela ne déplace pas votre racine. Sur une installation existante, donnez la même valeur : une autre n'ouvre aucun des
+  secrets déjà enregistrés.
+- Cela ne retire pas la racine de la mémoire de `graal-api`.
+
 ### Stockage objet
 
 | Variable                                                                         | Rôle                                                                                                                                                                           |

@@ -1283,7 +1283,6 @@ const PERMISSIONS: Record<string, string[]> = {
     '/workflow/create',
     '/workflow/read',
     '/role/create',
-    '/role/read',
     '/role/delete',
     '/tenant/grant',
     // Lot L2 (Data): writing the glossary (`/catalog/edit` on the tenant). ADR 0096: creating a
@@ -1295,8 +1294,6 @@ const PERMISSIONS: Record<string, string[]> = {
     '/datawarehouse/create',
     // ADR 0120: a managed store (graph, vectors, search) is created like a warehouse.
     '/datastore/create',
-    // Lot L3 (ML): the model registry is at tenant level.
-    '/model/create',
     // Lot L4 (Access): chains of `CommonActions` (`IDENTITY_CREATE`, `SECRET_CREATE`…). The backend
     // checks only part of them (secrets, identity providers); the console guards all of them.
     '/identity/create',
@@ -1326,16 +1323,16 @@ const PERMISSIONS: Record<string, string[]> = {
   ],
   // `/role/*`: pattern as the backend returns it (`/*`, `/job/*`) — the `Can` pattern understands them.
   role: ['/role/*'],
-  assignment: ['/assignment/delete'],
   project: [
     '/project/read',
-    '/project/update',
     // 2026-10-23: project settings (`ProjectManager`: `/project/edit` for the PATCH, further down;
     // `/project/delete` for deletion).
     '/project/delete',
-    '/job/create',
-    '/workflow/create',
+    '/job/read',
+    '/job/edit',
     '/workflow/read',
+    '/workflow/edit',
+    '/workflow/delete',
     '/project/grant',
     // Lot L3 (ML): chains of `CommonActions` (`EXPERIMENT_CREATE`, `EXPERIMENT_READ`).
     '/experiment/create',
@@ -1361,9 +1358,9 @@ const PERMISSIONS: Record<string, string[]> = {
     // Lot L07: writing, testing and inspecting a data connection (`DataConnectionManager#edit`).
     '/project/edit',
   ],
-  // `/run/cancel` (legacy chain, on the job): "Cancel" of the run detail is clickable.
-  job: ['/job/read', '/job/run', '/job/update', '/run/cancel', '/run/create'],
-  workflow: ['/workflow/read', '/workflow/run', '/workflow/update', '/run/create'],
+  // `/run/cancel` on the job: "Cancel" of the run detail is clickable.
+  job: ['/job/read', '/job/edit', '/run/cancel', '/run/create'],
+  workflow: ['/workflow/read', '/workflow/edit', '/run/create'],
   // Legacy chains (`init-data-permission.csv`, `CommonActions`): `/catalog/delete` guards the
   // deletion of a catalog entry, like `catalog-details.component.html`.
   catalog: ['/catalog/read', '/catalog/edit', '/catalog/delete', '/catalog/grant'],
@@ -1375,9 +1372,6 @@ const PERMISSIONS: Record<string, string[]> = {
   datastore: ['/datastore/read', '/datastore/edit', '/datastore/delete'],
   // `/experiment/grant` deliberately absent, like `/job/grant`: the screenshot shows `Can` greying.
   experiment: ['/experiment/read', '/experiment/edit', '/experiment/delete'],
-  // The backend applies NO RBAC to models (review DM-08): chains to be seeded by C14, on the
-  // model of `/experiment/*`. As long as they do not exist, `Can` greys these actions live.
-  model: ['/model/read', '/model/edit', '/model/delete'],
   // Lot L4 (Access). `/secret/grant` present: the Access tab of a secret grants and revokes.
   identity: ['/identity/read', '/identity/edit', '/identity/delete'],
   application: ['/application/read', '/application/delete'],
@@ -1576,12 +1570,10 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
   rol_project_contributor: [
     '/project/read',
     '/job/read',
-    '/job/create',
-    '/job/run',
-    '/job/update',
+    '/job/edit',
+    '/run/create',
     '/workflow/read',
-    '/workflow/create',
-    '/workflow/run',
+    '/workflow/edit',
   ],
   rol_project_reader: ['/project/read', '/job/read', '/workflow/read'],
   rol_job_reader: ['/job/read'],

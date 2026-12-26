@@ -21,7 +21,7 @@ import java.util.regex.Pattern;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * {@link ReadTables} reads a statement with the grammar of the engine that runs it (ADR 0131): the two move
+ * {@link graal.systems.system.ReadTables} reads a statement with the grammar of the engine that runs it (ADR 0131): the two move
  * together. The chart's image is built from {@code runtime-images/trino} (its tag is a commit), so the engine's
  * version is read there, and in the default the platform declares for a dedicated engine.
  */

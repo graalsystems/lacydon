@@ -47,11 +47,14 @@ export function BackfillsTab({
   tenantId,
   kind,
   targetId,
+  projectId,
   schedule,
 }: {
   tenantId: string;
   kind: BackfillKind;
   targetId: string;
+  /** The project of a workflow: `/run/create` held there counts. `GET /permissions` adds it itself for a job. */
+  projectId?: string;
   schedule: ContractSchedule | { type?: string } | undefined;
 }) {
   const { t } = useTranslation();
@@ -66,7 +69,13 @@ export function BackfillsTab({
     );
   }
   return (
-    <BackfillList tenantId={tenantId} kind={kind} targetId={targetId} cron={cron.cron_expression ?? ''} />
+    <BackfillList
+      tenantId={tenantId}
+      kind={kind}
+      targetId={targetId}
+      projectId={projectId}
+      cron={cron.cron_expression ?? ''}
+    />
   );
 }
 
@@ -74,11 +83,13 @@ function BackfillList({
   tenantId,
   kind,
   targetId,
+  projectId,
   cron,
 }: {
   tenantId: string;
   kind: BackfillKind;
   targetId: string;
+  projectId: string | undefined;
   cron: string;
 }) {
   const { t, i18n } = useTranslation();
@@ -87,6 +98,9 @@ function BackfillList({
   const infrastructures = useQuery(infrastructuresQuery(tenantId));
   const [open, setOpen] = useState(false);
   const resource = { type: kind, id: targetId };
+  const or = projectId
+    ? { permission: '/run/create', resource: { type: 'project', id: projectId } }
+    : undefined;
   const now = new Date();
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: queryKeys.backfills(tenantId, kind, targetId) });
@@ -189,7 +203,7 @@ function BackfillList({
         rowKey={(row) => row.id ?? ''}
         rowActions={(row) =>
           row.status === 'running' && row.id ? (
-            <Can permission="/run/create" resource={resource} mode="disable">
+            <Can permission="/run/create" resource={resource} or={or} mode="disable">
               <Button
                 variant="ghost"
                 size="sm"
@@ -211,6 +225,7 @@ function BackfillList({
           onClick: () => setOpen(true),
           permission: '/run/create',
           resource,
+          or,
         }}
         empty={{
           title: t('orchestration.backfills.empty'),

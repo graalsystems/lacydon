@@ -3,7 +3,7 @@ import { cloneElement, isValidElement, type ReactElement, type ReactNode } from 
 import { useTranslation } from 'react-i18next';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
-import { usePermission, type PermissionVerdict, type ResourceRef } from './permissions';
+import { useRule, type PermissionRule, type PermissionVerdict, type ResourceRef } from './permissions';
 
 /**
  * `Can` pattern — the ONLY allowed way to make an action depend on permissions.
@@ -23,18 +23,22 @@ import { usePermission, type PermissionVerdict, type ResourceRef } from './permi
 export function Can({
   permission,
   resource,
+  or,
+  and,
   mode = 'hide',
   fallback = null,
   children,
 }: {
   permission: string;
   resource: ResourceRef;
+  or?: PermissionRule['or'];
+  and?: PermissionRule['and'];
   mode?: 'hide' | 'disable';
   fallback?: ReactNode;
   children: ReactNode | ((verdict: PermissionVerdict) => ReactNode);
 }) {
   const { t } = useTranslation();
-  const verdict = usePermission(permission, resource);
+  const verdict = useRule({ permission, resource, or, and });
 
   if (typeof children === 'function') return <>{children(verdict)}</>;
   if (verdict.allowed) return <>{children}</>;

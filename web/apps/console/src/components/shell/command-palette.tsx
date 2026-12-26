@@ -29,6 +29,8 @@ import { Kbd } from '@/components/ui/kbd';
 import { modKey } from '@/lib/use-hotkey';
 import { MODE_PREFERENCES, type ModePreference } from '@/theme/mode-preference';
 import { NAV_GROUPS, type ContributedNavEntry, type NavItem, type NavItemId, type NavScope } from './nav';
+import { Can, type PermissionRule } from '@/components/patterns';
+import type { ReactNode } from 'react';
 
 const MODE_ICONS = { dark: MoonIcon, light: SunIcon, system: MonitorIcon } as const;
 
@@ -44,6 +46,8 @@ export type PaletteRouting = {
   onNavigate: (href: string) => void;
   newProjectHref?: string;
   newJobHref?: string;
+  /** What creating a job asks: the entry does not exist without it. */
+  newJobRule?: PermissionRule;
   newWorkflowHref?: string;
   editorHref?: string;
   projects?: { id: string; name: string; href: string }[];
@@ -57,6 +61,10 @@ export type PaletteRouting = {
   projectName?: string;
   tenantName?: string;
 };
+
+function NewJob({ rule, children }: { rule: PermissionRule | undefined; children: ReactNode }) {
+  return rule ? <Can {...rule}>{children}</Can> : children;
+}
 
 /** ⌘K palette (cmdk): suggestions, navigation, projects, recents, agents, appearance. */
 export function CommandPalette({
@@ -146,10 +154,12 @@ export function CommandPalette({
               </CommandItem>
             )}
             {routing.newJobHref && (
-              <CommandItem onSelect={go(routing.newJobHref)} data-testid="palette-new-job">
-                <PlusIcon />
-                {t('palette.newJob')}
-              </CommandItem>
+              <NewJob rule={routing.newJobRule}>
+                <CommandItem onSelect={go(routing.newJobHref)} data-testid="palette-new-job">
+                  <PlusIcon />
+                  {t('palette.newJob')}
+                </CommandItem>
+              </NewJob>
             )}
             {routing.newWorkflowHref && (
               <CommandItem onSelect={go(routing.newWorkflowHref)} data-testid="palette-new-workflow">

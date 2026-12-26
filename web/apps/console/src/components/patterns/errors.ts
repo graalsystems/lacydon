@@ -34,6 +34,31 @@ export function isFeatureDisabled(error: unknown): boolean {
   return error instanceof ApiError && error.isFeatureDisabled;
 }
 
+/** How a database is called, by the id a missing driver is reported under; another one keeps its id. */
+const DATABASE_NAMES: Record<string, string> = {
+  postgresql: 'PostgreSQL',
+  mysql: 'MySQL',
+  mariadb: 'MariaDB',
+  oracle: 'Oracle',
+  sqlserver: 'SQL Server',
+  snowflake: 'Snowflake',
+  db2: 'IBM DB2',
+};
+
+/**
+ * The 501 of a database whose driver this installation lacks (`datawarehouse.driver.<type>`), said in the
+ * person's language: which database, and who can add the driver. `undefined` for any other failure.
+ */
+export function missingDriver(t: TFunction, error: unknown): string | undefined {
+  if (!(error instanceof ApiError) || !error.isFeatureDisabled) return undefined;
+  const body = (typeof error.body === 'object' && error.body !== null ? error.body : {}) as ContractError;
+  for (const text of [body.message, body.reason]) {
+    const id = typeof text === 'string' && /datawarehouse\.driver\.([a-z0-9_-]+)/u.exec(text)?.[1];
+    if (id) return t('patterns.driverMissing', { database: DATABASE_NAMES[id] ?? id });
+  }
+  return undefined;
+}
+
 type ContractError = { code?: unknown; message?: unknown; reason?: unknown; hint?: unknown };
 
 /**
@@ -190,6 +215,8 @@ export function problemDescription(t: TFunction, kind: ProblemKind, error: unkno
       ? t('patterns.states.busy.description')
       : t('patterns.states.busy.retryIn', { count: seconds });
   }
+  const driver = missingDriver(t, error);
+  if (driver) return driver;
   const refusal = connectionRefusal(error);
   if (refusal) return t(`patterns.connectionRefusals.${refusal}`);
   const code = TRANSLATED_CODES.find((known) => known === errorCode(error));

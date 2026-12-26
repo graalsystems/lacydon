@@ -569,6 +569,22 @@ describe('design rules', () => {
     expect(Object.keys(create!.inputShape)).toEqual(expect.arrayContaining([...REFUSED_CONNECTION_FIELDS]));
   });
 
+  it('who has no secret for a connection yet is sent to the form of the console that creates one', () => {
+    const texts = readFileSync(join(repoRoot, 'web/apps/console/src/i18n/locales/data.en.ts'), 'utf8');
+    const form = /newTitle: '(.+)',/u.exec(texts)?.[1];
+    expect(form).toBe('New connection');
+    const create = TOOLS.find((tool) => tool.name === 'create_connection')!;
+    expect(create.description).toContain(`"${form}"`);
+    for (const field of REFUSED_CONNECTION_FIELDS) {
+      const schema = create.inputShape[field] as unknown as {
+        description: string;
+        safeParse: (value: unknown) => { error?: { issues: { message: string }[] } };
+      };
+      expect(schema.description).toContain(`"${form}"`);
+      expect(schema.safeParse('value').error?.issues[0]?.message).toContain(`"${form}"`);
+    }
+  });
+
   it('no tool takes the tenant as an argument: it comes from the server’s credentials', () => {
     for (const tool of TOOLS) {
       expect(Object.keys(tool.inputShape)).not.toContain('tenant');

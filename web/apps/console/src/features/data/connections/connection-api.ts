@@ -30,7 +30,14 @@ export const CONNECTION_TYPES = [
   // ADR 0114: an EXTERNAL Kafka broker is only declared with SASL GSSAPI (Kerberos), `DataConnections#kafka`.
   'kafka',
 ] as const;
-export type ConnectionType = (typeof CONNECTION_TYPES)[number];
+/** ADR 0140: a database whose kind an add-on module declares. The kind is in `ContractConnection.kind`. */
+export const MODULE_TYPE = 'module';
+export type ConnectionType = (typeof CONNECTION_TYPES)[number] | typeof MODULE_TYPE;
+
+/** The value the creation form carries for a declared kind: `module:<kind id>`. */
+export const moduleChoice = (kind: string) => `${MODULE_TYPE}:${kind}`;
+export const isModuleType = (value: unknown): boolean =>
+  typeof value === 'string' && (value === MODULE_TYPE || value.startsWith(`${MODULE_TYPE}:`));
 
 /**
  * Types that graal creates ON ITS OWN for its managed resources (ADR 0108): a dedicated Trino or a Starburst, a
@@ -50,6 +57,7 @@ export type AnyConnectionType = ConnectionType | ManagedConnectionType;
 export const isKnownConnectionType = (value: unknown): value is AnyConnectionType =>
   typeof value === 'string' &&
   ((CONNECTION_TYPES as readonly string[]).includes(value) ||
+    value === MODULE_TYPE ||
     (MANAGED_CONNECTION_TYPES as readonly string[]).includes(value));
 
 /** The DBMSs: host, port, database, schema, user, encryption. */
@@ -76,7 +84,7 @@ export type AuthType = (typeof AUTH_TYPES)[number];
 export const isConnectionType = (value: unknown): value is ConnectionType =>
   typeof value === 'string' && (CONNECTION_TYPES as readonly string[]).includes(value);
 export const isDatabaseType = (value: unknown): boolean =>
-  typeof value === 'string' && (DATABASE_TYPES as readonly string[]).includes(value);
+  typeof value === 'string' && ((DATABASE_TYPES as readonly string[]).includes(value) || isModuleType(value));
 export const isFileType = (value: unknown): boolean =>
   typeof value === 'string' && (FILE_TYPES as readonly string[]).includes(value);
 
@@ -86,6 +94,8 @@ export type ContractConnection = {
   name?: string;
   description?: string;
   type?: string;
+  /** ADR 0140: with `type: module`, the identifier of the declared kind. */
+  kind?: string;
   project_id?: string;
   host?: string;
   port?: number;
@@ -277,7 +287,40 @@ export const inspectConnection = (
 export const pinHostKey = (projectId: string, id: string, hostKey: string) =>
   patchConnection(projectId, id, [{ op: 'add', path: '/host_key', value: hostKey }]);
 
+/** `GET /connections/kinds` (ADR 0140): the database kinds of the installed add-on modules. */
+export type ConnectionKind = {
+  id: string;
+  label: string;
+  database?: 'none' | 'optional' | 'required';
+  default_port?: number;
+  default_ssl_mode?: SslMode;
+  ssl_modes?: { mode: SslMode; default_port: number }[];
+  uses?: ('test' | 'browse' | 'warehouse' | 'jobs')[];
+  driver_present?: boolean;
+  /** Only when the driver is missing. */
+  driver_instructions?: string;
+  verified?: boolean;
+};
+
+/** The default port of a declared kind for the chosen `ssl_mode` (`''` or `default`: the kind's own). */
+export function kindPort(kind: ConnectionKind | undefined, sslMode: unknown): number | undefined {
+  return kind?.ssl_modes?.find((entry) => entry.mode === sslMode)?.default_port ?? kind?.default_port;
+}
+
+export const listConnectionKinds = (signal?: AbortSignal) =>
+  apiFetch<ConnectionKind[]>({ url: '/connections/kinds', method: 'GET', signal });
+
 // --- queries -----------------------------------------------------------------
+
+export const connectionKindsQuery = (tenant: string) =>
+  queryOptions({
+    queryKey: [tenant, 'connection-kinds'] as const,
+    queryFn: async ({ signal }) => {
+      const kinds = await listConnectionKinds(signal);
+      return Array.isArray(kinds) ? kinds : [];
+    },
+    staleTime: 5 * 60_000,
+  });
 
 export const connectionKeys = {
   all: (tenant: string, projectId: string) => [tenant, 'project', projectId, 'connections'] as const,

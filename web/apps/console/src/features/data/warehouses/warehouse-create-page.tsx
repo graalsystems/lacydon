@@ -15,11 +15,13 @@ import { instanceTypeField, managedCatalog, managedServerErrors } from './manage
 import { createDataWarehouse, warehouseKeys, type WarehouseInput } from './warehouse-api';
 import {
   toWarehousePayload,
+  warehouseBlocked,
   warehouseCreateGuard,
   warehouseDefaults,
   warehouseFields,
   warehouseSchema,
 } from './warehouse-forms';
+import { connectionKindsQuery } from '../connections/connection-api';
 
 /**
  * New SQL warehouse (porting README #74). `POST /datawarehouses` under `/datawarehouse/create` on the
@@ -43,6 +45,9 @@ export function WarehouseCreatePage({ tenantId }: { tenantId: string }) {
   const queryClient = useQueryClient();
   const infrastructures = useQuery(infrastructuresFullQuery(tenantId));
   const instanceTypes = useQuery(instanceTypesFullQuery(tenantId));
+  // ADR 0140: refused or unreadable, no declared kind is offered and nothing else is blocked.
+  const connectionKinds = useQuery(connectionKindsQuery(tenantId));
+  const kinds = connectionKinds.data ?? [];
   const catalog = useMemo(
     () => managedCatalog(infrastructures.data, instanceTypes.data),
     [infrastructures.data, instanceTypes.data],
@@ -72,7 +77,8 @@ export function WarehouseCreatePage({ tenantId }: { tenantId: string }) {
 
   const loading =
     (infrastructures.isPending && !infrastructures.error) ||
-    (instanceTypes.isPending && !instanceTypes.error);
+    (instanceTypes.isPending && !instanceTypes.error) ||
+    (connectionKinds.isPending && !connectionKinds.error);
 
   return (
     <div className="mx-auto max-w-3xl space-y-6 px-6 py-5">
@@ -83,11 +89,12 @@ export function WarehouseCreatePage({ tenantId }: { tenantId: string }) {
         <EphemeralMutations>
           <ResourceForm
             mode="create"
-            schema={warehouseSchema(t, catalog)}
-            fields={warehouseFields(t, catalog)}
+            schema={warehouseSchema(t, catalog, kinds)}
+            fields={warehouseFields(t, catalog, kinds)}
             initialValues={warehouseDefaults(catalog)}
-            toPayload={(values) => toWarehousePayload(values, catalog)}
+            toPayload={(values) => toWarehousePayload(values, catalog, kinds)}
             onCreate={create}
+            blocked={(values) => warehouseBlocked(t, values, kinds)}
             onCancel={() => void navigate({ to: `/${tenantId}/sql` })}
             permission={warehouseCreateGuard(tenantId)}
             mapServerError={(error: ApiError) =>

@@ -33,6 +33,7 @@ import { FollowButton } from '@/features/social/follow-button';
 import { formatDuration, formatNumber, formatRelative } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { ProjectContents } from './project-contents-view';
+import { workflowCreateRule } from '@/features/workflows/workflow-permissions';
 
 /**
  * Overview of a project — brief `docs/porting/wave-1/project-overview.md`
@@ -265,7 +266,7 @@ function ProjectOverview({ tenantId, projectId }: { tenantId: string; projectId:
                   {t('overview.viewJobs')}
                 </Link>
               </Button>
-              <Can permission="/workflow/create" resource={{ type: 'project', id: projectId }}>
+              <Can {...workflowCreateRule(tenantId, projectId)}>
                 <Button variant="outline" asChild>
                   <Link
                     to={workflowWizardHref}
@@ -278,7 +279,7 @@ function ProjectOverview({ tenantId, projectId }: { tenantId: string; projectId:
                   </Link>
                 </Button>
               </Can>
-              <Can permission="/workflow/create" resource={{ type: 'project', id: projectId }} mode="disable">
+              <Can {...workflowCreateRule(tenantId, projectId)} mode="disable">
                 <Button asChild data-testid="overview-new-workflow">
                   <Link to={newWorkflowHref}>
                     <PlusIcon />

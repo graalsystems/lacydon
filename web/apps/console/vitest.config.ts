@@ -19,6 +19,13 @@ const PRICE_GRID_DIR = fileURLToPath(new URL('../../../dev/billing', import.meta
 const CHANGELOG_DIR = fileURLToPath(
   new URL('../../../backend/app/src/main/resources/db/changelog', import.meta.url),
 );
+/**
+ * The names of the permissions, where the API declares them: `permission-names.test.ts` compares every
+ * name the console asks for with them.
+ */
+const PERMISSION_DIRS = ['security/rbac', 'iam/domain', 'ai/domain'].map((folder) =>
+  fileURLToPath(new URL(`../../../backend/app/src/main/java/graal/systems/${folder}`, import.meta.url)),
+);
 
 const modules = consoleModules();
 
@@ -33,6 +40,7 @@ export default defineConfig({
         CONTRACT_DIR,
         PRICE_GRID_DIR,
         CHANGELOG_DIR,
+        ...PERMISSION_DIRS,
         ...(modules.directory ? [modules.directory] : []),
       ],
     },

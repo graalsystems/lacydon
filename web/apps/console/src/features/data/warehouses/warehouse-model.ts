@@ -26,6 +26,13 @@ export const WAREHOUSE_ENGINES = [
 ] as const;
 export type WarehouseEngine = (typeof WAREHOUSE_ENGINES)[number];
 
+/** ADR 0140: the engine of a database whose kind an add-on module declares (`options.kind`). */
+export const MODULE_ENGINE = 'module';
+
+/** The identifier of the declared kind of a warehouse, shown as its engine's name; else `undefined`. */
+export const declaredEngine = (options: { type?: string; kind?: string } | undefined) =>
+  options?.type === MODULE_ENGINE ? options.kind : undefined;
+
 export const warehouseEngine = (type: string | undefined): WarehouseEngine | 'unknown' =>
   WAREHOUSE_ENGINES.find((engine) => engine === type) ?? 'unknown';
 

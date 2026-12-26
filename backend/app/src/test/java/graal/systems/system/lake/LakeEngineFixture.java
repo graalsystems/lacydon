@@ -46,14 +46,14 @@ import java.util.concurrent.atomic.AtomicInteger;
  * masks {@code email} and {@code salary} of {@code people} for everyone but {@code clear}, and filters its rows for
  * {@code u1}.
  */
-class LakeEngineFixture {
+public class LakeEngineFixture {
 
-    static final ObjectMapper JSON = JsonMapper.builder().build();
+    public static final ObjectMapper JSON = JsonMapper.builder().build();
     static final TableEngine PEOPLE = new TableEngine("iceberg", "t_1", "people");
     static final TableEngine ORDERS = new TableEngine("iceberg", "t_1", "orders");
 
     final Tenant tenant = tenant("1");
-    final List<LakeTableAccess> reads = new ArrayList<>();
+    public final List<LakeTableAccess> reads = new ArrayList<>();
     final AtomicInteger policyCalls = new AtomicInteger();
     final List<LakeTable> asked = new ArrayList<>();
     /** Columns the engine has that the catalog has not synchronized yet: only a refresh finds them. */
@@ -65,7 +65,7 @@ class LakeEngineFixture {
     RuntimeException catalogFails;
     RuntimeException listenerFails;
 
-    static Tenant tenant(String id) {
+    public static Tenant tenant(String id) {
         Tenant tenant = new Tenant();
         tenant.setId(id);
         return tenant;
@@ -76,6 +76,8 @@ class LakeEngineFixture {
                     new LakeColumn("country", "string", null, true), new LakeColumn("salary", "decimal", "confidential", true),
                     new LakeColumn("hired", "date", null, true)),
             ORDERS, List.of(new LakeColumn("oid", "int", null, true)),
+            // A table of many rows, for the pages of the SQL endpoint.
+            new TableEngine("iceberg", "t_1", "big"), List.of(new LakeColumn("n", "int", null, true)),
             // The table of the same name of another organization.
             new TableEngine("iceberg", "t_2", "people"), List.of(new LakeColumn("id", "int", null, true)));
 
@@ -154,8 +156,13 @@ class LakeEngineFixture {
         return Mono.empty();
     });
 
+    /** From now on the catalog answers nothing else. */
+    public void failCatalog(RuntimeException why) {
+        this.catalogFails = why;
+    }
+
     /** The real manager, with the modules above when {@code governed}. */
-    LakeAccessInputPort port(boolean governed) {
+    public LakeAccessInputPort port(boolean governed) {
         StaticListableBeanFactory beans = new StaticListableBeanFactory();
         beans.addBean("catalog", this.catalog);
         if (governed) {

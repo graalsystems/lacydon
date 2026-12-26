@@ -197,6 +197,19 @@ class IcebergPolarisRelayLakeTest {
     }
 
     @Test
+    @DisplayName("list of the root namespaces: the relay names the tenant's alone, without a question to the rules or to Polaris")
+    void theNamespacesAreNamedHere() {
+        for (String token : new String[]{relayToken(), this.issuer.mint(subject(), IDENTITY, claims(), Instant.now())}) {
+            this.client.get().uri(BASE + "/namespaces").header("Authorization", "Bearer " + token).exchange()
+                    .expectStatus().isOk().expectBody().jsonPath("$.namespaces.length()").isEqualTo(1)
+                    .jsonPath("$.namespaces[0][0]").isEqualTo(NS).jsonPath("$.next-page-token").doesNotExist();
+        }
+        assertThat(this.seen).isEmpty();
+        assertThat(this.lake.asked).isEmpty();
+        assertThat(this.lake.recorded).isEmpty();
+    }
+
+    @Test
     @DisplayName("engine token: no question, the engine asks by itself")
     void theEngineIsNotAsked() {
         String engine = IcebergOidcIssuer.subjectOf(TENANT, PolarisCatalog.enginePrincipalId("dwh-1"));

@@ -197,6 +197,8 @@ export const kerberosK2Fr = {
         'Le namespace de cette infrastructure porte le Secret ; les runs de l’identité y tournent, et là seulement. Il faut le droit de la modifier (/infrastructure/edit).',
       infrastructureOption: '{{name}} — namespace {{namespace}}',
       infrastructureOptionUntrusted: '{{name}} — namespace {{namespace}} (non fiable)',
+      infrastructureOptionNamed: '{{name}}',
+      infrastructureOptionNamedUntrusted: '{{name}} (non fiable)',
       noInfrastructure:
         'Aucune infrastructure Kubernetes privée à namespace propre : un administrateur l’enregistre dans Ressources → Infrastructures.',
       infrastructureRefused: 'Non proposées : {{list}}.',

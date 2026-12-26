@@ -33,9 +33,7 @@ import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -391,7 +389,7 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
     public Mono<DataConnection> createConnection(Tenant tenant, Project project, Mono<DataConnection> body) {
         return this.rbacService.doIfPermission(tenant, edit(project), Mono.defer(() -> body
                 .switchIfEmpty(Mono.error(StandardErrorCodes.MISSING_PARAMETER.wrapAsException("body")))
-                .map(DataConnections::validate)
+                .map(c -> DataConnections.validate(c, this.databaseKinds))
                 .flatMap(c -> publication(tenant, null, c))
                 .flatMap(c -> resolveWarehouse(tenant, c))
                 .flatMap(c -> checkReferences(tenant, project, c))
@@ -416,7 +414,7 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
                                 // schema and path; host, port, user, secret and resource are the server's.
                                 ? Mono.fromCallable(() -> DataConnections.managedEdit(old, c, this.instantFactory.now()))
                                 .flatMap(m -> this.repository.updateConnection(tenant, m))
-                                : Mono.fromCallable(() -> DataConnections.validate(c))
+                                : Mono.fromCallable(() -> DataConnections.validate(c, this.databaseKinds))
                                 .flatMap(v -> resolveWarehouse(tenant, v))
                                 .flatMap(v -> updateOrdinary(tenant, project, old, v))))));
     }
@@ -751,6 +749,14 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
                 });
     }
 
+    /** ADR 0140: the database kinds of the add-on modules; none in the tests that build this manager by hand. */
+    private graal.systems.system.DatabaseKinds databaseKinds = graal.systems.system.DatabaseKinds.NONE;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setDatabaseKinds(graal.systems.system.DatabaseKinds databaseKinds) {
+        this.databaseKinds = databaseKinds;
+    }
+
     /** ADR 0120: the managed data stores; absent from the tests that build this manager by hand. */
     private org.springframework.beans.factory.ObjectProvider<graal.systems.system.port.DataStoreManagerInputPort> dataStores;
 
@@ -1074,13 +1080,31 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
             // counts is the one on the resource (read back by the caller of openSecret), not /secret/read.
             return systemSecret(tenant, c.getSecretId())
                     .map(secret -> java.util.Optional.of(secret.getData() == null ? ""
-                            : new String(Base64.getDecoder().decode(secret.getData()), StandardCharsets.UTF_8)));
+                            : graal.systems.system.ConnectionSecrets.text(c.getSecretId(), secret.getData())));
         }
         return checkReferences(tenant, project, c)
                 .then(systemSecret(tenant, c.getSecretId()))
                 .map(secret -> java.util.Optional.of(secret.getData() == null ? ""
-                        : c.kerberos() ? secret.getData()
-                        : new String(Base64.getDecoder().decode(secret.getData()), StandardCharsets.UTF_8)));
+                        : c.kerberos() ? graal.systems.system.ConnectionSecrets.binary(c.getSecretId(), secret.getData())
+                        : graal.systems.system.ConnectionSecrets.text(c.getSecretId(), secret.getData())));
+    }
+
+    @Override
+    public Flux<graal.systems.system.ConnectionKind> findConnectionKinds() {
+        return Blocking.callMany(() -> this.databaseKinds.all().stream().map(this::summary).toList());
+    }
+
+    private graal.systems.system.ConnectionKind summary(graal.systems.system.DatabaseKinds.Declared kind) {
+        boolean present = this.probes.stream().anyMatch(p -> p.hasDriver(kind.driverClass()));
+        return new graal.systems.system.ConnectionKind(kind.id(), kind.label(), lower(kind.databaseName()),
+                kind.defaultPort(kind.defaultEncryption()), lower(kind.defaultEncryption()),
+                kind.encryptions().stream().map(m -> new graal.systems.system.ConnectionKind.SslMode(lower(m), kind.defaultPort(m))).toList(),
+                kind.uses().stream().map(DataConnectionManager::lower).toList(),
+                present, present ? null : kind.driverInstructions(), kind.verified());
+    }
+
+    private static String lower(Enum<?> value) {
+        return value.name().toLowerCase(Locale.ROOT);
     }
 
     private ConnectionProbeAdapter probe(DataConnection c) {

@@ -129,4 +129,20 @@
         </createIndex>
     </changeSet>
 
+    <!-- 2026-12-26: the file sensor reads every page of a listing; before, a baseline only covered the first one (1,000
+         names at most). False on the rows of that time: their next round records, without launching anything, the files
+         the first page never showed. -->
+    <changeSet author="graal" id="updates-1.19-trigger-baselined-all">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="run_trigger" columnName="baselined_all"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="run_trigger">
+            <column name="baselined_all" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
 </databaseChangeLog>

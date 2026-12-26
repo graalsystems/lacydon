@@ -28,6 +28,7 @@ import { DefinitionGraph } from './graph/definition-graph';
 import { latestRevision, restorePatch } from './graph/revisions';
 import { revealedWorkflowSecrets } from './graph/settings-model';
 import { definitionJson } from './graph/workflow-graph';
+import { workflowRule } from '@/features/workflows/workflow-permissions';
 
 /**
  * "History" tab of a workflow (ADR 0102 §6): one row per saved definition, the display
@@ -36,10 +37,12 @@ import { definitionJson } from './graph/workflow-graph';
  */
 export function WorkflowHistoryTab({
   tenantId,
+  projectId,
   workflowId,
   workflow,
 }: {
   tenantId: string;
+  projectId: string;
   workflowId: string;
   workflow: ContractWorkflow | undefined;
 }) {
@@ -139,6 +142,7 @@ export function WorkflowHistoryTab({
         <RevisionView
           key={selected}
           tenantId={tenantId}
+          projectId={projectId}
           workflowId={workflowId}
           revision={selected}
           current={workflow}
@@ -152,6 +156,7 @@ export function WorkflowHistoryTab({
 
 function RevisionView({
   tenantId,
+  projectId,
   workflowId,
   revision,
   current,
@@ -159,6 +164,7 @@ function RevisionView({
   onRestored,
 }: {
   tenantId: string;
+  projectId: string;
   workflowId: string;
   revision: number;
   current: ContractWorkflow | undefined;
@@ -220,7 +226,7 @@ function RevisionView({
               ? t('workflowEditor.history.identical')
               : t('workflowEditor.history.changes', { count: operations.length })}
           </span>
-          <Can permission="/workflow/update" resource={{ type: 'workflow', id: workflowId }} mode="disable">
+          <Can {...workflowRule('/workflow/edit', workflowId, projectId)} mode="disable">
             <Button
               onClick={() => setConfirming(true)}
               disabled={identical || isLatest || !current}

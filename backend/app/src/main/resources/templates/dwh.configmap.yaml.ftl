@@ -12,6 +12,9 @@
 <#assign lakeReader = (decisions??)?then("(lake|plan)~.*", iceberg.reader)>
 <#assign lakeWriter = (decisions??)?then("lakew~.*", iceberg.writer)>
 </#if>
+<#-- ADR 0139: a SQL driver reads its lists of catalogs, schemas, tables and columns in system.jdbc. The sessions of the
+     lake may, when the engine asks graal-api, which filters each of these lists. -->
+<#assign lakeMetadata = iceberg?? && decisions?? && (decisions.metadata)!false>
 <#-- Configuration of a DEDICATED SQL engine (ADR 0100, lot 2 — KubernetesManagedSqlEngineSchedulerAdapter): a Trino
      (or a Starburst, same files under /etc/starburst) in the namespace of a trusted infrastructure of the tenant.
      Rewritten from the legacy dwh.configmap.yaml.ftl, on the hardened configuration of the platform's Trino
@@ -99,6 +102,9 @@ data:
         {"user": "${lakeWriter}", "catalog": "${iceberg.catalog}", "allow": "all"},
         {"user": "${lakeReader}", "catalog": "${iceberg.catalog}", "allow": "read-only"},
 </#if>
+<#if lakeMetadata>
+        {"user": "${lakeReader}", "catalog": "system", "allow": "read-only"},
+</#if>
         {"catalog": ".*", "allow": "none"}
       ],
       "schemas": [
@@ -106,6 +112,9 @@ data:
       ],
       "tables": [
         {"catalog": "system", "schema": "(runtime|information_schema)", "privileges": []},
+<#if lakeMetadata>
+        {"user": "${lakeReader}", "catalog": "system", "schema": "(jdbc|metadata)", "privileges": ["SELECT"]},
+</#if>
         {"user": "${username}", "catalog": "system", "schema": "(jdbc|metadata)", "privileges": ["SELECT"]},
         {"user": "${username}", "catalog": "${catalog}", "privileges": ["SELECT"]},
 <#if hive??>

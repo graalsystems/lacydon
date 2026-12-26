@@ -202,6 +202,27 @@ class LakeDecisionsTest {
     }
 
     @Test
+    @DisplayName("the metadata a driver lists (ADR 0139): read by readers, only when the SQL endpoint is on, and never system.runtime")
+    void metadataViewsOfADriver() {
+        LakeDecisions open = new LakeDecisions(this.lake.port(true), this.now::get, true);
+        assertThat(system(this.decisions, U2, "jdbc", "tables")).isFalse();
+        assertThat(system(open, U2, "jdbc", "tables")).isTrue();
+        assertThat(system(open, U2, "metadata", "table_comments")).isTrue();
+        assertThat(system(open, U2, "jdbc", "something_new")).isFalse();
+        assertThat(system(open, U2, "runtime", "queries")).isFalse();
+        assertThat(system(open, U2, "runtime", "tables")).isFalse();
+        assertThat(system(open, JOB, "jdbc", "tables")).isFalse();
+        assertThat(system(open, "graal_reader", "jdbc", "tables")).isFalse();
+        assertThat(this.lake.reads).isEmpty();
+    }
+
+    private boolean system(LakeDecisions judge, String user, String schema, String table) {
+        ObjectNode question = select(user, schema, table, "table_name");
+        ((ObjectNode) question.at("/input/action/resource/table")).put("catalogName", "system");
+        return Boolean.TRUE.equals(judge.allow(this.lake.tenant, "dwh-1", parse(question)).block());
+    }
+
+    @Test
     @DisplayName("select: a plan is decided like a read and recorded by nobody; information_schema is free and unrecorded")
     void planAndInformationSchema() {
         assertThat(allow(select("plan~user~u2", "t_1", "people", "email"))).isTrue();

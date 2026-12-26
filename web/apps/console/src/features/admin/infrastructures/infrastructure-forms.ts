@@ -21,6 +21,7 @@ import {
   type InfrastructureInput,
   type InfrastructureTargetInput,
 } from './infrastructure-api';
+import { keepingCurrent } from '@/components/patterns';
 
 /**
  * Form of an infrastructure (lot L5), creation and definition. Pure, tested by
@@ -59,6 +60,8 @@ export type InfrastructureFormOptions = {
   currentMode?: string;
   /** A kubeconfig is already saved: the empty field keeps it (editing in kubeconfig mode). */
   storedKubeconfig?: boolean;
+  /** The saved name (editing): accepted as it is. */
+  currentName?: string;
 };
 
 const modesFor = (options: InfrastructureFormOptions): string[] =>
@@ -74,9 +77,12 @@ export function infrastructureSchema(
   const modes = modesFor(options);
   return z
     .object({
-      name: z
-        .custom<string>((value) => text(value) !== '', 'required')
-        .refine((value) => RESOURCE_NAME.test(text(value)), t('admin.common.errors.resourceName')),
+      name: keepingCurrent(
+        options.currentName,
+        z
+          .custom<string>((value) => text(value) !== '', 'required')
+          .refine((value) => RESOURCE_NAME.test(text(value)), t('admin.common.errors.resourceName')),
+      ),
       description: optionalText(),
       location: optionalText(64),
       country: z

@@ -32,7 +32,9 @@ import {
   connectionQuery,
   connectionsQuery,
   createConnection,
+  connectionKindsQuery,
   isDatabaseType,
+  MODULE_TYPE,
   isKnownConnectionType,
   patchConnection,
   deleteConnection,
@@ -49,6 +51,7 @@ import {
   type ConnectionCatalogs,
   type ConnectionCreatePayload,
 } from './connection-forms';
+import { DatabaseKindNotice } from './connection-kinds';
 import { connectionHref } from './connection-href';
 import { ConnectionExploreTab } from './connection-explore';
 import { CONNECTION_TABS, type ConnectionTab } from './connection-tabs';
@@ -65,12 +68,16 @@ export const editGuard = (projectId: string) => ({
   resource: { type: 'project', id: projectId },
 });
 
-export function ConnectionTypeLabel({ type }: { type: string | undefined }) {
+export function ConnectionTypeLabel({ type, kind }: { type: string | undefined; kind?: string | undefined }) {
   const { t } = useTranslation();
   return (
     <span className="inline-flex items-center gap-2 whitespace-nowrap">
       <WorkloadIcon kind="connection" type={type} className="size-3.5 text-muted-foreground" />
-      {isKnownConnectionType(type) ? t(`connections.types.${type}`) : (type ?? '—')}
+      {type === MODULE_TYPE && kind
+        ? kind
+        : isKnownConnectionType(type)
+          ? t(`connections.types.${type}`)
+          : (type ?? '—')}
     </span>
   );
 }
@@ -131,7 +138,7 @@ export function ConnectionsPage({ tenantId, projectId }: { tenantId: string; pro
       id: 'type',
       header: t('connections.columns.type'),
       sortValue: (connection) => connection.type ?? '',
-      cell: (connection) => <ConnectionTypeLabel type={connection.type} />,
+      cell: (connection) => <ConnectionTypeLabel type={connection.type} kind={connection.kind} />,
     },
     {
       id: 'destination',
@@ -211,6 +218,8 @@ function useConnectionCatalogs(tenantId: string, projectId: string, withIdentiti
   const buckets = useQuery(bucketsQuery(tenantId));
   const secrets = useQuery(secretsQuery(tenantId));
   const identities = useQuery({ ...identitiesQuery(tenantId, projectId), enabled: withIdentities });
+  // Refused or unreadable: no declared kind is offered, nothing else is blocked.
+  const kinds = useQuery(connectionKindsQuery(tenantId));
   const catalogs: ConnectionCatalogs = {
     buckets: (buckets.data ?? [])
       .filter((bucket): bucket is typeof bucket & { id: string } => Boolean(bucket.id))
@@ -229,10 +238,11 @@ function useConnectionCatalogs(tenantId: string, projectId: string, withIdentiti
       }),
     identitiesUnavailable: identities.isError,
     tokenIdentities: (identities.data ?? []).filter(isTokenIdentity).map((identity) => identity.id ?? ''),
+    kinds: kinds.data ?? [],
   };
   return {
     catalogs,
-    isPending: buckets.isPending || secrets.isPending,
+    isPending: buckets.isPending || secrets.isPending || kinds.isPending,
     error: buckets.error ?? secrets.error,
   };
 }
@@ -287,7 +297,7 @@ export function ConnectionCreatePage({ tenantId, projectId }: { tenantId: string
             schema={connectionSchema(t, catalogs, 'create')}
             fields={connectionFields(t, catalogs, 'create')}
             initialValues={connectionDefaults()}
-            toPayload={(values) => toConnectionPayload(values, projectId)}
+            toPayload={(values) => toConnectionPayload(values, projectId, catalogs.kinds)}
             onCreate={(payload) => create.mutateAsync(payload as ConnectionCreatePayload)}
             onCancel={() => void navigate({ to: connectionHref.connections(tenantId, projectId) })}
             permission={editGuard(projectId)}
@@ -317,9 +327,12 @@ function SummaryTab({
   const db = isDatabaseType(connection.type);
   return (
     <div className="max-w-3xl space-y-4">
+      {connection.type === MODULE_TYPE && (
+        <DatabaseKindNotice tenantId={tenantId} kind={connection.kind ?? ''} />
+      )}
       <DefinitionList testId="connection-summary">
         <DefinitionRow label={t('connections.columns.type')}>
-          <ConnectionTypeLabel type={connection.type} />
+          <ConnectionTypeLabel type={connection.type} kind={connection.kind} />
         </DefinitionRow>
         <DefinitionRow label={t('connections.detail.destination')}>
           {mono(destinationOf(connection))}
@@ -467,7 +480,7 @@ function DefinitionTab({
       <ResourceForm
         mode="edit"
         original={connection}
-        schema={connectionSchema(t, catalogs, 'edit')}
+        schema={connectionSchema(t, catalogs, 'edit', connection.name)}
         fields={connectionFields(t, catalogs, 'edit')}
         initialValues={connectionValues(connection)}
         toPayload={(values) => toConnectionEditPayload(connection, values)}
@@ -544,7 +557,7 @@ export function ConnectionDetailPage({
       title={<span className="font-mono">{name}</span>}
       status={
         <Badge variant="secondary">
-          <ConnectionTypeLabel type={data?.type} />
+          <ConnectionTypeLabel type={data?.type} kind={data?.kind} />
         </Badge>
       }
       description={data?.description ?? ''}

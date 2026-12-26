@@ -14,7 +14,6 @@ import {
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { z } from 'zod';
 import {
   asRunStatus,
   createWorkflowRun,
@@ -44,9 +43,7 @@ import {
   StatusBadge,
   labelsField,
   labelsPayload,
-  labelsSchema,
   labelsValue,
-  validateCron,
   type DetailTab,
   type RunStatus,
   type FieldSpec,
@@ -62,13 +59,10 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { BackfillsTab } from '@/features/orchestration/backfills-tab';
 import {
-  cronNeedsInfrastructure,
   cronScheduleFields,
   retryFields,
   retrySummary,
   scheduleValues,
-  validRetries,
-  validRetryDelay,
 } from '@/features/orchestration/orchestration-forms';
 import { usableInfrastructures } from '@/features/runs/infrastructure-choice';
 import { useRunLauncher } from '@/features/runs/run-launcher';
@@ -85,6 +79,8 @@ import { WorkflowHistoryTab } from './workflow-history';
 import { isWorkflowTab, type WorkflowTab } from './workflow-tabs';
 import { LAUNCHING_KINDS, taskKindLabel } from './workflow-tasks';
 import { EntityRef } from '@/features/references/entity-ref';
+import { workflowRule } from '@/features/workflows/workflow-permissions';
+import { definitionSchema } from './workflow-definition-schema';
 
 /**
  * Detail of a workflow — brief `docs/porting/wave-1/workflow-detail.md`
@@ -102,36 +98,6 @@ import { EntityRef } from '@/features/references/entity-ref';
  *
  * Not ported: Follow / timeline widget (social timeline removed, `v1-scope.md` §8).
  */
-const definitionSchema = z
-  .object({
-    name: z.custom<string>(
-      (value) => typeof value === 'string' && /^[a-z0-9][a-z0-9-]{1,62}$/u.test(value),
-      'invalidName',
-    ),
-    cronExpression: z.unknown().optional(),
-    scheduleType: z.unknown().optional(),
-    infrastructureId: z.unknown().optional(),
-    labels: labelsSchema,
-  })
-  .passthrough()
-  .refine(
-    (values) =>
-      values.scheduleType !== 'cron' ||
-      (typeof values.cronExpression === 'string' && validateCron(values.cronExpression) === null),
-    { path: ['cronExpression'], message: 'invalidCron' },
-  )
-  // A scheduled workflow creates its runs on its own: without infrastructure, every due time ends in 400.
-  .refine(cronNeedsInfrastructure, { path: ['infrastructureId'], message: 'required' })
-  // Step retries (2026-10-10): 0-10 attempts, 0-86,400 s of delay — contract bounds.
-  .superRefine((values, context) => {
-    for (const [key, value] of Object.entries(values)) {
-      if (key.startsWith('retries:') && !validRetries(value))
-        context.addIssue({ code: 'custom', path: [key], message: 'invalid' });
-      if (key.startsWith('retryDelay:') && !validRetryDelay(value))
-        context.addIssue({ code: 'custom', path: [key], message: 'invalid' });
-    }
-  });
-
 /**
  * The steps that are retried: those that LAUNCH a run (job, script, sub-workflow). A condition,
  * a wait, an error or a milestone have only one attempt (2026-10-19, `WorkflowDag.maxAttempts`).
@@ -156,7 +122,6 @@ export function WorkflowDetailPage({
   const queryClient = useQueryClient();
   const workflow = useQuery(workflowQuery(tenantId, workflowId));
   const project = useQuery(projectQuery(tenantId, projectId));
-  const resource = { type: 'workflow', id: workflowId };
   const workflowsHref: string = `/${tenantId}/projects/${projectId}/workflows`;
   // A workflow that declares parameters (ADR 0102) is launched through the form generated from `inputs`.
   const [launching, setLaunching] = useState(false);
@@ -208,7 +173,12 @@ export function WorkflowDetailPage({
       id: 'history',
       label: t('workflowEditor.history.tab'),
       content: () => (
-        <WorkflowHistoryTab tenantId={tenantId} workflowId={workflowId} workflow={workflow.data} />
+        <WorkflowHistoryTab
+          tenantId={tenantId}
+          projectId={projectId}
+          workflowId={workflowId}
+          workflow={workflow.data}
+        />
       ),
     },
     {
@@ -219,6 +189,7 @@ export function WorkflowDetailPage({
           tenantId={tenantId}
           kind="workflow"
           targetId={workflowId}
+          projectId={projectId}
           schedule={workflow.data?.schedule}
         />
       ),
@@ -271,7 +242,7 @@ export function WorkflowDetailPage({
             name={workflow.data?.name ?? workflowId}
           />
           {/* Destructive entry: `Can` in `hide` mode — it does not exist without the permission. */}
-          <Can permission="/workflow/delete" resource={resource}>
+          <Can {...workflowRule('/workflow/delete', workflowId, projectId)}>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" size="icon" aria-label={t('common.moreActions')}>
@@ -290,7 +261,7 @@ export function WorkflowDetailPage({
               </DropdownMenuContent>
             </DropdownMenu>
           </Can>
-          <Can permission="/workflow/update" resource={resource} mode="disable">
+          <Can {...workflowRule('/workflow/edit', workflowId, projectId)} mode="disable">
             <Button
               variant="outline"
               onClick={() =>
@@ -302,7 +273,7 @@ export function WorkflowDetailPage({
               {t('workflowEditor.editGraph')}
             </Button>
           </Can>
-          <Can permission="/workflow/run" resource={resource} mode="disable">
+          <Can {...workflowRule('/run/create', workflowId, projectId)} mode="disable">
             <Button
               onClick={() =>
                 declaresInputs
@@ -656,7 +627,7 @@ function SummaryTab({
             </h2>
             <p className="text-2xs text-muted-foreground">{t('workflowEditor.summary.settings.hint')}</p>
           </div>
-          <Can permission="/workflow/update" resource={{ type: 'workflow', id: workflowId }} mode="disable">
+          <Can {...workflowRule('/workflow/edit', workflowId, projectId)} mode="disable">
             <Button
               variant="outline"
               size="sm"
@@ -674,6 +645,7 @@ function SummaryTab({
         {editing && (
           <DefinitionForm
             tenantId={tenantId}
+            projectId={projectId}
             workflowId={workflowId}
             workflow={workflow}
             infrastructures={infrastructures.data}
@@ -687,11 +659,13 @@ function SummaryTab({
 /** Name, description, labels, schedule and retries: JSON Patch of the complete workflow. */
 function DefinitionForm({
   tenantId,
+  projectId,
   workflowId,
   workflow,
   infrastructures,
 }: {
   tenantId: string;
+  projectId: string;
   workflowId: string;
   workflow: ContractWorkflow;
   infrastructures: Parameters<typeof usableInfrastructures>[0];
@@ -764,7 +738,7 @@ function DefinitionForm({
       <ResourceForm
         mode="edit"
         original={workflow}
-        schema={definitionSchema}
+        schema={definitionSchema(workflow.name)}
         fields={fields}
         initialValues={
           {
@@ -805,7 +779,7 @@ function DefinitionForm({
           toast.success(t('workflows.detail.saved'));
           await queryClient.invalidateQueries({ queryKey: queryKeys.workflow(tenantId, workflowId) });
         }}
-        permission={{ permission: '/workflow/update', resource: { type: 'workflow', id: workflowId } }}
+        permission={workflowRule('/workflow/edit', workflowId, projectId)}
         testId="workflow-definition-form"
       />
     </div>

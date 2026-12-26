@@ -72,6 +72,13 @@ public enum StandardErrorCodes {
     FEDERATED_IDENTITY_TAKEN("FEDERATED_IDENTITY_TAKEN", "The identity %s of the identity provider %s is already linked to another account"),
     /** 400 (ADR 0121 §2): the SCIM linking provider must be a brokered provider of the tenant (not LDAP federation). */
     SCIM_IDENTITY_PROVIDER_INVALID("SCIM_IDENTITY_PROVIDER_INVALID", "Identity provider %s can not be the SCIM binding: %s"),
+    /** 400 (ADR 0138). */
+    PERSONAL_TOKEN_INVALID("PERSONAL_TOKEN_INVALID", "Personal token invalid: %s"),
+    PERSONAL_TOKEN_NOT_FOUND("PERSONAL_TOKEN_NOT_FOUND", "Personal token %s doesn't exist"),
+    /** 409: the most usable tokens one person may hold. */
+    PERSONAL_TOKEN_LIMIT("PERSONAL_TOKEN_LIMIT", "A user holds at most %s usable personal tokens: revoke one first"),
+    /** 403: not a person signed in through the browser to their own organization. */
+    PERSONAL_TOKEN_BROWSER_ONLY("PERSONAL_TOKEN_BROWSER_ONLY", "Personal tokens are managed by a user of the organization signed in through the browser"),
     AUTH_ERROR("AUTH_ERROR", "Unable to authenticate");
 
     private final String code;

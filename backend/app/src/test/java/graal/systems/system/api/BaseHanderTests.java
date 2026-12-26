@@ -123,6 +123,10 @@ public abstract class BaseHanderTests {
     @MockitoBean
     protected ProjectManagerInputPort projectManagerInputPort;
 
+    /** ADR 0137: the definitions of a project (ProjectBundleHandler), swept along with the api package. */
+    @MockitoBean
+    protected ProjectBundleInputPort projectBundleInputPort;
+
     @MockitoBean
     protected MetricManagerInputPort metricManagerInputPort;
 

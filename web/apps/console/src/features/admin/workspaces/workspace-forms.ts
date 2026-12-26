@@ -9,6 +9,7 @@ import {
   type FieldOption,
   type FieldSpec,
   type FormValues,
+  keepingCurrent,
 } from '@/components/patterns';
 import {
   descriptionField,
@@ -194,11 +195,14 @@ export function toWorkspacePayload(values: FormValues): WorkspaceInput {
  * not change (`WorkspaceManager#updateWorkspace`). Changing project requires `/project/edit` on the NEW project
  * (400 `PROJECT_NOT_FOUND` for a project of another tenant): the server decides.
  */
-export function workspaceEditSchema(t: TFunction) {
+export function workspaceEditSchema(t: TFunction, current?: string) {
   return z.object({
-    name: z
-      .custom<string>((value) => text(value) !== '', 'required')
-      .refine((value) => RESOURCE_NAME.test(text(value)), t('admin.common.errors.resourceName')),
+    name: keepingCurrent(
+      current,
+      z
+        .custom<string>((value) => text(value) !== '', 'required')
+        .refine((value) => RESOURCE_NAME.test(text(value)), t('admin.common.errors.resourceName')),
+    ),
     description: optionalText(),
     // The current project may not be listed (project unreadable for this user): we do not
     // judge it here, the server rejects a project one cannot modify.

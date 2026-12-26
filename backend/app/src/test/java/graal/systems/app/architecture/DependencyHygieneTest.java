@@ -13,6 +13,7 @@ import graal.systems.app.Guard;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -47,6 +48,12 @@ class DependencyHygieneTest {
         classes = new ClassFileImporter()
                 .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
                 .importPackages("graal.systems");
+    }
+
+    /** Every class of graal-api with all it calls: some 300 MB, that a static field would keep until the last guard of the JVM. */
+    @AfterAll
+    static void releaseClasses() {
+        classes = null;
     }
 
     @Test

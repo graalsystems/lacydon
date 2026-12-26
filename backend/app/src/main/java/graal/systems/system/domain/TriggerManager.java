@@ -2,6 +2,7 @@
 package graal.systems.system.domain;
 
 import graal.systems.core.InternalAuthentication;
+import graal.systems.core.InternalException;
 import graal.systems.core.Metadata;
 import graal.systems.core.SystemAuthentications;
 import graal.systems.core.Tenant;
@@ -11,6 +12,7 @@ import graal.systems.security.rbac.AbstractRbacService;
 import graal.systems.security.rbac.CommonActions;
 import graal.systems.security.rbac.RbacService;
 import graal.systems.security.rbac.Scope;
+import graal.systems.system.Bucket;
 import graal.systems.system.CronSchedule;
 import graal.systems.system.JobRun;
 import graal.systems.system.PlannedJob;
@@ -40,6 +42,7 @@ import org.springframework.security.core.context.SecurityContext;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.util.function.Tuple2;
 import tools.jackson.databind.json.JsonMapper;
 
 import javax.crypto.Mac;
@@ -56,7 +59,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Event triggers (2026-10-10, registry F3.11, ADR 0046).
@@ -76,6 +82,14 @@ import java.util.regex.Pattern;
  * the run — with two replicas, and for a replayed webhook delivery. A chain of triggers
  * (A ends → B, B ends → A) stops at {@value #MAX_DEPTH} links.
  *
+ * <p><b>Files.</b> Each round reads the bucket as the API does (a managed bucket takes its endpoint from its
+ * infrastructure), every page of the listing up to {@code graal.system.triggers.scan-limit}, and asks the database
+ * once per {@value #KEY_BATCH} keys which ones are new. A round that fails, or that stops at the limit, is one row
+ * of the trigger's events ({@value TriggerEvent#SENSOR_PREFIX}…), removed by the next round that succeeds.
+ * {@value #SIDE_BY_SIDE} triggers are read side by side, and the storage has
+ * {@code graal.system.triggers.list-timeout} to answer for each. A round starts {@value #LAUNCHES} runs at
+ * most for one trigger, and stops as soon as its owner suspends, edits or deletes it.
+ *
  * <p><b>Webhook.</b> {@code POST /api/v1/triggers/{id}/hooks}, public: headers
  * {@code X-Graal-Timestamp} (Unix seconds, ± {@code graal.system.triggers.hook-tolerance}, 5 min) and
  * {@code X-Graal-Signature: sha256=<hex>} = HMAC-SHA256(secret, {@code timestamp + "." + body});
@@ -90,6 +104,17 @@ public class TriggerManager implements TriggerManagerInputPort {
     public static final String DEPTH_KEY = "graal.systems/trigger-depth";
     static final Set<String> RUN_STATUSES = Set.of("complete", "failed", "killed");
     static final int MAX_BODY_IN_EVENT = 3000;
+    /** Triggers read per page by the sensor: every active one is read, whatever their number. */
+    static final int TRIGGER_PAGE = 200;
+    /** Object keys looked up (or written) per statement. */
+    static final int KEY_BATCH = 1000;
+    /** The names a baseline covered before the sensor followed the pages of a listing: at most one page. */
+    static final int FIRST_PAGE = 1000;
+    /** Triggers whose bucket is read at the same time: a slow storage holds one of them, not the round. */
+    static final int SIDE_BY_SIDE = 4;
+    /** Runs one round starts for one trigger, the rest at the next rounds: every trigger waits for the end of a round. */
+    static final int LAUNCHES = 1000;
+    private static final String SCAN_LIMIT_EVENT = TriggerEvent.SENSOR_PREFIX + "scan-limit";
     private static final Pattern DELIVERY = Pattern.compile("[A-Za-z0-9._:-]{1,128}");
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -108,6 +133,8 @@ public class TriggerManager implements TriggerManagerInputPort {
     private final InstantFactory instantFactory;
     private final Duration hookTolerance;
     private final int scanLimit;
+    @lombok.Setter(lombok.AccessLevel.PACKAGE)
+    private int launchesPerRound = LAUNCHES;
     private final String issuers;
     /** The public URL of graal-api for webhooks ({@code graal.system.triggers.public-url}). */
     @lombok.Setter
@@ -121,7 +148,7 @@ public class TriggerManager implements TriggerManagerInputPort {
                           @Lazy BucketManagerInputPort bucketManager, RbacService rbacService, TenantSecretStore secretStore,
                           InstantFactory instantFactory,
                           @Value("${graal.system.triggers.hook-tolerance:PT5M}") Duration hookTolerance,
-                          @Value("${graal.system.triggers.scan-limit:1000}") int scanLimit,
+                          @Value("${graal.system.triggers.scan-limit:100000}") int scanLimit,
                           @Value("${keycloak.issuers:}") String issuers) {
         this.triggers = triggers;
         this.projects = projects;
@@ -136,7 +163,7 @@ public class TriggerManager implements TriggerManagerInputPort {
         this.secretStore = secretStore;
         this.instantFactory = instantFactory;
         this.hookTolerance = hookTolerance;
-        this.scanLimit = scanLimit;
+        this.scanLimit = Math.max(1, Math.min(scanLimit, Integer.MAX_VALUE - 1));
         this.issuers = issuers;
     }
 
@@ -380,9 +407,6 @@ public class TriggerManager implements TriggerManagerInputPort {
                     updated.setSecret(null);
                     updated.setUpdated(this.instantFactory.now());
                     validate(updated);
-                    // Changing bucket or prefix takes a new baseline: no burst on existing objects.
-                    boolean sameSource = Objects.equals(old.getSourceId(), updated.getSourceId()) && Objects.equals(old.getPrefix(), updated.getPrefix());
-                    updated.setBaselined(old.isBaselined() && sameSource);
                     return checkTarget(tenant, updated)
                             .flatMap(t -> checkSource(tenant, t).thenReturn(t))
                             .flatMap(t -> this.triggers.update(tenant, t))
@@ -607,46 +631,168 @@ public class TriggerManager implements TriggerManagerInputPort {
 
     @Override
     public Flux<TriggerEvent> scanObjects(Instant now) {
-        return this.triggers.findEnabled(Trigger.OBJECT_CREATED, 200)
-                .concatMap(found -> SystemAuthentications.runAsSystem(scan(found, now).collectList(), found.tenantId(), this.issuers)
-                        .flatMapMany(Flux::fromIterable)
+        return enabledPage("")
+                .expand(page -> page.size() < TRIGGER_PAGE ? Mono.empty() : enabledPage(page.getLast().trigger().getId()))
+                .concatMapIterable(page -> page, 1)
+                .flatMap(found -> scan(found, now)
+                        .contextWrite(ReactiveSecurityContextHolder.withAuthentication(SystemAuthentications.system(found.tenantId(), this.issuers)))
+                        .onErrorResume(RoundOver.class, over -> {
+                            log.info("sensor of trigger {}: {}", found.trigger().getId(), over.getMessage());
+                            return Flux.empty();
+                        })
                         .onErrorResume(e -> {
                             log.warn("sensor of trigger {}: {}", found.trigger().getId(), e.toString());
-                            return Flux.empty();
-                        }));
+                            SensorFailure failure = SensorFailure.of(e);
+                            return report(found, failure.eventKey(), failure.detail())
+                                    .onErrorResume(unwritten -> {
+                                        log.warn("sensor of trigger {}: failure not recorded: {}", found.trigger().getId(), unwritten.toString());
+                                        return Mono.empty();
+                                    })
+                                    .thenMany(Flux.empty());
+                        }), SIDE_BY_SIDE, 1);
+    }
+
+    private Mono<List<TriggerRepositoryAdapter.TenantTrigger>> enabledPage(String afterId) {
+        return this.triggers.findEnabled(Trigger.OBJECT_CREATED, afterId, TRIGGER_PAGE).collectList();
     }
 
     private Flux<TriggerEvent> scan(TriggerRepositoryAdapter.TenantTrigger found, Instant now) {
         Trigger trigger = found.trigger();
         return this.tenants.findTenantById(found.tenantId())
-                .flatMap(tenant -> this.buckets.findBucketByBucketId(tenant, trigger.getSourceId()).map(b -> reactor.util.function.Tuples.of(tenant, b)))
-                .flatMapMany(t -> this.bucketManager.listObjects(t.getT1(), t.getT2(), trigger.getPrefix(), this.scanLimit)
-                        .collectList()
-                        .flatMapMany(objects -> {
-                            if (!trigger.isBaselined()) {
-                                // First round: the baseline. What is there BEFORE triggers nothing.
-                                return Flux.fromIterable(objects)
-                                        .concatMap(o -> this.triggers.remember(new TriggerEvent(trigger.getId(), key(o), found.tenantId(),
-                                                TriggerEvent.BASELINE, null, null, now)))
-                                        .then(this.triggers.markBaselined(found.tenantId(), trigger.getId(), now))
-                                        .thenMany(Flux.empty());
+                // Through the manager, not the repository: a managed bucket stores neither endpoint nor region.
+                .flatMapMany(tenant -> this.bucketManager.findBucketByBucketId(tenant, trigger.getSourceId())
+                        .switchIfEmpty(Mono.error(() -> StandardErrorCodes.BUCKET_NOT_FOUND.wrapAsException(trigger.getSourceId())))
+                        .flatMapMany(bucket -> read(found, tenant, bucket, now)));
+    }
+
+    /**
+     * Reads the listing as it arrives, {@value #KEY_BATCH} objects at a time: what a round launched before a failure
+     * stays launched, and a baseline is only marked once the whole listing was read.
+     */
+    private Flux<TriggerEvent> read(TriggerRepositoryAdapter.TenantTrigger found, Tenant tenant, Bucket bucket, Instant now) {
+        Trigger trigger = found.trigger();
+        AtomicBoolean cut = new AtomicBoolean();
+        AtomicInteger launches = new AtomicInteger();
+        // Only asked for a baseline that saw one page: see canStart.
+        Mono<Instant> baseline = trigger.isBaselined() && !trigger.isBaselinedAll()
+                ? this.triggers.lastBaseline(found.tenantId(), trigger.getId()).defaultIfEmpty(trigger.getCreated())
+                : Mono.just(Instant.EPOCH);
+        Flux<TriggerEvent> launched = baseline.flatMapMany(since -> this.bucketManager
+                // One more than the limit: the only way to know the listing was cut.
+                .listObjects(tenant, bucket, trigger.getPrefix(), this.scanLimit + 1)
+                .index()
+                .doOnNext(o -> {
+                    if (o.getT1() >= this.scanLimit) {
+                        cut.set(true);
+                    }
+                })
+                .filter(o -> o.getT1() < this.scanLimit)
+                .buffer(KEY_BATCH)
+                .concatMap(batch -> {
+                    Map<Boolean, List<StoredObject>> arrived = batch.stream().collect(Collectors.partitioningBy(
+                            o -> canStart(trigger, since, o.getT1(), o.getT2()), Collectors.mapping(Tuple2::getT2, Collectors.toList())));
+                    List<String> earlier = arrived.get(false).stream().map(TriggerManager::key).toList();
+                    Mono<Void> recorded = earlier.isEmpty() ? Mono.empty()
+                            : this.triggers.rememberAll(found.tenantId(), trigger.getId(), earlier, TriggerEvent.BASELINE, now);
+                    return fireNew(found, arrived.get(true), launches).concatWith(recorded.then(Mono.empty()));
+                }, 0));
+        Mono<Void> marked = trigger.isBaselined() && trigger.isBaselinedAll() ? Mono.empty()
+                : this.triggers.markBaselined(found.tenantId(), trigger, now);
+        // Last, so that the state of the sensor is the most recent row of the events.
+        Mono<Void> state = Mono.defer(() -> cut.get()
+                ? report(found, SCAN_LIMIT_EVENT, "Only the first " + this.scanLimit + " files under the prefix, in name order, "
+                + "are checked: a file that sorts after them starts nothing. Use a narrower prefix or move older files away.")
+                : this.triggers.clearSensorFailure(found.tenantId(), trigger.getId()));
+        return launched.concatWith(marked.then(Mono.empty())).concatWith(state.then(Mono.empty()));
+    }
+
+    /**
+     * Whether an object starts a run if no round has seen it; otherwise it is recorded and starts nothing. In a first
+     * round, none does. A baseline taken before the sensor followed the pages saw one page of names, folder markers
+     * included, and nobody knows where that page ended: a file of the first page starts a run if it was written since.
+     */
+    private static boolean canStart(Trigger trigger, Instant baseline, long rank, StoredObject o) {
+        if (!trigger.isBaselined() || trigger.isBaselinedAll()) {
+            return trigger.isBaselined();
+        }
+        return rank < FIRST_PAGE && (o.lastModified() == null || o.lastModified().isAfter(baseline));
+    }
+
+    /** Nothing more starts for this trigger in this round; what is left is for the next one. */
+    private static final class RoundOver extends RuntimeException {
+
+        RoundOver(String why) {
+            super(why, null, false, false);
+        }
+    }
+
+    /**
+     * Fires for the objects no round has seen. The lookup only spares the writes: {@link #fire} still records each
+     * event before launching, so two replicas that both find a key new launch one run.
+     */
+    private Flux<TriggerEvent> fireNew(TriggerRepositoryAdapter.TenantTrigger found, List<StoredObject> batch, AtomicInteger launches) {
+        Trigger trigger = found.trigger();
+        if (batch.isEmpty()) {
+            return Flux.empty();
+        }
+        return this.triggers.knownEvents(found.tenantId(), trigger.getId(), batch.stream().map(TriggerManager::key).toList())
+                .flatMapMany(known -> Flux.fromIterable(batch)
+                        .filter(o -> !known.contains(key(o)))
+                        .concatMap(o -> {
+                            if (launches.getAndIncrement() >= this.launchesPerRound) {
+                                return Mono.error(new RoundOver(this.launchesPerRound + " runs started, the rest at the next round"));
                             }
-                            return Flux.fromIterable(objects).concatMap(o -> {
-                                Map<String, Object> event = new LinkedHashMap<>();
-                                event.put("type", Trigger.OBJECT_CREATED);
-                                event.put("bucket_id", trigger.getSourceId());
-                                event.put("key", o.key());
-                                if (o.size() != null) {
-                                    event.put("size", o.size());
-                                }
-                                if (o.etag() != null) {
-                                    event.put("etag", o.etag().replace("\"", ""));
-                                }
-                                return fire(found.tenantId(), trigger, key(o), event, 1)
-                                        // an object already seen (baseline or previous round) returns nothing
-                                        .filter(e -> !TriggerEvent.DUPLICATE.equals(e.status()));
-                            });
+                            Map<String, Object> event = new LinkedHashMap<>();
+                            event.put("type", Trigger.OBJECT_CREATED);
+                            event.put("bucket_id", trigger.getSourceId());
+                            event.put("key", o.key());
+                            if (o.size() != null) {
+                                event.put("size", o.size());
+                            }
+                            if (o.etag() != null) {
+                                event.put("etag", o.etag().replace("\"", ""));
+                            }
+                            return this.triggers.isUnchanged(found.tenantId(), trigger)
+                                    .flatMap(same -> same ? fire(found.tenantId(), trigger, key(o), event, 1)
+                                            : Mono.error(new RoundOver("suspended, edited or deleted during the round")))
+                                    // another replica recorded it in the meantime: it launched the run
+                                    .filter(e -> !TriggerEvent.DUPLICATE.equals(e.status()));
                         }));
+    }
+
+    private Mono<Void> report(TriggerRepositoryAdapter.TenantTrigger found, String eventKey, String detail) {
+        return this.triggers.reportSensorFailure(new TriggerEvent(found.trigger().getId(), eventKey, found.tenantId(),
+                TriggerEvent.FAILED, null, detail, this.instantFactory.now()));
+    }
+
+    /**
+     * Why a round failed, as the owner of the trigger reads it: built from error codes of the platform, never from
+     * the message of a client or a driver, which may carry an internal address.
+     */
+    record SensorFailure(String eventKey, String detail) {
+
+        static SensorFailure of(Throwable error) {
+            if (error instanceof graal.systems.core.FeatureDisabledException) {
+                return of("unsupported", "The platform can not list this kind of bucket, so this trigger never starts anything.");
+            }
+            if (!(error instanceof InternalException refusal)) {
+                return of("error", "The last check of this trigger failed. It is tried again; if this lasts, ask your operator "
+                        + "to read the logs of graal-api.");
+            }
+            String code = refusal.getError().getCode();
+            if (StandardErrorCodes.BUCKET_NOT_FOUND.getCode().equals(code)) {
+                return of(code, "The bucket watched by this trigger no longer exists. Choose another bucket, or delete the trigger.");
+            }
+            if (StandardErrorCodes.BUCKET_STORAGE_REFUSED.getCode().equals(code) || StandardErrorCodes.BUCKET_INVALID.getCode().equals(code)) {
+                return of(code, "The files of the bucket can not be listed. " + refusal.getError().getMessage()
+                        + ". Check the bucket and its access keys.");
+            }
+            return of(code, "The files of the bucket can not be listed (" + code + ").");
+        }
+
+        private static SensorFailure of(String cause, String detail) {
+            return new SensorFailure(TriggerEvent.SENSOR_PREFIX + cause, detail);
+        }
     }
 
     /** The key of an object: its path and version (ETag) — a REWRITTEN object triggers again. */

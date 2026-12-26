@@ -15,6 +15,7 @@ import graal.systems.system.LakeSession;
 import graal.systems.system.TenantSchemas;
 import io.netty.channel.ChannelOption;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.iceberg.exceptions.BadRequestException;
 import org.apache.iceberg.exceptions.ForbiddenException;
 import org.springframework.core.Ordered;
@@ -25,6 +26,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.http.server.reactive.ServerHttpResponse;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.server.ServerWebExchange;
@@ -72,6 +74,9 @@ import java.util.regex.Pattern;
  *       ALLOWlist, in both directions;</li>
  *   <li>a body of {@value #MAX_BODY} bytes at most, of declared length; a bounded connection pool and
  *       a timeout on the whole exchange: a few slow runs do not saturate the relay for the others;</li>
+ *   <li><strong>one request is answered here</strong> (ADR 0113, follow-up 6): the list of the root namespaces. Polaris
+ *       would ask a right on the catalog, which would show the names of every tenant; the relay names the only one the
+ *       token is for;</li>
  *   <li><strong>never a purge</strong> (ADR 0117, #446): a {@code DELETE …/tables/<t>?purgeRequested=true}
  *       (pyiceberg {@code purge_table}, Spark {@code DROP TABLE … PURGE}, any {@code DROP TABLE} of a dedicated
  *       Trino)
@@ -199,6 +204,9 @@ public class IcebergPolarisRelay implements WebFilter, Ordered {
             if (!valid) {
                 return error(exchange, HttpStatus.UNAUTHORIZED, "NotAuthorizedException", "a catalog token of a run of this tenant is required");
             }
+            if (listsRootNamespaces(exchange.getRequest(), tail)) {
+                return ownNamespace(exchange, tenantId);
+            }
             JWTClaimsSet c = this.catalog.issuer().verifyRun(authorization.substring(7).trim(), Instant.now()).orElseThrow();
             // A relay-only token (ADR 0136) stays here: Polaris gets one of the same principal that the run never sees.
             String upstream = c.getAudience().contains(IcebergOidcIssuer.RELAY_AUDIENCE)
@@ -213,6 +221,24 @@ public class IcebergPolarisRelay implements WebFilter, Ordered {
             }
             return governed(exchange, method, h, tail, tenantId, run, pass);
         });
+    }
+
+    /**
+     * {@code GET v1/<catalog>/namespaces} with no parent, or an empty one. Every value of a repeated {@code parent} has to
+     * be empty, so that a request that may mean a namespace stays Polaris's to judge.
+     */
+    private boolean listsRootNamespaces(ServerHttpRequest request, String tail) {
+        return HttpMethod.GET.equals(request.getMethod()) && tail.equals("v1/" + this.catalog.settings().catalog() + "/namespaces")
+                && request.getQueryParams().getOrDefault("parent", List.of()).stream().allMatch(StringUtils::isEmpty);
+    }
+
+    /**
+     * The namespace of the tenant of the token and nothing else, in one page whatever {@code pageSize} says. It exists: no
+     * token of a run or of an engine is issued before it was created.
+     */
+    private static Mono<Void> ownNamespace(ServerWebExchange exchange, String tenantId) {
+        exchange.getResponse().getHeaders().setCacheControl("no-store");
+        return json(exchange, HttpStatus.OK, Map.of("namespaces", List.of(List.of(TenantSchemas.of(tenantId)))));
     }
 
     /**
@@ -446,9 +472,13 @@ public class IcebergPolarisRelay implements WebFilter, Ordered {
 
     /** The error in Iceberg REST format ({@code {"error": {message, type, code}}}). */
     private static Mono<Void> error(ServerWebExchange exchange, HttpStatus status, String type, String message) {
+        return json(exchange, status, Map.of("error", Map.of("message", message, "type", type, "code", status.value())));
+    }
+
+    private static Mono<Void> json(ServerWebExchange exchange, HttpStatus status, Object value) {
         exchange.getResponse().setStatusCode(status);
         exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_JSON);
-        byte[] body = JSON.writeValueAsBytes(Map.of("error", Map.of("message", message, "type", type, "code", status.value())));
+        byte[] body = JSON.writeValueAsBytes(value);
         return exchange.getResponse().writeWith(Mono.just(exchange.getResponse().bufferFactory().wrap(body)));
     }
 

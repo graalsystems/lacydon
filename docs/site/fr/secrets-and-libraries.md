@@ -90,6 +90,41 @@ Un nom de secret qui n'est pas un identifiant de shell (`PG-PASSWORD`) n'est pas
 [Sécuriser un projet](/docs/data-platform/guides/secure-project) déroule ces étapes avec `graalctl`,
 rotation comprise.
 
+### Tel quel, ou en base64
+
+Le champ `data` d'un secret est rangé tel que vous l'écrivez. C'est celui qui ouvre le secret qui
+décide de ce qu'il faut écrire :
+
+| Le secret est ouvert par | Reconnu à | Écrire dans `data` |
+| --- | --- | --- |
+| votre programme : un job le cite dans ses `secrets` | | la valeur telle quelle |
+| la plateforme : le secret d'une connexion de données | étiquette `lowcode-host` (et `lowcode-api-host` pour OAuth) | la valeur en **base64** |
+| la plateforme : identifiant de registre, clé d'un bucket, mot de passe d'un entrepôt ou d'un flux externe, mot de passe ou keytab d'une identité Kerberos | ce qui le désigne | la valeur en **base64** |
+
+La plateforme ne devine jamais : une valeur qui n'est pas en base64 là où le base64 est attendu est
+refusée (400), et un mot de passe qui se trouve être du base64 valide serait lu comme un autre mot de
+passe.
+
+```bash
+# le mot de passe d'une connexion vers db.example.internal:5432
+curl -s -X POST "$GRAAL_API/secrets" \
+  -H "Authorization: Bearer $TOKEN" -H "X-Tenant: $TENANT" \
+  -H 'Content-Type: application/vnd.graal.systems.v1.secret+json' \
+  -d '{"name":"PG_CONNECTION","data":"'"$(printf %s "$PASSWORD" | base64 | tr -d '\n')"'",
+       "labels":{"graal.systems/project":"<id du projet>","lowcode-host":"db.example.internal:5432"}}'
+# → {"id":"…"} : le secret_id de la connexion
+```
+
+Dans la console, vous saisissez la valeur telle quelle, dans le formulaire **Nouvelle connexion** et
+quand vous remplacez la valeur d'un secret que la plateforme ouvre : la console l'encode. Le keytab
+fait exception, on le colle déjà en base64.
+
+**Après une mise à jour** : une connexion dont le mot de passe, le jeton, le secret client ou la clé a été
+saisi dans le formulaire **Nouvelle connexion** d'une version antérieure le conserve non encodé ; il est
+donc refusé, ou lu comme une autre valeur quand il se trouve être du base64 valide (8 lettres et chiffres
+le sont) : remplacez une fois la valeur de son secret, dans la console. Si vous saisissiez vous-même le
+base64 dans ce formulaire, saisissez désormais la valeur telle quelle.
+
 ## `options.env` : ce qu'il faut y mettre, et ce qu'il ne faut pas
 
 | À mettre                                                  | À ne pas y mettre                                    |

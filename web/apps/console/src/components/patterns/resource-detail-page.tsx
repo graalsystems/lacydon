@@ -8,7 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Can } from './can';
 import { classifyError, errorDetail } from './errors';
 import { PageHeader } from './page-header';
-import { usePermission, type ResourceRef } from './permissions';
+import { useRule, type ResourceRef, type PermissionRule } from './permissions';
 import { ResourceState } from './resource-state';
 
 /**
@@ -62,11 +62,11 @@ export function ResourceDetailPage({
   tabs: DetailTab[];
   activeTab: string;
   onTabChange: (id: string) => void;
-  permission?: { permission: string; resource: ResourceRef };
+  permission?: PermissionRule;
   testId?: string;
 }) {
   const { t } = useTranslation();
-  const access = usePermission(permission?.permission, permission?.resource);
+  const access = useRule(permission);
 
   const back = backTo ? (
     <Button variant="ghost" size="sm" asChild>

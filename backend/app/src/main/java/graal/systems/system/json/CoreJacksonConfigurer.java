@@ -250,7 +250,9 @@ public class CoreJacksonConfigurer {
         // existed, but the type was not registered: `POST /datawarehouses` of type db2 came out
         // as a 400 deserialization error instead of the 501 "driver missing" (2026-09-30).
         builder.addMixIn(DB2Options.class, DB2OptionsMixin.class);
+        builder.addMixIn(graal.systems.system.ModuleOptions.class, ModuleOptionsMixin.class);
         builder.registerSubtypes(
+                graal.systems.system.ModuleOptions.class,
                 DB2Options.class,
                 TrinoOptions.class,
                 SnowflakeOptions.class,

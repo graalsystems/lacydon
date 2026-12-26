@@ -116,6 +116,7 @@ s_iam	updates-0.9-tenant-member-without-catalog-read	graal	db/changelog/db.chang
 s_iam	updates-1.10-user-description	graal	db/changelog/db.changelog-iam-updates-1.10-user-description.xml	9:e70174d4f1fac762078878f86df5e747	EXECUTED
 s_iam	updates-1.12-scim_configuration-1-table	graal	db/changelog/db.changelog-iam-updates-1.12-scim.xml	9:6b664f3640a6d3f35a83e59fe837cfe4	EXECUTED
 s_iam	updates-1.13-audit_action-external-ref	graal	db/changelog/db.changelog-iam-updates-1.13-audit-external-ref.xml	9:3232f2f8f57d5fd3ede51c48dbed6d78	EXECUTED
+s_iam	updates-1.16-personal_token-1-table	graal	db/changelog/db.changelog-iam-updates-1.16-personal-tokens.xml	9:f003a9377a31e659b8a685bf17faa066	EXECUTED
 s_iam	updates-1.6-audit_action-actor-kind	graal	db/changelog/db.changelog-iam-updates-1.6-audit-acteur.xml	9:08417a212908fc3f3ce80d34c7f724f0	EXECUTED
 s_meta	2026-12-25-table-engine-name-1-index	graal	db/changelog/db.changelog-meta-updates-2026-12-25-engine-name.xml	9:7c15523aedf36bb2a6991717dee0157e	EXECUTED
 s_meta	init-database-1-table	Vincent DEVILLERS	db/changelog/db.changelog-meta-init.xml	9:62b8690019bca961637c07ef0676d873	EXECUTED
@@ -181,6 +182,8 @@ s_system	2026-12-05-run-external-ref-1-column	graal	db/changelog/db.changelog-jo
 s_system	2026-12-05-run-external-ref-2-index	graal	db/changelog/db.changelog-job-updates-2026-12-05-run-external-ref.xml	9:e087a691c908e96599f8853c1eab2c4f	EXECUTED
 s_system	2026-12-24-engine-decisions-1-column	graal	db/changelog/db.changelog-job-updates-2026-12-24-engine-decisions.xml	9:a8f0de968e6adea6e8aab5ec3077ed18	EXECUTED
 s_system	2026-12-24-platform-module-1-table	graal	db/changelog/db.changelog-job-updates-2026-12-24-platform-module.xml	9:6d35fb2c61a6d1f728fed3a92863e107	EXECUTED
+s_system	2026-12-25-connection-kind-1-column	graal	db/changelog/db.changelog-job-updates-2026-12-25-connection-kind.xml	9:8af309227bc88ec3f3c7e54c686c58a8	EXECUTED
+s_system	2026-12-25-sql-endpoint-1-table	graal	db/changelog/db.changelog-job-updates-2026-12-25-sql-endpoint.xml	9:07711a70aff0b8cba77b1be2e5d14874	EXECUTED
 s_system	init-bridge-1-table	Vincent DEVILLERS	db/changelog/db.changelog-job-updates-0.1.xml	9:cfe92d539dcb6e111d0d4835770d5ac9	EXECUTED
 s_system	init-data-bridge	Vincent DEVILLERS	db/changelog/db.changelog-job-updates-0.1-data.xml	9:c5051a0c54a46b47e47b1f94075e5807	EXECUTED
 s_system	init-data-job	Vincent DEVILLERS	db/changelog/db.changelog-job-init-data.xml	9:e7801bf519f8dbb71154bfe898139233	EXECUTED
@@ -328,6 +331,7 @@ s_system	updates-1.17-backfill-tables	graal	db/changelog/db.changelog-job-update
 s_system	updates-1.17-schedule-kind-catch-up	graal	db/changelog/db.changelog-job-updates-1.17-rattrapage-backfill.xml	9:9acf4b645b9836cd838c69414f5d19d7	EXECUTED
 s_system	updates-1.18-workflow-run-status-index	graal	db/changelog/db.changelog-job-updates-1.18-workflow-steps.xml	9:a606ee8a260254d43084c2677059b736	EXECUTED
 s_system	updates-1.18-workflow-run-step-table	graal	db/changelog/db.changelog-job-updates-1.18-workflow-steps.xml	9:98b64d9c050b6901156d66eb8141b9b6	EXECUTED
+s_system	updates-1.19-trigger-baselined-all	graal	db/changelog/db.changelog-job-updates-1.19-triggers.xml	9:cbc5cd32330f8e0d178efb4247ffc96b	EXECUTED
 s_system	updates-1.19-trigger-table	graal	db/changelog/db.changelog-job-updates-1.19-triggers.xml	9:698e871b3cefa07a58b955fb4683162b	EXECUTED
 s_system	updates-1.2-datawarehouse-nullable-engine-columns	graal	db/changelog/db.changelog-job-updates-1.2-datawarehouse.xml	9:44d9d998e265dc3577a42f2fb6ea471b	EXECUTED
 s_system	updates-1.2-device-trusted	graal	db/changelog/db.changelog-job-updates-1.2-devices.xml	9:f8da01e41fe3addb908272aa862a9dc2	EXECUTED

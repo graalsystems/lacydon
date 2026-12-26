@@ -9,114 +9,153 @@ package graal.systems.jdbc.r2dbc;
  * #L%
  */
 
-import io.r2dbc.spi.Connection;
 import io.r2dbc.spi.ConnectionFactory;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.r2dbc.connection.ConnectionFactoryUtils;
-import org.springframework.r2dbc.connection.ConnectionHolder;
+import org.jspecify.annotations.Nullable;
+import org.reactivestreams.Subscription;
 import org.springframework.r2dbc.connection.R2dbcTransactionManager;
+import org.springframework.transaction.ReactiveTransaction;
+import org.springframework.transaction.ReactiveTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.reactive.TransactionSynchronizationManager;
+import reactor.core.CoreSubscriber;
 import reactor.core.publisher.Mono;
+import reactor.core.publisher.Operators;
+import reactor.util.context.Context;
 
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * An {@link R2dbcTransactionManager} whose transaction opening is not canceled halfway
- * (2026-10-15, `fix/connexion-transaction-avortee`).
+ * Spring's {@link R2dbcTransactionManager}, whose opening of a transaction is never cancelled halfway
+ * (2026-10-15, `fix/connexion-transaction-avortee`; second window closed on 2026-12-26).
  *
  * <h2>The defect</h2>
- * <p>A cancellation (Reactor {@code cancel} signal) arriving DURING {@code doBegin} — connection
- * taken from the pool, {@code BEGIN} sent, response not yet received — left a pool connection in
- * an open transaction:</p>
+ * <p>A cancellation (Reactor {@code cancel} signal) that arrives WHILE a transaction opens finds nobody in charge
+ * of it: the caller does not hold it yet, and Spring only handles an error. Two windows, two damages:</p>
  * <ol>
- *   <li>{@code R2dbcTransactionManager#doBegin} (Spring 7.0.9) only handles the error
- *       ({@code onErrorResume} → return the connection), not the cancellation;</li>
- *   <li>the cancellation travels up to the acquisition of r2dbc-pool 1.0.2, whose
- *       {@code Operators.discardOnCancel(conn, () -> ref.release())} returns the RAW connection to the pool
- *       — without going through {@code PooledConnection#close}, hence without the {@code ROLLBACK} that the
- *       latter
- *       would have run — even AFTER having emitted it;</li>
- *   <li>the {@code BEGIN} (often {@code BEGIN READ ONLY}) still runs on the server side.</li>
+ *   <li><b>{@code BEGIN} sent, answer not received.</b> The cancellation travels up to the acquisition of r2dbc-pool
+ *       1.0.2, whose {@code Operators.discardOnCancel(conn, () -> ref.release())} returns the RAW connection to the
+ *       pool, without the {@code ROLLBACK} of {@code PooledConnection#close}. The next borrower inherits the
+ *       transaction: "cannot execute INSERT in a read-only transaction", or {@code 25P02 current transaction is
+ *       aborted} on the first statement of every request served by that connection.</li>
+ *   <li><b>Answer received, transaction not handed over.</b> {@code getReactiveTransaction} ends with
+ *       {@code thenReturn(status)}, and {@code MonoIgnoreThen} drops, without a word, a value that is ready once the
+ *       cancellation has gone by. Nobody rolls back, nobody returns the connection: the pool counts it as taken for
+ *       ever, PostgreSQL shows a session {@code idle in transaction}, and once every connection has gone that way the
+ *       server answers nothing until it is restarted.</li>
  * </ol>
- * <p>The next borrower inherited the transaction: {@code Skipping begin transaction because status
- * is OPEN} in the driver, then "cannot execute INSERT in a read-only transaction", or, as soon as a
- * statement failed in it, {@code 25P02 current transaction is aborted} on the FIRST query of
- * every request served by that connection — as long as no transactional request ran a
- * {@code ROLLBACK} on it. Outside a transaction (auto-commit), the borrower's writes stayed in the
- * leaking transaction, never committed.</p>
  *
- * <p>Who cancels: any operator that stops at the first result or the first error —
- * {@code any}, {@code next}, {@code take}, {@code Mono.zip} on an error, the client disconnecting.
- * The measured case: {@code AbstractRbacService#hasAnyPermissions} ({@code flatMap(hasPermission).any(r -> r)})
- * cancels the permission reads still in progress ({@code @Transactional(readOnly = true)}) as soon as a
- * permission is found.</p>
+ * <p>Who cancels: any operator that stops at the first result or the first error — {@code any}, {@code next},
+ * {@code take}, {@code Mono.zip} on an error, the client disconnecting. The ordinary case is
+ * {@code AbstractRbacService#hasAnyPermissions} ({@code flatMap(hasPermission).any(r -> r)}), which cancels the
+ * permission reads still in progress ({@code @Transactional(readOnly = true)}) as soon as a permission is found: nearly
+ * every request goes through it.</p>
  *
  * <h2>The fix</h2>
- * <p>The opening runs to completion, detached from downstream cancellation. If the downstream canceled in the
- * meantime,
- * the transaction opened for nothing is rolled back ({@code ROLLBACK}) and its connection returned CLEANLY
- * ({@code PooledConnection#close}). An opening error keeps Spring's handling (connection
- * returned). The rest — commit, rollback, cancellation AFTER opening
- * ({@code rollbackTransactionOnCancel}) — is unchanged.</p>
+ * <p>The opening runs to completion, out of reach of the cancellation, and ONE state decides between the two outcomes:
+ * the transaction is handed over to the caller, or the caller has left and it is rolled back here, by the same
+ * {@link ReactiveTransactionManager#rollback} as if the caller had left a moment later. Two states, one here and one in
+ * an operator ({@code Mono.create}), would leave a gap between them. The rest — commit, rollback, cancellation AFTER
+ * the opening — is Spring's.</p>
  */
 @Slf4j
-public class CancelSafeR2dbcTransactionManager extends R2dbcTransactionManager {
+public class CancelSafeR2dbcTransactionManager implements ReactiveTransactionManager {
 
-    private static final int PENDING = 0;
-    private static final int DELIVERED = 1;
-    private static final int CANCELLED = 2;
+    private final ReactiveTransactionManager transactions;
 
     public CancelSafeR2dbcTransactionManager(ConnectionFactory connectionFactory) {
-        super(connectionFactory);
+        this.transactions = new R2dbcTransactionManager(connectionFactory);
     }
 
     @Override
-    protected Mono<Void> doBegin(TransactionSynchronizationManager synchronizationManager, Object transaction,
-                                 TransactionDefinition definition) {
-        Mono<Void> begin = super.doBegin(synchronizationManager, transaction, definition);
-        return Mono.create(sink -> {
-            ConnectionFactory connectionFactory = obtainConnectionFactory();
-            Object before = synchronizationManager.getResource(connectionFactory);
-            AtomicInteger state = new AtomicInteger(PENDING);
-            sink.onCancel(() -> state.compareAndSet(PENDING, CANCELLED));
-            begin.contextWrite(sink.contextView()).subscribe(
-                    null,
-                    error -> {
-                        // Spring has already returned the connection (onErrorResume of doBegin).
-                        if (state.compareAndSet(PENDING, DELIVERED)) {
-                            sink.error(error);
-                        }
-                    },
-                    () -> {
-                        if (state.compareAndSet(PENDING, DELIVERED)) {
-                            sink.success();
-                        } else {
-                            abandon(synchronizationManager, connectionFactory, before).subscribe();
-                        }
-                    });
-        });
+    public Mono<ReactiveTransaction> getReactiveTransaction(@Nullable TransactionDefinition definition) {
+        Mono<ReactiveTransaction> opening = this.transactions.getReactiveTransaction(definition);
+        return new Mono<>() {
+            @Override
+            public void subscribe(CoreSubscriber<? super ReactiveTransaction> caller) {
+                caller.onSubscribe(new Opening(opening, caller));
+            }
+        };
     }
 
-    /** The transaction opened after the downstream canceled: nobody will end it, we do. */
-    private static Mono<Void> abandon(TransactionSynchronizationManager synchronizationManager,
-                                      ConnectionFactory connectionFactory, Object before) {
-        Object bound = synchronizationManager.getResource(connectionFactory);
-        if (!(bound instanceof ConnectionHolder holder) || bound == before) {
-            return Mono.empty();
+    @Override
+    public Mono<Void> commit(ReactiveTransaction transaction) {
+        return this.transactions.commit(transaction);
+    }
+
+    @Override
+    public Mono<Void> rollback(ReactiveTransaction transaction) {
+        return this.transactions.rollback(transaction);
+    }
+
+    private enum State {
+        /** Nothing asked yet: no connection taken. */
+        WAITING,
+        /** Under way, and the caller waits for it. */
+        OPENING,
+        /** The caller holds the transaction, or its error: it answers for the rest. */
+        HANDED_OVER,
+        /** The caller has left: a transaction that comes now is ours to end. */
+        ABANDONED
+    }
+
+    /** One opening: what the caller sees of it (a subscription), and what Spring gives it (a subscriber). */
+    @RequiredArgsConstructor
+    private final class Opening implements Subscription, CoreSubscriber<ReactiveTransaction> {
+
+        private final Mono<ReactiveTransaction> opening;
+        private final CoreSubscriber<? super ReactiveTransaction> caller;
+        private final AtomicReference<State> state = new AtomicReference<>(State.WAITING);
+
+        @Override
+        public Context currentContext() {
+            return this.caller.currentContext();
         }
-        synchronizationManager.unbindResourceIfPossible(connectionFactory);
-        Connection connection = holder.getConnection();
-        log.debug("Transaction opened after cancellation: ROLLBACK and connection returned to the pool");
-        return Mono.from(connection.rollbackTransaction())
-                .onErrorResume(e -> {
-                    log.warn("ROLLBACK of an abandoned transaction failed: {}", e.toString());
-                    return Mono.empty();
-                })
-                .then(ConnectionFactoryUtils.releaseConnection(connection, connectionFactory))
-                .onErrorResume(e -> {
-                    log.warn("Connection of an abandoned transaction not returned: {}", e.toString());
-                    return Mono.empty();
-                });
+
+        @Override
+        public void request(long n) {
+            if (Operators.validate(n) && this.state.compareAndSet(State.WAITING, State.OPENING)) {
+                this.opening.subscribe(this);
+            }
+        }
+
+        @Override
+        public void cancel() {
+            // Not passed on: an opening that has begun goes to its end.
+            this.state.updateAndGet(now -> now == State.HANDED_OVER ? now : State.ABANDONED);
+        }
+
+        @Override
+        public void onSubscribe(Subscription subscription) {
+            subscription.request(Long.MAX_VALUE);
+        }
+
+        @Override
+        public void onNext(ReactiveTransaction opened) {
+            if (this.state.compareAndSet(State.OPENING, State.HANDED_OVER)) {
+                this.caller.onNext(opened);
+                this.caller.onComplete();
+                return;
+            }
+            log.debug("Transaction opened after its caller had left: rolled back, and its connection returned");
+            rollback(opened).subscribe(null,
+                    e -> log.warn("The rollback of a transaction whose caller had left failed: {}", e.toString()),
+                    null, currentContext());
+        }
+
+        @Override
+        public void onError(Throwable error) {
+            // Spring has already returned the connection.
+            if (this.state.compareAndSet(State.OPENING, State.HANDED_OVER)) {
+                this.caller.onError(error);
+            }
+        }
+
+        @Override
+        public void onComplete() {
+            if (this.state.compareAndSet(State.OPENING, State.HANDED_OVER)) {
+                this.caller.onComplete();
+            }
+        }
     }
 }

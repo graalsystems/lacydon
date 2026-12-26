@@ -2,11 +2,13 @@
 package graal.systems.system.blob.s3;
 
 import graal.systems.core.SystemAuthentications;
+import graal.systems.core.InternalException;
 import graal.systems.core.Metadata;
 import graal.systems.core.Secret;
 import graal.systems.core.Tenant;
 import graal.systems.system.Bucket;
 import graal.systems.system.File;
+import graal.systems.system.ManagedS3Uri;
 import graal.systems.system.S3Uri;
 import graal.systems.system.port.SecretManagerInputPort;
 import org.junit.jupiter.api.Test;
@@ -16,6 +18,7 @@ import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.model.CommonPrefix;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
+import software.amazon.awssdk.services.s3.model.S3Object;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
@@ -24,6 +27,7 @@ import java.util.concurrent.CompletableFuture;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -191,6 +195,80 @@ class S3BucketStorageAdapterTest {
 
         assertEquals(List.of("null", "p2", "p3"), tokens);
         assertEquals(List.of("a/", "b/", "c/"), children.stream().map(File::getName).toList());
+    }
+
+    /** The sensor of file triggers: every page up to the limit, and no page after it. */
+    @Test
+    void listObjectsFollowsThePagesUpToTheLimit() {
+        SecretManagerInputPort secrets = mock(SecretManagerInputPort.class);
+        when(secrets.findSecretById(any(), eq("key"))).thenReturn(Mono.just(secret("AKIA")));
+        when(secrets.findSecretById(any(), eq("secret"))).thenReturn(Mono.just(secret("s3cr3t")));
+        S3BlobStorageClient client = mock(S3BlobStorageClient.class);
+        S3AsyncClient s3 = mock(S3AsyncClient.class);
+        when(client.s3Client(any(), eq(S3BucketStorageAdapter.BUCKET))).thenReturn(s3);
+        List<String> tokens = new java.util.ArrayList<>();
+        when(s3.listObjectsV2(any(ListObjectsV2Request.class))).thenAnswer(invocation -> {
+            ListObjectsV2Request r = invocation.getArgument(0);
+            tokens.add(String.valueOf(r.continuationToken()));
+            int page = r.continuationToken() == null ? 0 : Integer.parseInt(r.continuationToken());
+            return CompletableFuture.completedFuture(ListObjectsV2Response.builder()
+                    .contents(S3Object.builder().key(page + "-a").build(), S3Object.builder().key(page + "-b").build())
+                    .isTruncated(page < 3).nextContinuationToken(String.valueOf(page + 1)).build());
+        });
+        S3BucketStorageAdapter adapter = new S3BucketStorageAdapter(client, secrets);
+
+        assertEquals(List.of("0-a", "0-b", "1-a"), adapter.listObjects(new Tenant(), bucket(), "", 3)
+                .map(graal.systems.system.StoredObject::key).collectList().block());
+        assertEquals(List.of("null", "1"), tokens);
+        assertEquals(8, adapter.listObjects(new Tenant(), bucket(), "", 100).count().block());
+    }
+
+    /** The second page is never answered: the listing ends, with a refusal the owner of a trigger can read. */
+    @Test
+    void aStorageThatStopsAnsweringIsARefusal() {
+        SecretManagerInputPort secrets = mock(SecretManagerInputPort.class);
+        when(secrets.findSecretById(any(), any())).thenReturn(Mono.just(secret("value")));
+        S3BlobStorageClient client = mock(S3BlobStorageClient.class);
+        S3AsyncClient s3 = mock(S3AsyncClient.class);
+        when(client.s3Client(any(), eq(S3BucketStorageAdapter.BUCKET))).thenReturn(s3);
+        when(s3.listObjectsV2(any(ListObjectsV2Request.class))).thenReturn(CompletableFuture.completedFuture(ListObjectsV2Response.builder()
+                        .contents(S3Object.builder().key("a").build()).isTruncated(true).nextContinuationToken("2").build()),
+                new CompletableFuture<>());
+        S3BucketStorageAdapter adapter = new S3BucketStorageAdapter(client, secrets);
+        adapter.setListTimeout(java.time.Duration.ofSeconds(1));
+
+        InternalException refusal = assertThrows(InternalException.class,
+                () -> adapter.listObjects(new Tenant(), bucket(), "", 10).collectList().block(java.time.Duration.ofSeconds(20)));
+
+        assertEquals("BUCKET_STORAGE_REFUSED", refusal.getError().getCode());
+    }
+
+    /** A missing secret completed empty: the sensor took the baseline of an EMPTY bucket. */
+    @Test
+    void aMissingCredentialIsAnErrorNotAnEmptyBucket() {
+        SecretManagerInputPort secrets = mock(SecretManagerInputPort.class);
+        when(secrets.findSecretById(any(), any())).thenReturn(Mono.empty());
+        S3BucketStorageAdapter adapter = new S3BucketStorageAdapter(mock(S3BlobStorageClient.class), secrets);
+
+        InternalException refusal = assertThrows(InternalException.class,
+                () -> adapter.listObjects(new Tenant(), bucket(), "", 10).collectList().block());
+
+        assertEquals("BUCKET_INVALID", refusal.getError().getCode());
+    }
+
+    @Test
+    void aManagedBucketWithoutEndpointSaysSo() {
+        SecretManagerInputPort secrets = mock(SecretManagerInputPort.class);
+        when(secrets.findSecretById(any(), any())).thenReturn(Mono.just(secret("value")));
+        S3BucketStorageAdapter adapter = new S3BucketStorageAdapter(mock(S3BlobStorageClient.class), secrets);
+        ManagedS3Uri uri = new ManagedS3Uri();
+        uri.setPath("s3://managed");
+        Bucket bucket = new Bucket();
+        bucket.setUri(uri);
+
+        InternalException refusal = assertThrows(InternalException.class, () -> adapter.toMetadata(new Tenant(), bucket).block());
+
+        assertEquals("BUCKET_INVALID", refusal.getError().getCode());
     }
 
     private static Bucket bucket() {

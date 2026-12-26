@@ -11,8 +11,10 @@ package graal.systems.app.audit;
 
 import graal.systems.app.disabled.ContractOperations;
 import graal.systems.app.telemetry.RequestIdWebFilter;
+import graal.systems.core.ForbiddenException;
 import graal.systems.core.InternalAuthentication;
 import graal.systems.core.InternalException;
+import graal.systems.core.RefusedException;
 import graal.systems.core.SignatureAuthenticationToken;
 import graal.systems.core.date.InstantFactory;
 import graal.systems.iam.AuditAction;
@@ -29,6 +31,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.Ordered;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.server.reactive.ServerHttpRequest;
@@ -228,6 +231,8 @@ public class AuditActionWebFilter implements WebFilter, Ordered {
     private static boolean isRefusal(Throwable error) {
         return error instanceof InternalException internal && internal.getError() != null
                 && "UNAUTHORIZED".equals(internal.getError().getCode())
+                // Refused with a code that says which refusal it is.
+                || error instanceof ForbiddenException || error instanceof RefusedException
                 || error instanceof org.springframework.security.access.AccessDeniedException;
     }
 
@@ -241,6 +246,10 @@ public class AuditActionWebFilter implements WebFilter, Ordered {
             HttpStatusCode code = response.getStatusCode();
             int status = forcedStatus != null ? forcedStatus : (code == null ? 200 : code.value());
             AuditTrail.Denial denial = trail.denial();
+            if (denial == null && status == HttpStatus.FORBIDDEN.value()) {
+                // A handler that answers the refusal itself: no error went through the chain.
+                denial = new AuditTrail.Denial(null, null, null);
+            }
             boolean denied = denial != null && status >= 400;
             if (!journaled && !denied) {
                 return Mono.empty();
@@ -257,6 +266,37 @@ public class AuditActionWebFilter implements WebFilter, Ordered {
             lose(null, exchange.getRequest().getMethod().name(), exchange.getRequest().getPath().value(), e);
             return Mono.empty();
         }
+    }
+
+    /**
+     * A query of the lake through the SQL endpoint (ADR 0139): its host has an authentication of its own and is served
+     * before the security chain, so that this filter never sees it. The same action as a query of the console, written at
+     * the same point; a read, hence under the same setting as the other reads. The reference is the engine's name for
+     * the query, never its text.
+     */
+    public Mono<Void> lakeQuery(ServerWebExchange exchange, Authentication caller, String dataWarehouseId, String queryId) {
+        return this.journalReads ? lakeLine(exchange, caller, 200, null, dataWarehouseId, queryId) : Mono.empty();
+    }
+
+    /**
+     * A refusal of that endpoint, which answers it in the body of a 200: written as a refusal of the API, whether reads
+     * are logged or not. The data warehouse is absent when the refusal comes before one is chosen.
+     */
+    public Mono<Void> lakeQueryRefused(ServerWebExchange exchange, Authentication caller, String dataWarehouseId,
+                                       String queryId) {
+        return lakeLine(exchange, caller, 403, new AuditTrail.Denial(null, null, null), dataWarehouseId, queryId);
+    }
+
+    private Mono<Void> lakeLine(ServerWebExchange exchange, Authentication caller, int status, AuditTrail.Denial denial,
+                                String dataWarehouseId, String queryId) {
+        AuditAction line = build(exchange.getRequest(), caller, status, denial, null, RequestIdWebFilter.requestId(exchange));
+        return line == null ? Mono.empty() : submit(line.toBuilder()
+                .action("/query/create")
+                .resourceType("datawarehouse")
+                .resourceId(cut(dataWarehouseId, 255))
+                .kind(AuditAction.READ)
+                .externalRef(cut(queryId, 256))
+                .build());
     }
 
     AuditAction build(ServerHttpRequest request, Authentication authentication, int status,

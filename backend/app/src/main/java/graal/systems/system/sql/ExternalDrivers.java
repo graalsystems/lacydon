@@ -104,7 +104,8 @@ final class ExternalDrivers {
             return false;
         }
         try {
-            Class.forName(className, false, ExternalDrivers.class.getClassLoader());
+            // Initialised: a driver registers itself with DriverManager when its class is.
+            Class.forName(className, true, ExternalDrivers.class.getClassLoader());
             return true;
         } catch (ClassNotFoundException e) {
             // Not in the image: the operator's directory.

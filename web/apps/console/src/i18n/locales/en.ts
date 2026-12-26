@@ -8,6 +8,7 @@ import { secretStoreEn } from './secret-store.en';
 import { kerberosEn } from './kerberos.en';
 import { kerberosK2En } from './kerberos-k2.en';
 import { scimEn } from './scim.en';
+import { personalTokensEn } from './personal-tokens.en';
 import { billingEn } from './billing.en';
 import { catalogAccessEn, catalogTableEn, glossaryEn } from './catalog.en';
 import { catalogSearchEn, connectionsEn, lineageEn, previewEn, qualityEn } from './data.en';
@@ -17,6 +18,7 @@ import { resourceUsageEn } from './usage.en';
 import { filePreviewEn } from './file-preview.en';
 import { orchestrationEn } from './orchestration.en';
 import { referencesEn } from './references.en';
+import { resourceTypesEn } from './resource-types.en';
 import { workflowEditorEn } from './workflow-editor.en';
 import { alertsEn } from './alerts.en';
 import { managedWarehouseEn } from './managed-warehouses.en';
@@ -26,13 +28,16 @@ import {
   preferencesEn,
   projectMetricsEn,
   projectSettingsEn,
+  projectDefinitionsEn,
   warehouseManageEn,
 } from './gestures.en';
+import { sqlEndpointEn } from './sql-endpoint.en';
 
 /** Same tree as fr.ts, free values (strings). */
 type DeepStrings<T> = { [K in keyof T]: T[K] extends string ? string : DeepStrings<T[K]> };
 
 export const en: DeepStrings<typeof fr> = {
+  sqlEndpoint: sqlEndpointEn,
   common: {
     appName: 'graal',
     search: 'Search',
@@ -62,6 +67,8 @@ export const en: DeepStrings<typeof fr> = {
     home: 'Back to home',
   },
   patterns: {
+    driverMissing:
+      'The {{database}} driver is not installed. Whoever runs this installation of the platform can add it.',
     reference: {
       label: 'Reference:',
       copy: 'Copy the error reference',
@@ -2097,6 +2104,10 @@ export const en: DeepStrings<typeof fr> = {
       scopeNote: 'This screen covers sign-ins. The actions of humans and agents are in the audit trail.',
     },
     auditActions: {
+      personalToken: 'personal token',
+      personalTokenId: 'personal token {{id}}',
+      engineQuery: 'Engine query',
+      externalRef: 'External reference',
       title: 'Audit trail',
       subtitle: 'The actions taken in the {{tenant}} organisation — by humans and by agents.',
       scopeNote:
@@ -2286,6 +2297,8 @@ export const en: DeepStrings<typeof fr> = {
         value: 'Value',
         newValue: 'New value',
         valueHelp: 'Masked, single line. It will never be shown again.',
+        createValueHelp:
+          'Masked, single line, never shown again. A job receives it as typed; a value that the platform itself reads (a registry credential) must be typed in base64.',
       },
       newTitle: 'New secret',
       newSubtitle: 'The value is encrypted before it is written, and will never be shown again.',
@@ -2300,6 +2313,13 @@ export const en: DeepStrings<typeof fr> = {
         renameHint: 'Renaming a secret changes the key jobs read: update them.',
         rotateHint:
           'Replace the value without ever reading the old one. The next runs will read the new value.',
+        writing: {
+          encoded:
+            'The platform reads this secret: type the value as it is, it is encoded in base64 for you.',
+          keytab: 'This secret is a keytab: paste it in base64, it is sent as typed.',
+          asTyped:
+            'The value is sent as typed, and a job receives it as it is. If the platform itself reads it (a registry credential), type it in base64.',
+        },
         rotate: 'Replace the value',
         managedKey:
           'Key of the managed bucket “{{bucket}}”: the platform sets it and keeps it in line with its S3 user. Its value cannot be replaced here.',
@@ -3098,6 +3118,7 @@ export const en: DeepStrings<typeof fr> = {
   social: socialEn,
   // 2026-10-10 — lot L01, billing (invoices, transactions, payment methods): `billing.en.ts`.
   billing: billingEn,
+  personalTokens: personalTokensEn,
   gallery: galleryEn,
   // 2026-10-10 — global search (ADR 0043): `search.en.ts`.
   search: searchEn,
@@ -3120,6 +3141,7 @@ export const en: DeepStrings<typeof fr> = {
   glossary: glossaryEn,
   // 2026-10-23 — gaps with the Angular console: `gestures.en.ts`.
   projectSettings: projectSettingsEn,
+  projectDefinitions: projectDefinitionsEn,
   projectMetrics: projectMetricsEn,
   bucketManage: bucketManageEn,
   warehouseManage: warehouseManageEn,
@@ -3131,6 +3153,7 @@ export const en: DeepStrings<typeof fr> = {
   filePreview: filePreviewEn,
   // 2026-11-04 — references between objects (name + link): `references.en.ts`.
   references: referencesEn,
+  resourceTypes: resourceTypesEn,
   // 2026-11-05 — connections bound to a job (ADR 0109): `bindings.en.ts`.
   connectionBindings: connectionBindingsEn,
   projectContents: projectContentsEn,

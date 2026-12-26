@@ -55,6 +55,8 @@
 #      or Secret; read-only mount IN ADDITION to the realm, theme and Kerberos, exact KC_TRUSTSTORE_PATHS, no Secret
 #      rendered, thirteen explicit refusals (two sources, invalid name, private key…).
 #  16. `api.runEgressCidrs` reaches graal-api with and without the low-code engine.
+#  19. the paths beside the console on Traefik (`ingress.exactPathAnnotations`): /push and /mqtt reach their server, and
+#      no prefix takes the pages of an organization whose name begins like it.
 #
 # TWO PROFILES, each rendered and checked (audit 2026-09-28 §1.13, R3.3):
 #   - operator: `values-dev.yaml`, `values-prod.yaml` (VirtualServer,
@@ -118,6 +120,9 @@ graal_sets_for() { # <values file>
   # Same reason for the MCP server (`mcp.enabled: false` as long as graal/graal-mcp has no
   # image): its three objects and its 200 m of CPU must be checked BEFORE it is enabled.
   out+=(--set "mcp.enabled=true")
+  # Same reason for the SQL endpoint for BI tools (ADR 0139, off by default): its host and its two paths. Its passwords
+  # are the personal tokens (ADR 0138): one without the other is refused, see the 18th layer.
+  out+=(--set "sqlEndpoint.enabled=true" --set "api.personalTokens.enabled=true")
   # Same reason for the platform's Trino: its 1 CPU of limits is counted everywhere, prod
   # included since 2026-10-05 (the operator's quota exemption; the quota check
   # below copies it).
@@ -867,7 +872,7 @@ if list(rc) != list(ra):
 for path in rc:
     if path != "/" and rc[path] != ra[path]:
         sys.exit(f"route {path} : alias {ra[path]} ≠ canonical {rc[path]}")
-for path in ("/api", "/mlflow", "=/push", "=/mqtt", "/v2/", "/iceberg", "/internal", "/api/v1/lake-decisions"):
+for path in ("/api/", "/mlflow/", "=/push", "=/mqtt", "/v2/", "/iceberg", "/internal", "/api/v1/lake-decisions"):
     if path not in ra:
         sys.exit(f"the alias does not serve {path}")
 for path in ("/iceberg", "/internal", "/api/v1/lake-decisions"):
@@ -938,6 +943,99 @@ print(*(e["value"] for c in api["spec"]["template"]["spec"]["containers"] for e 
   seen="$(extra_env --set api.extraEnv.GRAAL_X_LIMIT=1000000 2>&1 >/dev/null)" && fail "graal: api.extraEnv accepts a number"
   [[ "${seen}" == *"must be a string"* ]] || fail "graal: api.extraEnv, a number: ${seen}"
   echo "  reaches the container; a number and a name that looks like a secret are refused"
+fi
+# ── 17th layer: the root of the vault may come from elsewhere than the Secret (ADR 0142) ─────────────────────
+if [[ " ${CHARTS[*]} " == *" graal "* ]]; then
+  echo "══ graal: where the root of the vault comes from (api.saltKeyFrom, api.extraVolumes)"
+  mapfile -t sets < <(graal_sets_for deploy/graal/values-vanilla.example.yaml)
+  root_render() { helm template graal deploy/graal --namespace graal -f deploy/graal/values-vanilla.example.yaml "${sets[@]}" "$@"; }
+  # The notes, as one JSON string. `helm template` leaves them out and `helm install --dry-run` asks a cluster: a copy of
+  # the chart renders them as one more template.
+  chart_notes() {
+    local copy status; copy="$(mktemp -d)"; cp -R deploy/graal "${copy}/graal"
+    { printf '{{- define "check.notes" }}'; cat deploy/graal/templates/NOTES.txt; printf '{{- end }}\nnotes: {{ include "check.notes" . | toJson }}\n'; } > "${copy}/graal/templates/check-notes.yaml"
+    helm template graal "${copy}/graal" --show-only templates/check-notes.yaml --namespace graal -f deploy/graal/values-vanilla.example.yaml "${sets[@]}" "$@" | sed -n '/^notes: /p'
+    status="${PIPESTATUS[0]}"; rm -rf "${copy}"; return "${status}"
+  }
+  # What the pod of graal-api is given: root variables of the container, root keys the guard requires, added volumes.
+  root_of() {
+    root_render "$@" | python3 -c '
+import re, sys, yaml
+spec = [d for d in yaml.safe_load_all(sys.stdin) if d and d["kind"] == "Deployment" and d["metadata"]["name"] == "graal-api"][0]["spec"]["template"]["spec"]
+api = [c for c in spec["containers"] if c["name"] == "api"][0]
+roots = ("GRAAL_SECRETS_SALT_KEY", "GRAAL_SECRETS_PREVIOUS_SALT_KEYS")
+env = [e["name"] for e in api["env"] if e["name"] in roots]
+guard = next(c for c in spec["initContainers"] if c["name"] == "preflight-secrets")["command"][-1]
+required = [k for k in roots if k in re.search(r"for k in (.*); do", guard).group(1).split()]
+added = [v["name"] for v in spec["volumes"] if v["name"] == "root-access"] + [m["mountPath"] for m in api["volumeMounts"] if m["name"] == "root-access"]
+others = sum(e["name"] == "GRAAL_INTERNAL_CLIENT_SECRET" for e in api["env"])
+print("env=" + ",".join(env), "required=" + ",".join(required), "added=" + ",".join(added), "others=%d" % others)'
+  }
+  seen="$(root_of)"
+  [[ "${seen}" == "env=GRAAL_SECRETS_SALT_KEY,GRAAL_SECRETS_PREVIOUS_SALT_KEYS required=GRAAL_SECRETS_SALT_KEY added= others=1" ]] \
+    || fail "graal: by default the root of the vault comes from the Secret, seen '${seen}'"
+  seen="$(root_of --set api.saltKeyFrom=external)"
+  [[ "${seen}" == "env= required= added= others=1" ]] || fail "graal: api.saltKeyFrom=external, seen '${seen}'"
+  for wrong in externl ""; do
+    seen="$(root_render --set-string "api.saltKeyFrom=${wrong}" 2>&1 >/dev/null)" && fail "graal: api.saltKeyFrom accepts '${wrong}'"
+    [[ "${seen}" == *"it must be secret or external"* ]] || fail "graal: api.saltKeyFrom='${wrong}': ${seen}"
+  done
+  seen="$(root_of --set-json 'api.extraVolumes=[{"name":"root-access","emptyDir":{}}]' \
+    --set-json 'api.extraVolumeMounts=[{"name":"root-access","mountPath":"/etc/graal/root-access","readOnly":true}]')"
+  [[ "${seen}" == *"added=root-access,/etc/graal/root-access others=1" ]] || fail "graal: api.extraVolumes and extraVolumeMounts, seen '${seen}'"
+  [[ "$(chart_notes --set api.saltKeyFrom=external)" == *"Something else must give graal-api"* ]] || fail "graal: with an external root, the notes do not say who provides it"
+  [[ "$(chart_notes)" == 'notes: ""' ]] || fail "graal: the notes of an ordinary installation are not empty: $(chart_notes)"
+  echo "  Secret by default; external: neither mounted nor required; anything else refused; volumes added; notes"
+fi
+# ── 18th layer: what the SQL endpoint for BI tools cannot do without (ADR 0139) ──────────────────────────────
+if [[ " ${CHARTS[*]} " == *" graal "* ]]; then
+  echo "══ graal: the SQL endpoint without what it needs"
+  mapfile -t sets < <(graal_sets_for deploy/graal/values-vanilla.example.yaml)
+  for needed in ingress.tls.enabled api.personalTokens.enabled; do
+    seen="$(helm template graal deploy/graal --namespace graal -f deploy/graal/values-vanilla.example.yaml "${sets[@]}" --set "${needed}=false" 2>&1 >/dev/null)" \
+      && fail "graal: sqlEndpoint.enabled is rendered with ${needed}=false"
+    [[ "${seen}" == *"sqlEndpoint.enabled needs ${needed}"* ]] || fail "graal: the SQL endpoint with ${needed}=false: ${seen}"
+  done
+  echo "  refused in clear, and without the personal tokens that are its passwords"
+fi
+# ── 19th layer: the console and the other paths of its host, on a controller that compares strings ──────────
+# Traefik tries its routes from the longest rule to the shortest (or by the priority of the annotation) and its PathPrefix
+# compares strings. Every page of the console begins with the name of an organization.
+if [[ " ${CHARTS[*]} " == *" graal "* ]]; then
+  echo "══ graal: the paths beside the console (ingress.exactPathAnnotations)"
+  mapfile -t sets < <(graal_sets_for deploy/graal/values-vanilla.example.yaml)
+  priority=(--set-string "ingress.className=traefik" --set-string "ingress.exactPathAnnotations.traefik\\.ingress\\.kubernetes\\.io/router\\.priority=1000")
+  beside_console() { # <helm options…>: "<path> <who answers it on Traefik>" of the application host, and the objects that carry it
+    helm template graal deploy/graal --namespace graal -f deploy/graal/values-vanilla.example.yaml "${sets[@]}" "$@" | python3 -c '
+import sys, yaml
+rules, objects = [], []
+for d in yaml.safe_load_all(sys.stdin):
+    if not d or d["kind"] != "Ingress":
+        continue
+    for rule in d["spec"]["rules"]:
+        if not rule["host"].startswith("app."):
+            continue
+        objects.append(d["metadata"]["name"])
+        for p in rule["http"]["paths"]:
+            matcher, path = "Path" if p["pathType"] == "Exact" else "PathPrefix", p["path"]
+            weight = int((d["metadata"].get("annotations") or {}).get("traefik.ingress.kubernetes.io/router.priority", len(f"{matcher}(`{path}`)")))
+            rules.append((weight, matcher, path, p["backend"]["service"]["name"]))
+if len({r[1:3] for r in rules}) != len(rules):
+    sys.exit(f"a path rendered twice, which ingress-nginx refuses: {rules}")
+def answers(url):
+    return max(r for r in rules if (url == r[2] if r[1] == "Path" else url.startswith(r[2])))[3]
+print(*sorted(objects), "|", *(url + "=" + answers(url) for url in ("/push", "/mqtt", "/api/v1/me", "/mlflow/t/p", "/apiary/jobs", "/mlflowers/jobs", "/pushkin/jobs")))'
+  }
+  pages="/apiary/jobs=graal-console-svc /mlflowers/jobs=graal-console-svc /pushkin/jobs=graal-console-svc"
+  seen="$(beside_console "${priority[@]}")"
+  [[ "${seen}" == "graal-app-exact-ingress graal-app-ingress | /push=graal-api-svc /mqtt=graal-edge-svc /api/v1/me=graal-api-svc /mlflow/t/p=graal-api-svc ${pages}" ]] \
+    || fail "graal: with ingress.exactPathAnnotations, Traefik would answer: ${seen}"
+  seen="$(beside_console)"
+  [[ "${seen}" == "graal-app-ingress | "*" /api/v1/me=graal-api-svc /mlflow/t/p=graal-api-svc ${pages}" ]] \
+    || fail "graal: without ingress.exactPathAnnotations, one Ingress for the application host; seen: ${seen}"
+  [[ "$(chart_notes --set-string ingress.className=traefik)" == *"Traefik gives /push"* ]] || fail "graal: on Traefik without a priority, the notes say nothing"
+  [[ "$(chart_notes "${priority[@]}")" == 'notes: ""' ]] || fail "graal: on Traefik with a priority, the notes still warn"
+  echo "  /push and /mqtt before the console when they carry a priority; no page of an organization taken by a prefix; notes"
 fi
 if [[ " ${CHARTS[*]} " == *" keycloak "* ]]; then
   echo "══ keycloak: additional console URLs of the admin realm (urls.consoleAliases)"

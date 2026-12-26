@@ -101,6 +101,61 @@ rows follow. With rights on some databases or tables only, a query runs when you
 it names, written `iceberg.schema.table`; a refusal says which one stopped it. The full walkthrough, from a CSV file to the query, is in the guide
 [Ingest a CSV and query it in SQL](/en/docs/data-platform/guides/csv-to-sql).
 
+## External databases: encryption
+
+A SQL warehouse or a data connection can point to a database you already run: PostgreSQL, MySQL,
+MariaDB, SQL Server or Oracle. `ssl_mode` says how graal-api talks to it: `disable` (in clear),
+`require` (encrypted, the certificate is not checked) or `verify` (encrypted, and the certificate and
+the name of the server are checked).
+
+**Database migrations.** A `database-migration` job follows `ssl_mode` for PostgreSQL, MySQL, MariaDB,
+Synapse, DB2 and Oracle; without it, it connects as before. A job with `require` or `verify` against a
+server without TLS worked until now, in clear: it now fails.
+
+The Liquibase image of the platform carries the drivers of PostgreSQL and MariaDB (the latter also serves
+MySQL) and no other. For Oracle, Synapse or DB2, name an image of your own that carries the driver, for
+instance one built from the platform's with the driver's jar added to `/opt/liquibase/lib`: the setting is
+`api.runtimeImages.liquibase` in the Helm values (`GRAAL_RUNTIME_IMAGE_LIQUIBASE`). SQL Server has no
+database migration at all.
+
+**Oracle.** Without `ssl_mode`, the connection is in clear. With `require` or `verify`, it goes to a
+TCPS port of your listener, often 2484: give that port, the default stays 1521. If TLS cannot be had,
+the connection fails: it never falls back to clear text. The database field is the service name.
+
+A low-code flow in Pandas that said `require` or `verify` against a clear port worked until now, in
+clear. It now fails: give it the TCPS port.
+
+What it does not do:
+
+- There is no field for a private certificate authority. `verify` uses the trust store of the Java
+  runtime of graal-api.
+- No client certificate, no Oracle wallet.
+- A job (Sqoop, database migration, a job bound to the connection) checks the certificate with its own
+  trust store, also when the connection says `require`: a job cannot skip the check. With a
+  self-signed certificate it fails.
+- A low-code flow says it differently: in PySpark `require` still checks the certificate, and in Pandas
+  `verify` needs a host name, not an IP address.
+- A job that receives the connection as variables must use them: `_JDBC_URL` says `tcps`, and
+  `_SSLMODE` says what is expected. Over TLS, `_URL` starts with `tcps://` instead of `oracle://`, so
+  that a client which would connect in clear cannot use it as it is.
+
+## Databases added by a module
+
+An add-on module can declare a kind of database. It then appears in the choices of a new data connection and,
+if the kind allows it, of a new external SQL warehouse.
+
+- The **JDBC driver** may not come with the platform. Put the jar in the directory named by
+  `GRAAL_DATAWAREHOUSE_DRIVERS_DIR` (default `/opt/graal/drivers`) and restart. The console says when a driver is
+  missing. The licence of the driver is between you and its publisher.
+- The destination rules, the secrets and the permissions are the same as for the other databases. The platform may
+  also need a network rule to reach the port of the database.
+- A kind can be marked **not verified**: it was never tried on a real system.
+- A **run** that binds such a connection receives its JDBC address, user and password, not the driver: the job brings
+  the driver (its image, or a library and the classpath setting of Spark or Java).
+- The **low-code editor** does not offer these connections.
+- Read-only queries are sent as read-only, but some drivers treat that as a hint: give the account read rights only.
+- If the module is removed, its connections and warehouses can still be listed, read and deleted, not used.
+
 ## Managed stores: graph, vectors, search
 
 Next to the lakehouse, the platform deploys **managed non-SQL stores**, attached to a project:

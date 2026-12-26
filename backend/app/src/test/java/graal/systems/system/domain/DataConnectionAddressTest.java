@@ -19,7 +19,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** {@code address} of an {@code http} connection (2026-10-27): a literal IP, never a name or a reserved address. */
+/** {@code address} of an {@code http} connection (2026-10-27): a literal IP, never a name or a reserved address; and {@code host}. */
 class DataConnectionAddressTest {
 
     private static DataConnection http(String baseUrl, String address) {
@@ -52,17 +52,35 @@ class DataConnectionAddressTest {
         }
     }
 
-    @Test
-    @DisplayName("a connection that is not http loses its address")
-    void addressIsClearedForOtherTypes() {
+    private static DataConnection postgres(String host) {
         DataConnection c = new DataConnection();
         c.setName("pg");
         c.setType(DataConnection.POSTGRESQL);
-        c.setHost("db.example.com");
+        c.setHost(host);
         c.setPort(5432);
         c.setDatabase("d");
         c.setUsername("u");
         c.setSecretId("s");
+        return c;
+    }
+
+    @Test
+    @DisplayName("a host typed with its port is refused when it is saved, even when its letters could be those of an IPv6")
+    void hostWithItsPort() {
+        for (String host : List.of("db:5432", "cafe:3306", "10.0.240.3:5432", "db.example.com:5432", ":5432", "db:")) {
+            assertThatThrownBy(() -> DataConnections.validate(postgres(host))).as(host)
+                    .isInstanceOfSatisfying(InternalException.class,
+                            e -> assertThat(e.getError().getCode()).isEqualTo("CONNECTION_INVALID"));
+        }
+        for (String host : List.of("db", "db.example.com", "10.0.240.3", "2001:db8::1", "::ffff:10.0.240.3")) {
+            assertThat(DataConnections.validate(postgres(host)).getHost()).isEqualTo(host);
+        }
+    }
+
+    @Test
+    @DisplayName("a connection that is not http loses its address")
+    void addressIsClearedForOtherTypes() {
+        DataConnection c = postgres("db.example.com");
         c.setAddress("10.0.0.1");
         DataConnections.validate(c);
         assertThat(c.getAddress()).isNull();

@@ -9,6 +9,7 @@ export {
   classifyError,
   errorCode,
   errorDetail,
+  missingDriver,
   idleWarehouse,
   isDataReadRefusal,
   errorReference,
@@ -26,6 +27,8 @@ export {
   useCan,
   usePermission,
   usePermissions,
+  useRule,
+  type PermissionRule,
   type PermissionVerdict,
   type PermissionsContextValue,
   type ResourceRef,
@@ -46,6 +49,7 @@ export { ResourceState, ResourceStateSkeleton, type ResourceStateKind } from './
 export { RUN_STATUSES, STATUS_TONES, StatusBadge, type RunStatus, type StatusTone } from './status-badge';
 export { Wizard, type WizardStep } from './wizard';
 export { validateCron, type CronProblem } from './form/cron';
+export { keepingCurrent } from './form/keeping-current';
 export {
   visibleFields,
   type FieldColumn,

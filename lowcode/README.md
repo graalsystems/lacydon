@@ -254,7 +254,9 @@ removed from the list of compatible frameworks. Never approximate code.
 
 ¹ Beam: no SQL read. ² Flink: no Azure, no CSV with header on write.
 ³ Pandas + SQL Server: `ssl_mode` `require`/`verify` refused (python-tds requires pyOpenSSL, absent from
-the image). ⁴ PySpark reads and writes SFTP, sas7bdat, REST API, Iceberg and CDC **through Pandas on the
+the image). **Oracle** `require`/`verify` go over `tcps`. In PySpark `require` still checks the certificate (the JDBC
+options cannot skip it); in Pandas `verify` compares a DNS name only, so a host given as an IP address is
+refused. ⁴ PySpark reads and writes SFTP, sas7bdat, REST API, Iceberg and CDC **through Pandas on the
 driver** (`gr.spark_from_pandas` / `gr.spark_to_pandas`): modest volumes, a deliberate choice. HDFS and JSON
 (outside SFTP) are Spark-native.
 ⁵ Polars, DuckDB: CSV and Parquet files, local or on S3; Azure, SFTP, HDFS, SQL, JSON, SAS,

@@ -220,6 +220,38 @@ class KeycloakScimProvisioningLiveTest {
     }
 
     @Test
+    @DisplayName("ADR 0138: an account is active only if it exists, is enabled and so is its realm")
+    void isAccountActive() {
+        String id = adapter.createProvisionedUser(tenant, user("radia"), true).block().getRemoteUserId();
+        assertThat(adapter.isAccountActive(tenant, id).block()).isTrue();
+
+        adapter.setEnabled(tenant, id, false).block();
+        assertThat(adapter.isAccountActive(tenant, id).block()).as("disabled account").isFalse();
+        adapter.setEnabled(tenant, id, true).block();
+        assertThat(adapter.isAccountActive(tenant, id).block()).isTrue();
+
+        assertThat(adapter.isAccountActive(tenant, UUID.randomUUID().toString()).block()).as("no such account").isFalse();
+
+        RealmRepresentation realm = admin.realm(SP).toRepresentation();
+        realm.setEnabled(false);
+        admin.realm(SP).update(realm);
+        try {
+            assertThat(adapter.isAccountActive(tenant, id).block()).as("disabled realm").isFalse();
+        } finally {
+            realm.setEnabled(true);
+            admin.realm(SP).update(realm);
+        }
+
+        admin.realm(SP).users().get(id).remove();
+        assertThat(adapter.isAccountActive(tenant, id).block()).as("deleted account").isFalse();
+
+        Tenant gone = new Tenant();
+        gone.setId("t-gone");
+        gone.setRealm("no-such-realm");
+        assertThat(adapter.isAccountActive(gone, id).block()).as("no such realm").isFalse();
+    }
+
+    @Test
     @DisplayName("an identity linked to one account does not link to another (FEDERATED_IDENTITY_TAKEN); a name taken: 409")
     void anIdentityIsLinkedToOneAccount() {
         String objectId = UUID.randomUUID().toString();

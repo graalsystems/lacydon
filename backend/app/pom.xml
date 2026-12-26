@@ -783,6 +783,14 @@
             <artifactId>ojdbc11</artifactId>
             <version>23.26.3.0.0</version>
         </dependency>
+        <!-- Test only (ADR 0141): builds the auto-login wallet of the TLS listener of the test database, which the
+             database image cannot do (no Java in it). Same terms and version as ojdbc11; never in the image. -->
+        <dependency>
+            <groupId>com.oracle.database.security</groupId>
+            <artifactId>oraclepki</artifactId>
+            <version>23.26.3.0.0</version>
+            <scope>test</scope>
+        </dependency>
         <!-- 2026-10-27 (ADR 0094): Snowflake and DB2, full-fledged external warehouses.
              Snowflake: official driver (Apache-2.0, no mandatory dependency, its libraries
              are shaded into the jar — ~99 MB). In `runtime` scope: no graal-api class imports
@@ -882,6 +890,12 @@
         <dependency>
             <groupId>commons-io</groupId>
             <artifactId>commons-io</artifactId>
+        </dependency>
+        <!-- ADR 0139: a long prepared statement comes back compressed (Zstandard) from a client of the SQL endpoint. -->
+        <dependency>
+            <groupId>io.airlift</groupId>
+            <artifactId>aircompressor</artifactId>
+            <version>2.0.3</version>
         </dependency>
         <dependency>
             <groupId>io.trino</groupId>

@@ -46,7 +46,9 @@ import {
   type ContractAuditAction,
   type ExportFormat,
 } from './audit-actions-api';
+import { personalTokenClient, tokenIdStart } from '@/features/access/personal-tokens/token-id';
 import { EntityRef } from '@/features/references/entity-ref';
+import { shortId } from '@/features/references/reference-kinds';
 import { ResourceRef } from '@/features/references/resource-ref';
 
 /**
@@ -104,6 +106,15 @@ export function AuditActionsPage({ tenantId }: { tenantId: string }) {
   const now = new Date();
   const absolute = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'medium' });
 
+  /** The client the call came through; a personal token is named by the beginning of its id. */
+  const clientOf = (row: ContractAuditAction) => {
+    const token = personalTokenClient(row.azp);
+    if (!token) return row.azp === row.principal_name ? undefined : row.azp;
+    return token.id
+      ? t('security.auditActions.personalTokenId', { id: tokenIdStart(token.id) })
+      : t('security.auditActions.personalToken');
+  };
+
   const columns: ListColumn<ContractAuditAction>[] = [
     {
       id: 'when',
@@ -131,16 +142,82 @@ export function AuditActionsPage({ tenantId }: { tenantId: string }) {
           className="inline-flex min-w-0 items-center gap-2"
           data-audit-principal-type={row.principal_type ?? ''}
         >
-          <span className="min-w-0">
+          <span className="max-w-64 min-w-0">
             <span className="block truncate font-medium text-foreground">
               {row.principal_name ?? <EntityRef tenantId={tenantId} kind="principal" id={row.principal_id} />}
             </span>
-            <span className="block truncate font-mono text-2xs text-muted-foreground">
-              {row.azp && row.azp !== row.principal_name
-                ? `${row.principal_id ?? ''} · ${row.azp}`
-                : row.principal_id}
+            <span
+              className="block truncate font-mono text-2xs text-muted-foreground"
+              title={row.principal_id}
+            >
+              {[row.principal_id && shortId(row.principal_id), clientOf(row)].filter(Boolean).join(' · ')}
             </span>
           </span>
+        </span>
+      ),
+    },
+    {
+      id: 'result',
+      header: t('security.auditActions.columns.result'),
+      sortValue: (row) => row.result ?? '',
+      cell: (row) => (
+        <span className="inline-flex items-center gap-2" data-audit-result={row.result ?? ''}>
+          <Badge variant={row.result === 'DENIED' ? 'destructive' : 'success'}>
+            {row.result === 'DENIED'
+              ? t('security.auditActions.results.DENIED')
+              : t('security.auditActions.results.ALLOWED')}
+          </Badge>
+          {row.http_status !== undefined && (
+            <span className="font-mono text-2xs text-muted-foreground">{row.http_status}</span>
+          )}
+        </span>
+      ),
+    },
+    {
+      id: 'action',
+      header: t('security.auditActions.columns.action'),
+      sortValue: (row) => row.action ?? '',
+      cell: (row) => (
+        <span className="inline-flex flex-col">
+          <span className="font-mono text-xs text-foreground">{row.action ?? '—'}</span>
+          <span
+            className="max-w-56 truncate font-mono text-2xs text-muted-foreground"
+            title={`${row.method ?? ''} ${row.operation_id ?? row.path ?? ''}`}
+          >
+            {row.method} {row.operation_id ?? row.path}
+          </span>
+          {row.external_ref && (
+            <span
+              className="max-w-56 truncate text-2xs text-muted-foreground"
+              title={row.external_ref}
+              data-testid="audit-external-ref"
+            >
+              {t(`security.auditActions.${row.action === '/query/create' ? 'engineQuery' : 'externalRef'}`)}{' '}
+              <span className="font-mono">{row.external_ref}</span>
+            </span>
+          )}
+        </span>
+      ),
+    },
+    {
+      id: 'resource',
+      header: t('security.auditActions.columns.resource'),
+      cell: (row) => (
+        <span className="inline-flex max-w-60 min-w-0 flex-col">
+          <span className="truncate text-xs text-foreground">
+            <ResourceRef
+              tenantId={tenantId}
+              type={row.resource_type}
+              id={row.resource_id}
+              projectId={row.project_id}
+            />
+          </span>
+          {row.project_id && row.resource_type !== 'project' && (
+            <span className="truncate text-2xs text-muted-foreground">
+              {t('security.auditActions.project')}{' '}
+              <EntityRef tenantId={tenantId} kind="project" id={row.project_id} />
+            </span>
+          )}
         </span>
       ),
     },
@@ -192,58 +269,6 @@ export function AuditActionsPage({ tenantId }: { tenantId: string }) {
       },
     },
     {
-      id: 'action',
-      header: t('security.auditActions.columns.action'),
-      sortValue: (row) => row.action ?? '',
-      cell: (row) => (
-        <span className="inline-flex flex-col">
-          <span className="font-mono text-xs text-foreground">{row.action ?? '—'}</span>
-          <span className="font-mono text-2xs text-muted-foreground">
-            {row.method} {row.operation_id ?? row.path}
-          </span>
-        </span>
-      ),
-    },
-    {
-      id: 'resource',
-      header: t('security.auditActions.columns.resource'),
-      cell: (row) => (
-        <span className="inline-flex min-w-0 flex-col">
-          <span className="truncate text-xs text-foreground">
-            <ResourceRef
-              tenantId={tenantId}
-              type={row.resource_type}
-              id={row.resource_id}
-              projectId={row.project_id}
-            />
-          </span>
-          {row.project_id && row.resource_type !== 'project' && (
-            <span className="truncate text-2xs text-muted-foreground">
-              {t('security.auditActions.project')}{' '}
-              <EntityRef tenantId={tenantId} kind="project" id={row.project_id} />
-            </span>
-          )}
-        </span>
-      ),
-    },
-    {
-      id: 'result',
-      header: t('security.auditActions.columns.result'),
-      sortValue: (row) => row.result ?? '',
-      cell: (row) => (
-        <span className="inline-flex items-center gap-2" data-audit-result={row.result ?? ''}>
-          <Badge variant={row.result === 'DENIED' ? 'destructive' : 'success'}>
-            {row.result === 'DENIED'
-              ? t('security.auditActions.results.DENIED')
-              : t('security.auditActions.results.ALLOWED')}
-          </Badge>
-          {row.http_status !== undefined && (
-            <span className="font-mono text-2xs text-muted-foreground">{row.http_status}</span>
-          )}
-        </span>
-      ),
-    },
-    {
       id: 'origin',
       header: t('security.auditActions.columns.origin'),
       cell: (row) => (
@@ -262,10 +287,8 @@ export function AuditActionsPage({ tenantId }: { tenantId: string }) {
   return (
     <ResourceListPage<ContractAuditAction>
       title={t('security.auditActions.title')}
-      description={t('security.auditActions.subtitle', { tenant: tenantId })}
-      meta={
-        <p className="max-w-2xl text-2xs text-muted-foreground">{t('security.auditActions.scopeNote')}</p>
-      }
+      // The note is part of the description: beside the title, it cut it at 1440 px.
+      description={`${t('security.auditActions.subtitle', { tenant: tenantId })} ${t('security.auditActions.scopeNote')}`}
       state={{
         isPending: actions.isPending,
         error: actions.error,

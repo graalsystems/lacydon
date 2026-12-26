@@ -16,7 +16,9 @@ import graal.systems.core.Tenant;
 import graal.systems.core.User;
 import graal.systems.core.date.InstantFactory;
 import graal.systems.security.rbac.RbacService;
+import graal.systems.security.rbac.Scope;
 import graal.systems.system.Experiment;
+import graal.systems.system.ExperimentRun;
 import graal.systems.system.Project;
 import graal.systems.system.adapter.ActivityRepositoryAdapter;
 import graal.systems.system.adapter.ExperimentRepositoryAdapter;
@@ -25,6 +27,7 @@ import graal.systems.system.port.QuotaManagerInputPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
@@ -37,6 +40,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 /**
  * {@link ExperimentManager#createExperiment} by a MACHINE token. Prod, 2026-10-30 (trace
@@ -108,6 +112,23 @@ class ExperimentManagerCreateTest {
         InternalAuthentication user = new InternalAuthentication("graal-admin", AuthenticationType.USER, alice, null, List.of(), false, null);
 
         assertThat(createAs(user).block().getOwner()).isEqualTo("usr-alice");
+    }
+
+    @Test
+    @DisplayName("launching a run takes the right to edit the experiment, or those of its project")
+    @SuppressWarnings("unchecked")
+    void theRightToLaunchARun() {
+        Experiment experiment = new Experiment();
+        experiment.setId("exp-1");
+        Mockito.when(this.experiments.createRunForExperiment(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any()))
+                .thenAnswer(inv -> Mono.just(inv.getArgument(3)));
+
+        assertThat(this.manager.createRunForExperiment(this.tenant, this.project, experiment, new ExperimentRun()).block()).isNotNull();
+
+        ArgumentCaptor<List<Scope>> asked = ArgumentCaptor.forClass(List.class);
+        Mockito.verify(this.rbac).doIfAnyPermissions(ArgumentMatchers.any(), asked.capture(), ArgumentMatchers.<Mono<Object>>any());
+        assertThat(asked.getValue()).extracting(Scope::getType, Scope::getId, Scope::getPermission)
+                .containsExactlyInAnyOrder(tuple("experiment", "exp-1", "/experiment/edit"), tuple("project", "prj-1", "/experiment/edit"));
     }
 
     @Test
