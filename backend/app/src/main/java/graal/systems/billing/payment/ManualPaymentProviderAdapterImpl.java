@@ -121,6 +121,11 @@ public class ManualPaymentProviderAdapterImpl implements PaymentProviderAdapter,
                 });
     }
 
+    /** The vault key under which the IBAN of a mandate is sealed. */
+    public static String ibanKey(String reference) {
+        return "sepa-mandate:" + reference + ":iban";
+    }
+
     String newMandateReference() {
         StringBuilder reference = new StringBuilder(MANDATE_PREFIX);
         for (int i = 0; i < 16; i++) {
@@ -155,7 +160,7 @@ public class ManualPaymentProviderAdapterImpl implements PaymentProviderAdapter,
             return Mono.error(StandardErrorCodes.MANDATE_INVALID.wrapAsException(reference, "IBAN is not valid"));
         }
         Instant now = this.instantFactory.now();
-        String sealed = this.secrets.seal(tenant, "sepa-mandate:" + reference + ":iban", iban);
+        String sealed = this.secrets.seal(tenant, ibanKey(reference), iban);
         return this.databaseClient.sql("""
                         update s_billing.sepa_mandate set
                             status = 'active',
@@ -254,7 +259,7 @@ public class ManualPaymentProviderAdapterImpl implements PaymentProviderAdapter,
                 .map((row, meta) -> new graal.systems.billing.SepaMandate(
                         row.get("reference", String.class),
                         row.get("holder_name", String.class),
-                        this.secrets.open(tenant, "sepa-mandate:" + reference + ":iban", row.get("iban", String.class)),
+                        this.secrets.open(tenant, ibanKey(reference), row.get("iban", String.class)),
                         row.get("signed_at", Instant.class),
                         row.get("first_collection_at", Instant.class)))
                 .one();

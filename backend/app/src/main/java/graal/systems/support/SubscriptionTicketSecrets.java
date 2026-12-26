@@ -43,6 +43,9 @@ public final class SubscriptionTicketSecrets {
     /** Key of the password seal: the same at sealing and at opening. */
     public static final String PASSWORD_SEAL_KEY = "subscription:contact:password";
 
+    /** Key of the IBAN seal of a declared mandate ({@code SignupSepaMandate}). */
+    public static final String IBAN_SEAL_KEY = "subscription:sepa-mandate:iban";
+
     private SubscriptionTicketSecrets() {
     }
 

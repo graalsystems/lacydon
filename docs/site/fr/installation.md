@@ -140,7 +140,10 @@ autre ne s'ouvre pas.
 - **Rotative** : chaque secret est chiffré par une clé de données, elle-même scellée par la racine
   (chiffrement par enveloppe, format `enc:v2`). Pour changer de racine, la nouvelle va dans
   `GRAAL_SECRETS_SALT_KEY`, l'ancienne dans `GRAAL_SECRETS_PREVIOUS_SALT_KEYS`, et l'on retire
-  l'ancienne quand `GET /secrets-rotation` rend `complete: true`.
+  l'ancienne quand `GET /secrets-rotation` rend `complete: true`. Si vous avez retiré une ancienne
+  racine après une rotation faite avec la version 0.2.2 ou antérieure, qui laissait plusieurs sortes
+  de secrets sous elle, remettez-la dans `GRAAL_SECRETS_PREVIOUS_SALT_KEYS`, redémarrez, attendez
+  `complete: true`, puis retirez-la de nouveau.
 - À générer avant la première installation, par exemple
   `openssl rand -hex 16` (au moins 32 caractères), puis à sauvegarder comme vous sauvegardez une
   clé de chiffrement de base de données. **La perdre équivaut à perdre les secrets des projets.**

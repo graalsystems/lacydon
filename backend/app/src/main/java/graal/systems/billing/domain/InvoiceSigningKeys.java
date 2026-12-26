@@ -67,7 +67,7 @@ import java.util.List;
 public class InvoiceSigningKeys {
 
     static final String KEY_ID = "default";
-    static final String SEALING_CONTEXT = "graal-billing-signing";
+    public static final String SEALING_CONTEXT = "graal-billing-signing";
 
     /** The key and its certificate chain. */
     public record SigningKey(PrivateKey privateKey, List<X509Certificate> chain) {
@@ -128,6 +128,11 @@ public class InvoiceSigningKeys {
         throw new IllegalStateException("GRAAL_BILLING_SIGNING_KEYSTORE holds no private key");
     }
 
+    /** The vault key under which a private key is sealed. */
+    public static String sealKey(String keyId) {
+        return "signing-key:" + keyId;
+    }
+
     private Tenant sealingContext() {
         Tenant tenant = new Tenant();
         tenant.setId(SEALING_CONTEXT);
@@ -150,7 +155,7 @@ public class InvoiceSigningKeys {
                 .getCertificate(builder.build(new JcaContentSignerBuilder("SHA256withRSA").build(pair.getPrivate())));
         String pem = "-----BEGIN CERTIFICATE-----\n" + Base64.getMimeEncoder(64, "\n".getBytes(StandardCharsets.US_ASCII))
                 .encodeToString(certificate.getEncoded()) + "\n-----END CERTIFICATE-----\n";
-        String sealed = this.secrets.seal(sealingContext(), "signing-key:" + KEY_ID,
+        String sealed = this.secrets.seal(sealingContext(), sealKey(KEY_ID),
                 Base64.getEncoder().encodeToString(pair.getPrivate().getEncoded()));
         log.info("Invoice signing key generated ({}), private key sealed", certificate.getSubjectX500Principal());
         return new SigningKeyRepositoryAdapter.StoredSigningKey(KEY_ID, pem, sealed);
@@ -159,7 +164,7 @@ public class InvoiceSigningKeys {
     private SigningKey open(SigningKeyRepositoryAdapter.StoredSigningKey stored) throws Exception {
         X509Certificate certificate = (X509Certificate) CertificateFactory.getInstance("X.509")
                 .generateCertificate(new ByteArrayInputStream(stored.certificatePem().getBytes(StandardCharsets.US_ASCII)));
-        byte[] pkcs8 = Base64.getDecoder().decode(this.secrets.open(sealingContext(), "signing-key:" + KEY_ID, stored.sealedPrivateKey()));
+        byte[] pkcs8 = Base64.getDecoder().decode(this.secrets.open(sealingContext(), sealKey(KEY_ID), stored.sealedPrivateKey()));
         PrivateKey key = KeyFactory.getInstance(certificate.getPublicKey().getAlgorithm()).generatePrivate(new PKCS8EncodedKeySpec(pkcs8));
         return new SigningKey(key, List.of(certificate));
     }

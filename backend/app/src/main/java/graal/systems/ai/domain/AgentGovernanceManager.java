@@ -250,7 +250,7 @@ public class AgentGovernanceManager implements AgentGovernanceInputPort, AgentAd
         }
     }
 
-    static String sealKey(String approvalId) {
+    public static String sealKey(String approvalId) {
         return "agent-approval:" + approvalId + ":body";
     }
 

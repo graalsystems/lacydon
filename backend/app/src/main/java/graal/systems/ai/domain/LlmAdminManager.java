@@ -84,7 +84,7 @@ public class LlmAdminManager implements LlmAdminInputPort {
     }
 
     /** The vault key under which a provider's upstream key is sealed (AES-GCM associated data). */
-    static String providerKeyName(String providerId) {
+    public static String providerKeyName(String providerId) {
         return "llm-provider:" + providerId + ":api_key";
     }
 

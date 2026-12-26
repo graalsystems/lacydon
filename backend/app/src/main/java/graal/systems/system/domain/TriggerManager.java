@@ -167,7 +167,7 @@ public class TriggerManager implements TriggerManagerInputPort {
         this.issuers = issuers;
     }
 
-    static String secretKey(String triggerId) {
+    public static String secretKey(String triggerId) {
         return "trigger:" + triggerId + ":secret";
     }
 

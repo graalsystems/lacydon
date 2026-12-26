@@ -27,7 +27,7 @@ import java.util.Set;
  * written in SQL, mandatory columns filled in from the schema ({@code information_schema}): when the
  * table changes, the data set follows.
  */
-final class RealResources {
+public final class RealResources {
 
     static final String TENANT_A = FullContext.TENANT_A;
 
@@ -197,7 +197,7 @@ final class RealResources {
     private static boolean seeded;
 
     /** Rewrites the rows that a test deleted ({@code on conflict do nothing} keeps the others). */
-    static synchronized List<String> reseed() throws Exception {
+    public static synchronized List<String> reseed() throws Exception {
         seeded = false;
         return seed();
     }

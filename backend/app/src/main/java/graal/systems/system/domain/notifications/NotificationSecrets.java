@@ -69,7 +69,7 @@ public class NotificationSecrets {
         this.instantFactory = instantFactory;
     }
 
-    static String secretKey(String notificationId) {
+    public static String secretKey(String notificationId) {
         return "notification:" + notificationId + ":secret";
     }
 

@@ -49,7 +49,7 @@ final class SignupSepaMandate {
     static final String SIGNED_IP = graal.systems.support.SubscriptionTicketSecrets.SIGNED_IP;
     static final String SIGNED_USER_AGENT = graal.systems.support.SubscriptionTicketSecrets.SIGNED_USER_AGENT;
     /** Key of the seal: the same at submission and at tenant creation. */
-    static final String SEAL_KEY = "subscription:sepa-mandate:iban";
+    static final String SEAL_KEY = graal.systems.support.SubscriptionTicketSecrets.IBAN_SEAL_KEY;
 
     private SignupSepaMandate() {
     }

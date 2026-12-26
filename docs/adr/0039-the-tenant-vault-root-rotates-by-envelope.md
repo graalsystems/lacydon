@@ -79,3 +79,21 @@ outgoing replica still leads at that moment, and a replica alone is elected a fe
 was taken over, and step 3 waited for a `"complete": true` that never came. The pass now waits until its
 replica takes the lead, and runs once per process. With an earlier version, `POST /secrets-rotation`
 does it; retire the old root only when `complete` is true.
+
+## Clarification of 2026-12-26: several kinds of sealed values were not walked
+
+Since the first version, and up to 0.2.2, the pass did not read these values, and `complete` could be
+`true` while they were still under the previous root: IBANs of SEPA mandates, the invoice signing key,
+API keys of LLM providers, bodies of actions waiting for an agent approval, webhook trigger secrets,
+notification secrets, git passwords of jobs, and the password and IBAN of subscription tickets. They
+are walked now. In a JSON column only the sealed text is replaced.
+
+A root retired after such a rotation is still needed by those values: put it back in
+`GRAAL_SECRETS_PREVIOUS_SALT_KEYS`, restart, wait for `"complete": true`, remove it again. If it is
+lost, these values cannot be opened and have to be entered again; the log names the table and the row.
+
+A sealed value copied out of the database (an exported manifest) is not rewritten: it stops being
+accepted once its root is retired.
+
+`SealedValuesAreRotatedTest` now fails when a class starts sealing without saying which column the
+pass reads.

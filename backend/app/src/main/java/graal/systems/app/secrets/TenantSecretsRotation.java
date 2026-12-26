@@ -9,10 +9,19 @@ package graal.systems.app.secrets;
  * #L%
  */
 
+import graal.systems.ai.domain.AgentGovernanceManager;
+import graal.systems.ai.domain.LlmAdminManager;
+import graal.systems.billing.domain.InvoiceSigningKeys;
+import graal.systems.billing.payment.ManualPaymentProviderAdapterImpl;
+import graal.systems.core.SharedConstants;
 import graal.systems.core.Tenant;
 import graal.systems.core.adapter.TenantSecretStore;
 import graal.systems.core.extension.SealedValueOwner;
 import graal.systems.jdbc.cluster.LeaderElection;
+import graal.systems.support.SubscriptionTicketSecrets;
+import graal.systems.system.GitRepositories;
+import graal.systems.system.domain.TriggerManager;
+import graal.systems.system.domain.notifications.NotificationSecrets;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
@@ -59,9 +68,20 @@ import java.util.function.Function;
  *   <tr><td>{@code s_system.infrastructure_tenant_configuration.metadata}</td><td>JSON object;
  *       {@code infrastructure-tenant-configuration:<id>:metadata:<key>}, sealed under the tenant of the row
  *       (2026-10-31)</td></tr>
+ *   <tr><td>{@code s_billing.sepa_mandate.iban}</td><td>{@code sepa-mandate:<reference>:iban}</td></tr>
+ *   <tr><td>{@code s_billing.signing_key.private_key}</td><td>{@code signing-key:<id>}, sealed under {@code
+ *   graal-billing-signing}</td></tr>
+ *   <tr><td>{@code s_ai.llm_provider.api_key}</td><td>{@code llm-provider:<id>:api_key}</td></tr>
+ *   <tr><td>{@code s_ai.agent_approval.body_sealed}</td><td>{@code agent-approval:<id>:body}</td></tr>
+ *   <tr><td>{@code s_system.run_trigger.secret}</td><td>{@code trigger:<id>:secret}</td></tr>
+ *   <tr><td>{@code s_system.notification_secret.secret}</td><td>{@code notification:<id>:secret}</td></tr>
+ *   <tr><td>{@code s_system.job.options}</td><td>{@code repository.password} field; {@code
+ *   job:<id>:git-password}</td></tr>
+ *   <tr><td>{@code s_support.ticket.details}</td><td>{@code contact.password} and {@code
+ *   payment_method.metadata.sepa_sealed_iban} fields, sealed under {@code graal-admin}</td></tr>
  * </table>
- * A new sealed column MUST have its line here ({@code TenantSecretsRotationContextTest} walks through
- * all of them). The add-on modules hand over theirs themselves ({@link SealedValueOwner}, ADR 0130).
+ * A new sealed column MUST have its line here ({@code SealedValuesAreRotatedTest} fails for a class that seals
+ * without one). The add-on modules hand over theirs themselves ({@link SealedValueOwner}, ADR 0130).
  *
  * <h2>Safety</h2>
  * <ul>
@@ -77,11 +97,22 @@ import java.util.function.Function;
 @Component
 public class TenantSecretsRotation {
 
-    /** A column that carries a sealed value: {@code null} for {@code jsonField} = the column itself. */
-    record Location(String table, String column, String jsonField, Function<String[], String> aad) {
+    /**
+     * A column that carries a sealed value.
+     *
+     * @param jsonPath the dot-separated path of the value in a JSON column, {@code null} = the column itself
+     * @param idColumn the column that names the row
+     * @param owner    the SQL expression of the organization that sealed the value
+     * @param aad      the vault key of the value, from {id, organization}
+     */
+    record Location(String table, String column, String jsonPath, String idColumn, String owner, Function<String[], String> aad) {
+        Location(String table, String column, String jsonPath, Function<String[], String> aad) {
+            this(table, column, jsonPath, "id", "tenant_id", aad);
+        }
     }
 
-    /** idRow = {id, tenant_id}. */
+    private static final String PLATFORM_OWNER = "'" + SharedConstants.ADMIN_TENANT + "'";
+
     static final List<Location> LOCATIONS = List.of(
             new Location("s_iam.identity_provider", "client_secret", null, row -> "identity-provider:" + row[0] + ":client_secret"),
             new Location("s_iam.identity", "secret", null, row -> "identity:" + row[0]),
@@ -89,7 +120,23 @@ public class TenantSecretsRotation {
             new Location("s_system.infrastructure", "target", "kubeconfig", row -> "kubeconfig:infrastructure:" + row[0]),
             new Location("s_system.device", "target", "kubeconfig", row -> "kubeconfig:device:" + row[0]),
             // ADR 0095: the credentials of a tenant's external vault (id = tenant_id).
-            new Location("s_system.secret_store", "credentials", null, row -> "secret-store:" + row[1] + ":credentials"));
+            new Location("s_system.secret_store", "credentials", null, row -> "secret-store:" + row[1] + ":credentials"),
+            new Location("s_billing.sepa_mandate", "iban", null, "reference", "tenant_id",
+                    row -> ManualPaymentProviderAdapterImpl.ibanKey(row[0])),
+            new Location("s_billing.signing_key", "private_key", null, "id", "'" + InvoiceSigningKeys.SEALING_CONTEXT + "'",
+                    row -> InvoiceSigningKeys.sealKey(row[0])),
+            new Location("s_ai.llm_provider", "api_key", null, row -> LlmAdminManager.providerKeyName(row[0])),
+            // All statuses: the body of a decided approval is still shown.
+            new Location("s_ai.agent_approval", "body_sealed", null, row -> AgentGovernanceManager.sealKey(row[0])),
+            new Location("s_system.run_trigger", "secret", null, row -> TriggerManager.secretKey(row[0])),
+            new Location("s_system.notification_secret", "secret", null, row -> NotificationSecrets.secretKey(row[0])),
+            // The one copy of a job's git password that is opened again: a launch reads the job.
+            new Location("s_system.job", "options", "repository.password", row -> GitRepositories.passwordKey(row[0])),
+            // Subscription tickets are sealed by the platform, whoever they are filed under.
+            new Location("s_support.ticket", "details", "contact.password", "id", PLATFORM_OWNER,
+                    row -> SubscriptionTicketSecrets.PASSWORD_SEAL_KEY),
+            new Location("s_support.ticket", "details", "payment_method.metadata." + SubscriptionTicketSecrets.SEALED_IBAN, "id",
+                    PLATFORM_OWNER, row -> SubscriptionTicketSecrets.IBAN_SEAL_KEY));
 
     /** The outcome of a pass (or of a state, without writing). */
     public record Report(String currentKeyId, List<String> knownKeyIds, Map<String, Long> valuesByKeyId,
@@ -214,7 +261,7 @@ public class TenantSecretsRotation {
      * The secret metadata of an infrastructure (2026-10-30): a JSON object like a tenant's,
      * but the associated data names the row AND the key — same format as
      * {@code graal.systems.system.storage.job.jdbc.InfrastructureMetadataSecrets#key} — and a GLOBAL
-     * infrastructure (without a tenant) is sealed under {@link graal.systems.core.SharedConstants#ADMIN_TENANT}.
+     * infrastructure (without a tenant) is sealed under {@link SharedConstants#ADMIN_TENANT}.
      */
     private Flux<Void> infrastructureMetadata(TenantSecretStore store, boolean write, Map<String, Long> byKid, long[] resealed, long[] failed,
                                               String table, String keyPrefix) {
@@ -227,7 +274,7 @@ public class TenantSecretsRotation {
                         if (!(node instanceof ObjectNode object)) {
                             return Mono.<Void>empty();
                         }
-                        Tenant owner = tenant(row[1] == null || row[1].isBlank() ? graal.systems.core.SharedConstants.ADMIN_TENANT : row[1]);
+                        Tenant owner = tenant(row[1] == null || row[1].isBlank() ? SharedConstants.ADMIN_TENANT : row[1]);
                         boolean changed = false;
                         for (String field : new ArrayList<>(object.propertyNames())) {
                             JsonNode value = object.get(field);
@@ -255,47 +302,46 @@ public class TenantSecretsRotation {
     }
 
     private Flux<Void> location(TenantSecretStore store, Location location, boolean write, Map<String, Long> byKid, long[] resealed, long[] failed) {
-        return this.databaseClient.sql("select id, tenant_id, " + location.column() + " as v from " + location.table()
-                        + " where " + location.column() + " like '%enc:v%'")
-                .map((row, meta) -> new String[]{row.get("id", String.class), row.get("tenant_id", String.class), row.get("v", String.class)})
+        return this.databaseClient.sql("select " + location.idColumn() + " as id, " + location.owner() + " as owner, "
+                        + location.column() + " as v from " + location.table() + " where " + location.column() + " like '%enc:v%'")
+                .map((row, meta) -> new String[]{row.get("id", String.class), row.get("owner", String.class), row.get("v", String.class)})
                 .all()
                 .concatMap(row -> {
                     if (row[1] == null || row[1].isBlank()) {
                         return Mono.<Void>empty();
                     }
                     try {
-                        String key = location.aad().apply(row);
-                        String next;
-                        if (location.jsonField() == null) {
-                            if (!store.isSealed(row[2])) {
-                                return Mono.<Void>empty();
-                            }
-                            next = reseal(store, write, tenant(row[1]), key, row[2], location.table(), row[0], byKid, failed);
-                        } else {
-                            JsonNode node = JSON.readTree(row[2]);
-                            if (!(node instanceof ObjectNode object) || !object.path(location.jsonField()).isString()
-                                    || !store.isSealed(object.get(location.jsonField()).asString())) {
-                                return Mono.<Void>empty();
-                            }
-                            String stored = object.get(location.jsonField()).asString();
-                            String value = reseal(store, write, tenant(row[1]), key, stored, location.table(), row[0], byKid, failed);
-                            if (value.equals(stored)) {
-                                return Mono.<Void>empty();
-                            }
-                            object.put(location.jsonField(), value);
-                            next = JSON.writeValueAsString(object);
-                        }
-                        if (next.equals(row[2])) {
+                        String stored = location.jsonPath() == null ? row[2] : textAt(row[2], location.jsonPath());
+                        if (stored == null || !store.isSealed(stored)) {
                             return Mono.<Void>empty();
                         }
-                        return update("update " + location.table() + " set " + location.column() + " = :next where id = :id and "
-                                + location.column() + " = :old", row[0], next, row[2], 1, resealed);
+                        String value = reseal(store, write, tenant(row[1]), location.aad().apply(row), stored,
+                                location.table(), row[0], byKid, failed);
+                        if (value.equals(stored)) {
+                            return Mono.<Void>empty();
+                        }
+                        // In a document, only the sealed text is replaced: a sealed value has nothing JSON escapes.
+                        String next = location.jsonPath() == null ? value : row[2].replace('"' + stored + '"', '"' + value + '"');
+                        if (next.equals(row[2])) {
+                            throw new IllegalStateException("the sealed text is not found as stored");
+                        }
+                        return update("update " + location.table() + " set " + location.column() + " = :next where "
+                                + location.idColumn() + " = :id and " + location.column() + " = :old", row[0], next, row[2], 1, resealed);
                     } catch (RuntimeException e) {
                         failed[0]++;
                         log.error("Rotation: {} {} unreadable ({})", location.table(), row[0], e.getClass().getSimpleName());
                         return Mono.<Void>empty();
                     }
                 });
+    }
+
+    /** The text at {@code path} of a JSON document, or {@code null} if there is none. */
+    private static String textAt(String document, String path) {
+        JsonNode node = JSON.readTree(document);
+        for (String field : path.split("\\.")) {
+            node = node.path(field);
+        }
+        return node.isString() ? node.asString() : null;
     }
 
     /** The values of an add-on module, which reads and writes its own tables. One that cannot do it leaves the rotation incomplete. */

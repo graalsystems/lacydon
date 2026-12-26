@@ -137,7 +137,9 @@ does not open.
 - **Rotatable**: each secret is encrypted with a data key, itself sealed by the root (envelope
   encryption, `enc:v2` format). To change the root, put the new one in `GRAAL_SECRETS_SALT_KEY`, the
   old one in `GRAAL_SECRETS_PREVIOUS_SALT_KEYS`, and remove the old one when `GET /secrets-rotation`
-  returns `complete: true`.
+  returns `complete: true`. If you removed an old root after a rotation made with version 0.2.2 or
+  earlier, which left several kinds of secrets under it, put it back in
+  `GRAAL_SECRETS_PREVIOUS_SALT_KEYS`, restart, wait for `complete: true`, then remove it again.
 - Generate it before the first installation, e.g. `openssl rand -hex 16` (at least 32
   characters), then back it up the way you back up a database encryption key. **Losing it is losing
   the projects' secrets.**
