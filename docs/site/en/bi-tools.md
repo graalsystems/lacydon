@@ -94,6 +94,9 @@ It reads. It accepts queries, `SHOW CATALOGS`, `SHOW SCHEMAS`, `SHOW TABLES`, `S
 Figures about the run of a query (rows and bytes processed) are zero, `EXPLAIN` shows no estimate, and an error
 gives its kind without the engine's internal details.
 
+A table or a schema that does not exist answers what a table you may not read answers, `Access Denied: you may not
+do this, or there is no such table for you`: check the spelling, then your rights.
+
 ## Limits
 
 Your administrator can change these values:

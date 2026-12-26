@@ -96,6 +96,9 @@ Elle lit. Elle accepte les requêtes, `SHOW CATALOGS`, `SHOW SCHEMAS`, `SHOW TAB
 Les chiffres sur l'exécution d'une requête (lignes et octets traités) valent zéro, `EXPLAIN` ne montre aucune
 estimation, et une erreur donne sa nature sans les détails internes du moteur.
 
+Une table ou un schéma qui n'existe pas répond comme une table que vous n'avez pas le droit de lire,
+`Access Denied: you may not do this, or there is no such table for you` : vérifiez l'orthographe, puis vos droits.
+
 ## Limites
 
 Votre administrateur peut changer ces valeurs :

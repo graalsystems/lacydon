@@ -21,6 +21,8 @@ final class TrinoMessages {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     static final String DENIED = "Access Denied: you may not do this, or there is no such table for you";
+    /** The engine's own number of a refused permission. */
+    private static final int PERMISSION_DENIED = 4;
 
     /** A person reads a few lines; the engine repeats what a query holds, which may be a million characters. */
     static final int MAX_SAID = 2_000;
@@ -58,13 +60,17 @@ final class TrinoMessages {
     }
 
     static ObjectNode error(JsonNode engine) {
+        // One object for a refusal and for what is not there, position included: two answers would say which tables
+        // exist, as the console takes care not to (ADR 0131). The log keeps the engine's own name.
+        String kind = engine.path("errorName").asString("");
+        if (refused(engine) || "TABLE_NOT_FOUND".equals(kind) || "SCHEMA_NOT_FOUND".equals(kind)) {
+            return failure(PERMISSION_DENIED, "PERMISSION_DENIED", "USER_ERROR", DENIED);
+        }
         String type = engine.path("errorType").asString("INTERNAL_ERROR");
         String name = engine.path("errorName").asString("GENERIC_INTERNAL_ERROR");
         String said = engine.path("message").asString("");
         String message;
-        if ("PERMISSION_DENIED".equals(name) || said.contains("Access Denied")) {
-            message = DENIED;
-        } else if (said.contains("OPA ") || said.contains("policy server") || said.toLowerCase(Locale.ROOT).contains("row filter")
+        if (said.contains("OPA ") || said.contains("policy server") || said.toLowerCase(Locale.ROOT).contains("row filter")
                 || said.toLowerCase(Locale.ROOT).contains("column mask")) {
             message = "the access rules did not answer: retry, and restart the data warehouse if it lasts";
         } else if ("USER_ERROR".equals(type)) {
@@ -79,6 +85,12 @@ final class TrinoMessages {
                     .put("columnNumber", location.path("columnNumber").asInt(1));
         }
         return out;
+    }
+
+    /** Whether the engine itself refused: a right, not a missing table and not a broken query. */
+    static boolean refused(JsonNode engine) {
+        return "PERMISSION_DENIED".equals(engine.path("errorName").asString(""))
+                || engine.path("message").asString("").startsWith("Access Denied");
     }
 
     /** Any address, and any name of the cluster: none of the engine's business leaves in a sentence. */

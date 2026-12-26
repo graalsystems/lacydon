@@ -41,7 +41,9 @@ in a header, compressed when long.
 7. **The metadata a driver reads** (`system.jdbc`, `system.metadata`) is opened to readers only when the endpoint is
    on; the engine filters its rows through the same questions. `system.runtime` stays closed.
 8. **A refusal or a failure is a Trino error** (HTTP 200 with `error`), not a 503: drivers retry a 503 and would hide
-   the sentence.
+   the sentence. A table or a schema that does not exist is answered with the error of a refused one (same name,
+   code and words, no position in the statement), as the console does (ADR 0131); the server's log keeps the
+   engine's own name.
 9. **A statement an engine takes leaves a line in the audit log**, before its answer leaves. The host is served before
    the security chain, so the filter that writes the log does not see it: the endpoint asks for the line. It is a read,
    under the same setting as the others, and it holds the engine's identifier of the query, not its text.

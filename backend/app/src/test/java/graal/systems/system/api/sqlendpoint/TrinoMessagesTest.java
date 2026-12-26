@@ -13,6 +13,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
 import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -71,5 +74,26 @@ class TrinoMessagesTest {
         String start = "a".repeat(TrinoMessages.MAX_SAID - 10) + " ";
         assertThat(TrinoMessages.withoutAddresses(start + "10.42.13.37 refused the connection")).isEqualTo(start.strip() + " \u2026");
         assertThat(TrinoMessages.withoutAddresses("b".repeat(5_000))).isEqualTo(" \u2026");
+    }
+
+    @DisplayName("a refused table, a missing one and a missing schema are one and the same error")
+    @Test
+    void refusedAndMissingAreOne() {
+        ObjectNode refused = engineError(4, "PERMISSION_DENIED", "Access Denied: Cannot select from columns [a] in table t");
+        ObjectNode table = engineError(46, "TABLE_NOT_FOUND", "line 1:15: Table 'iceberg.t.x' does not exist");
+        ObjectNode schema = engineError(45, "SCHEMA_NOT_FOUND", "line 1:15: Schema 'x' does not exist");
+        ObjectNode told = TrinoMessages.error(refused);
+        assertThat(TrinoMessages.error(table)).isEqualTo(told);
+        assertThat(TrinoMessages.error(schema)).isEqualTo(told);
+        assertThat(told.has("errorLocation")).isFalse();
+        assertThat(told.path("errorCode").asInt(0)).isEqualTo(4);
+        assertThat(told.toString()).doesNotContain("iceberg").doesNotContain("line 1");
+    }
+
+    private static ObjectNode engineError(int code, String name, String message) {
+        ObjectNode engine = JsonMapper.builder().build().createObjectNode().put("errorCode", code).put("errorName", name)
+                .put("errorType", "USER_ERROR").put("message", message);
+        engine.putObject("errorLocation").put("lineNumber", 1).put("columnNumber", 15);
+        return engine;
     }
 }

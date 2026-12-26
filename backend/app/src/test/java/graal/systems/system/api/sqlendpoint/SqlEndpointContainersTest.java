@@ -412,6 +412,33 @@ class SqlEndpointContainersTest {
     }
 
     @Test
+    @DisplayName("a table the reader may not read and a table that does not exist answer the same, however they are named")
+    void refusedAndMissingAlike() throws SQLException {
+        for (String shape : List.of("SELECT * FROM iceberg.t_1.%s", "SELECT count(*) FROM iceberg.t_1.%s",
+                "SELECT p.id FROM iceberg.t_1.people p JOIN iceberg.t_1.%s x ON 1 = 1", "TABLE iceberg.t_1.%s",
+                "DESCRIBE iceberg.t_1.%s", "SHOW COLUMNS FROM iceberg.t_1.%s", "SHOW CREATE TABLE iceberg.t_1.%s",
+                "SHOW STATS FOR iceberg.t_1.%s", "EXPLAIN SELECT * FROM iceberg.t_1.%s",
+                "SELECT * FROM iceberg.t_1.\"%s$snapshots\"")) {
+            String hidden = error(run(SqlEndpointHarness.U2, shape.formatted("private_stuff"), Map.of()));
+            assertThat(hidden).as(shape).isNotEmpty();
+            assertThat(error(run(SqlEndpointHarness.U2, shape.formatted("nosuch"), Map.of()))).as(shape).isEqualTo(hidden);
+        }
+        String denied = error(run(SqlEndpointHarness.U2, "SELECT * FROM iceberg.t_1.private_stuff", Map.of()));
+        assertThat(denied).contains("PERMISSION_DENIED").doesNotContain("errorLocation");
+        assertThat(error(run(SqlEndpointHarness.U2, "SELECT * FROM iceberg.nosuch.people", Map.of()))).isEqualTo(denied);
+        for (String name : List.of("private_stuff", "nosuch")) {
+            assertThat(error(run(SqlEndpointHarness.U2, "EXECUTE p",
+                    Map.of("X-Trino-Prepared-Statement", "p=SELECT+*+FROM+iceberg.t_1." + name)))).as(name).isEqualTo(denied);
+        }
+        try (Connection c = jdbc(a, SqlEndpointHarness.U2)) {
+            for (String name : List.of("private_stuff", "nosuch")) {
+                assertThatThrownBy(() -> rows(c, "SELECT * FROM " + name)).as(name)
+                        .hasMessageContaining(TrinoMessages.DENIED).hasMessageNotContaining(name);
+            }
+        }
+    }
+
+    @Test
     @DisplayName("statistics say nothing: no figure in any page, no estimate in a plan, no stack in an error")
     void nothingIsTold() {
         List<Answer> answers = run(SqlEndpointHarness.U1, "SELECT country FROM iceberg.t_1.people WHERE id >= 2", Map.of());
@@ -874,7 +901,7 @@ class SqlEndpointContainersTest {
 
         // Its pages are the same query: no other line. One the engine finds wrong was still asked.
         List<Answer> pages = run(SqlEndpointHarness.CLEAR, "SELECT count(*) FROM iceberg.t_1.no_such_table", Map.of());
-        assertThat(error(pages)).contains("TABLE_NOT_FOUND");
+        assertThat(error(pages)).contains(TrinoMessages.DENIED);
         assertThat(harness.journal).hasSize(2);
         assertThat(harness.journal.getLast()).startsWith("clear", "dwh-1");
 
