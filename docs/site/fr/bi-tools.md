@@ -145,6 +145,10 @@ Chaque requête acceptée par un moteur est dans le journal d'audit, comme une r
 quelle adresse, sur quel entrepôt de données, et l'identifiant de la requête. Le texte de la requête n'est pas gardé.
 Si vous désactivez le journal des lectures, ces lignes s'arrêtent aussi.
 
+Une requête qui vous est refusée (une table que vous n'avez pas le droit de lire, un entrepôt de données qui n'est
+plus le vôtre) ajoute une ligne marquée `DENIED`, avec le même identifiant. Elle est écrite même quand le journal
+des lectures est désactivé.
+
 Quand le point d'accès est actif, chaque moteur dédié qui lit le lac interroge graal avant chaque lecture. Redémarrez
 les moteurs créés auparavant. Les réglages sont `sqlEndpoint.*` dans le chart, ou `graal.lake.sql-endpoint.*` dans
 graal-api.

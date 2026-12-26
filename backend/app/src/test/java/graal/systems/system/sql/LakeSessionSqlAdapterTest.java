@@ -259,6 +259,9 @@ class LakeSessionSqlAdapterTest {
                 .satisfies(e -> assertThat(e.getMessage()).doesNotContain("iban", "secret_table"));
         assertThat(JdbcDataWarehouseSqlAdapter.decidedFailure(dedicated(true), denied, "lakew~job~j1").orElseThrow().getMessage())
                 .contains("this job").doesNotContain("iban", "secret_table");
+        // A job is told why in its own words and keeps its code: still a refusal for the action log.
+        assertThat(JdbcDataWarehouseSqlAdapter.decidedFailure(dedicated(true), denied, "lakew~job~j1").orElseThrow())
+                .isInstanceOf(graal.systems.core.RefusedException.class);
         for (String outage : List.of("OPA server returned status 500 when processing policy http://graal-api:8080/api/v1/lake-decisions/x",
                 "OPA policy named http://graal-api:8080/api/v1/lake-decisions/x did not return a value",
                 "Failed to deserialize OPA policy response")) {

@@ -53,6 +53,8 @@ class SqlEndpointRelay {
 
     /** The first answer of the engine only says the statement is queued. */
     private static final int MAX_FIRST_ANSWER = 4 * 1024 * 1024;
+    /** The name of the engine's error for a right that is missing, which this endpoint uses as well. */
+    private static final String PERMISSION_DENIED = "PERMISSION_DENIED";
     /** A client whose connection breaks while it reads the last page asks for it again: this long, it is served. */
     static final Duration LAST_PAGE_KEPT = Duration.ofMinutes(1);
     /** An engine asked to stop a query has stopped it long before: nobody waits longer to know. */
@@ -85,7 +87,8 @@ class SqlEndpointRelay {
     }
 
     /** The first answer of the engine, whole: it names the query. */
-    private record First(Running running, HttpHeaders headers, byte[] head, byte[] tail, String errorName) {
+    private record First(Running running, HttpHeaders headers, byte[] head, byte[] tail, String errorName,
+                         boolean refused) {
     }
 
     private final SqlEndpointSettings settings;
@@ -132,7 +135,13 @@ class SqlEndpointRelay {
                     log.info("SQL endpoint: statement of user {} (organization {}) refused", caller.userId(), caller.tenant().getId());
                     return failed(exchange, "NOT_SUPPORTED", e.getMessage());
                 })
-                .onErrorResume(Failed.class, e -> failed(exchange, e.errorName(), e.getMessage()));
+                .onErrorResume(Failed.class, e -> {
+                    String queryId = ownQueryId();
+                    // Refused before any data warehouse was asked: the line carries the name this answer gives the query.
+                    Mono<Void> line = PERMISSION_DENIED.equals(e.errorName())
+                            ? refusal(exchange, caller, null, queryId) : Mono.empty();
+                    return line.then(failed(exchange, queryId, e.errorName(), e.getMessage()));
+                });
     }
 
     private String properties(BiSqlClassifier.Kind kind) {
@@ -143,7 +152,7 @@ class SqlEndpointRelay {
 
     /** The session the engine repeats in each of its questions: the same reader as in the console (ADR 0133). */
     private Mono<LakeSession> sessionOf(Caller caller, BiSqlClassifier.Kind kind) {
-        Mono<LakeSession> refused = Mono.error(new Failed("PERMISSION_DENIED", "this account cannot read the lake here"));
+        Mono<LakeSession> refused = Mono.error(new Failed(PERMISSION_DENIED, "this account cannot read the lake here"));
         if (!(caller.authentication() instanceof InternalAuthentication authentication)
                 || !caller.tenant().getId().equals(authentication.getTenantId())) {
             return refused;
@@ -264,7 +273,7 @@ class SqlEndpointRelay {
                     }
                     return new First(new Running(running.reservation(), running.tenantId(), running.userId(), running.warehouseId(),
                             page.queryId(), page.nextPath(), running.started(), running.seen()), answer.headers().asHttpHeaders(),
-                            head, tail, page.errorName());
+                            head, tail, page.errorName(), page.refused());
                 });
     }
 
@@ -273,7 +282,10 @@ class SqlEndpointRelay {
         Running running = first.running();
         return this.queries.started(running.reservation(), running.queryId(), running.nextPath())
                 .then(this.journal.taken(exchange, caller, running.warehouseId(), running.queryId()))
-                .then(running.nextPath() == null ? over(running, first.errorName(), null) : Mono.empty())
+                .then(running.nextPath() == null
+                        ? over(running, first.errorName(), null,
+                        first.refused() ? refusal(exchange, caller, running.warehouseId(), running.queryId()) : Mono.empty())
+                        : Mono.empty())
                 .thenReturn(first);
     }
 
@@ -298,13 +310,13 @@ class SqlEndpointRelay {
                         this.clock.instant().minus(LAST_PAGE_KEPT))
                 .flatMap(running -> mayGoOn(caller, running)
                         // Refused from now on: the engine is not left working for a right that is gone.
-                        .onErrorResume(Failed.class, e -> abandoned(running).then(Mono.error(e)))
+                        .onErrorResume(Failed.class, e -> givenUp(exchange, caller, running, e).then(Mono.error(e)))
                         .flatMap(warehouse -> engine(caller.tenant(), warehouse))
                         .flatMap(engine -> this.queries.seen(running.reservation(), running.nextPath(), this.clock.instant())
                                 .then(send(engine, method, path, pageHeaders(), null, 0,
                                         answer -> HttpMethod.DELETE.equals(method)
                                                 ? cancelled(exchange, running, path, answer)
-                                                : following(exchange, running, path, answer))))
+                                                : following(exchange, caller, running, path, answer))))
                         .onErrorResume(Failed.class, e -> failed(exchange, queryId, e.errorName(), e.getMessage()))
                         .onErrorResume(e -> !exchange.getResponse().isCommitted(), e -> {
                             log.warn("SQL endpoint: a page of query {} was not served: {}", queryId, e.toString());
@@ -316,13 +328,21 @@ class SqlEndpointRelay {
                 .then();
     }
 
+    /** The end of a query whose right is gone: its place is given back and, once, the refusal written. */
+    private Mono<Void> givenUp(ServerWebExchange exchange, Caller caller, Running running, Failed why) {
+        return stop(running)
+                .then(Mono.defer(() -> this.queries.finished(running.reservation(), this.clock.instant())))
+                .flatMap(first -> first && PERMISSION_DENIED.equals(why.errorName())
+                        ? refusal(exchange, caller, running.warehouseId(), running.queryId()) : Mono.empty());
+    }
+
     /** A right on the warehouse taken back between two pages stops the pages. */
     private Mono<DataWarehouse> mayGoOn(Caller caller, Running running) {
         return as(caller, this.rbac.hasPermission(caller.tenant(), CommonActions.DATAWAREHOUSE, running.warehouseId(),
                 CommonActions.DATAWAREHOUSE_READ))
                 .filter(Boolean::booleanValue)
                 .flatMap(may -> this.repository.findDataWarehouseById(caller.tenant(), running.warehouseId()))
-                .switchIfEmpty(Mono.error(new Failed("PERMISSION_DENIED", "you may not use this data warehouse any more")));
+                .switchIfEmpty(Mono.error(new Failed(PERMISSION_DENIED, "you may not use this data warehouse any more")));
     }
 
     private static HttpHeaders pageHeaders() {
@@ -331,7 +351,8 @@ class SqlEndpointRelay {
         return headers;
     }
 
-    private Mono<Void> following(ServerWebExchange exchange, Running running, String path, ClientResponse answer) {
+    private Mono<Void> following(ServerWebExchange exchange, Caller caller, Running running, String path,
+                                 ClientResponse answer) {
         if (answer.statusCode().is4xxClientError()) {
             // The engine does not know this page: the query is gone if it was its next one; an address made up is not.
             return answer.releaseBody().then(gone(running, path)).then(SqlEndpointFilter.notFound(exchange));
@@ -341,7 +362,7 @@ class SqlEndpointRelay {
             return answer.releaseBody().then(exchange.getResponse().setComplete());
         }
         if (TrinoHeaders.tooLongToPrepare(exchange.getRequest().getHeaders(), answer.headers().asHttpHeaders())) {
-            return answer.releaseBody().then(over(running, "NOT_SUPPORTED", null)).then(Mono.error(tooLong()));
+            return answer.releaseBody().then(over(running, "NOT_SUPPORTED", null, Mono.empty())).then(Mono.error(tooLong()));
         }
         ServerHttpResponse response = answered(exchange, answer.headers().asHttpHeaders());
         EngineResultRewriter page = new EngineResultRewriter(this.settings.origin());
@@ -352,7 +373,9 @@ class SqlEndpointRelay {
                 // Recorded before the last bytes leave, so that the place is free when the client has them.
                 .concatWith(Mono.defer(() -> (page.nextPath() != null
                         ? this.queries.seen(running.reservation(), page.nextPath(), this.clock.instant())
-                        : over(running, page.errorName(), page.stopped() ? null : path)).then(Mono.empty())));
+                        : over(running, page.errorName(), page.stopped() ? null : path, page.refused()
+                        ? refusal(exchange, caller, running.warehouseId(), running.queryId()) : Mono.empty()))
+                        .then(Mono.empty())));
         // A client that stops reading keeps its connection, and what was read for it, no longer than an idle statement.
         return response.writeWith(body.filter(bytes -> bytes.length > 0).map(bytes -> response.bufferFactory().wrap(bytes)))
                 .timeout(this.settings.idleTimeout());
@@ -368,7 +391,7 @@ class SqlEndpointRelay {
 
     private Mono<Void> cancelled(ServerWebExchange exchange, Running running, String path, ClientResponse answer) {
         // A partial cancel stops a stage, the query goes on.
-        Mono<Void> over = path.contains("/partialCancel/") ? Mono.empty() : over(running, "USER_CANCELED", null);
+        Mono<Void> over = path.contains("/partialCancel/") ? Mono.empty() : over(running, "USER_CANCELED", null, Mono.empty());
         if (answer.statusCode().is4xxClientError()) {
             return answer.releaseBody().then(gone(running, path)).then(SqlEndpointFilter.notFound(exchange));
         }
@@ -384,9 +407,10 @@ class SqlEndpointRelay {
 
     /**
      * The trace of a statement: who, which engine, how long, how it ended. Never its text, never an address of a page.
-     * Once: a last page asked again ends nothing.
+     * Once: a last page asked again ends nothing. {@code line}, what the action log still has to say of this end, is
+     * written then, and only then.
      */
-    private Mono<Void> over(Running running, String errorName, String lastPage) {
+    private Mono<Void> over(Running running, String errorName, String lastPage, Mono<Void> line) {
         Instant now = this.clock.instant();
         Mono<Boolean> ended = lastPage == null ? this.queries.finished(running.reservation(), now)
                 : this.queries.answeredLast(running.reservation(), lastPage, now);
@@ -396,7 +420,7 @@ class SqlEndpointRelay {
                         running.queryId(), running.userId(), running.tenantId(), running.warehouseId(),
                         errorName == null ? "FINISHED" : errorName, Duration.between(running.started(), now).toMillis());
             }
-        }).then();
+        }).filter(Boolean::booleanValue).flatMap(first -> line);
     }
 
     /** Cancels on its engine a query nobody reads any more. */
@@ -437,9 +461,22 @@ class SqlEndpointRelay {
         return response;
     }
 
+    private static String ownQueryId() {
+        return "graal_" + UUID.randomUUID().toString().replace("-", "");
+    }
+
     private Mono<Void> failed(ServerWebExchange exchange, String errorName, String message) {
-        String id = "graal_" + UUID.randomUUID().toString().replace("-", "");
-        return failed(exchange, id, errorName, message);
+        return failed(exchange, ownQueryId(), errorName, message);
+    }
+
+    /** The line of a refusal; one that cannot be written does not fail the answer that says it. */
+    private Mono<Void> refusal(ServerWebExchange exchange, Caller caller, String warehouseId, String queryId) {
+        return Mono.defer(() -> this.journal.refused(exchange, caller, warehouseId, queryId))
+                .onErrorResume(e -> {
+                    log.error("SQL endpoint: the refusal of query {} to user {} was not written: {}", queryId, caller.userId(),
+                            e.toString());
+                    return Mono.empty();
+                });
     }
 
     private Mono<Void> failed(ServerWebExchange exchange, String queryId, String errorName, String message) {

@@ -99,6 +99,7 @@ final class EngineResultRewriter {
     private String queryId;
     private String nextPath;
     private String errorName;
+    private boolean refused;
 
     EngineResultRewriter(String publicOrigin) {
         this.publicOrigin = publicOrigin;
@@ -154,6 +155,11 @@ final class EngineResultRewriter {
 
     String errorName() {
         return this.errorName;
+    }
+
+    /** Whether the engine's own error in this page refuses a right. */
+    boolean refused() {
+        return this.refused;
     }
 
     /** Whether this page was ended before its end: its query is cancelled, and the engine has nothing more to say of it. */
@@ -311,6 +317,7 @@ final class EngineResultRewriter {
             this.generator.writeRawValue(TrinoMessages.stats(value).toString());
         } else {
             this.errorName = value.path("errorName").asString("");
+            this.refused = TrinoMessages.refused(value);
             this.generator.writeRawValue(TrinoMessages.error(value).toString());
         }
         this.captured = null;

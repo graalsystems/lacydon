@@ -551,6 +551,7 @@ class SqlEndpointContainersTest {
     @DisplayName("a right withdrawn between two pages stops the pages and the query on the engine")
     void rightWithdrawn() throws Exception {
         Map<String, String> who = Map.of("Authorization", basic(SqlEndpointHarness.CLEAR));
+        harness.refusals.clear();
         Answer page = firstData(a, who, "SELECT n, 'withdrawn-marker' FROM iceberg.t_1.big");
         String next = page.json().get("nextUri").asString();
         when(harness.rbac.hasPermission(any(Tenant.class), anyString(), anyString(), anyString())).thenReturn(reactor.core.publisher.Mono.just(false));
@@ -561,7 +562,9 @@ class SqlEndpointContainersTest {
         } finally {
             when(harness.rbac.hasPermission(any(Tenant.class), anyString(), anyString(), anyString())).thenReturn(reactor.core.publisher.Mono.just(true));
         }
+        assertThat(harness.refusals).containsExactly(List.of("clear", "dwh-1", page.json().path("id").asString()));
         assertThat(call("GET", next, who, null).status()).isEqualTo(404);
+        assertThat(harness.refusals).hasSize(1);
         awaitCanceled("withdrawn-marker");
     }
 
@@ -908,6 +911,35 @@ class SqlEndpointContainersTest {
         run(SqlEndpointHarness.U1, "DELETE FROM iceberg.t_1.orders", Map.of());
         assertThat(call("POST", url(a, "/v1/statement"), Map.of("Authorization", basic("wrong")), "SELECT 1").status()).isEqualTo(401);
         assertThat(harness.journal).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("a refusal of the engine is written once, before the answer is complete; a missing table is none")
+    void refusalsAreWrittenDown() {
+        harness.journal.clear();
+        harness.refusals.clear();
+        List<Answer> pages = run(SqlEndpointHarness.U1, "SELECT * FROM iceberg.t_1.private_stuff", Map.of());
+        assertThat(error(pages)).contains(TrinoMessages.DENIED);
+        String query = pages.getFirst().json().path("id").asString();
+        assertThat(harness.journal).containsExactly(List.of("u1", "dwh-1", query));
+        assertThat(harness.refusals).containsExactly(List.of("u1", "dwh-1", query));
+        // Its last page asked again is the same refusal.
+        String last = pages.get(pages.size() - 2).json().path("nextUri").asString();
+        assertThat(call("GET", last, Map.of("Authorization", basic(SqlEndpointHarness.U1)), null).status()).isEqualTo(200);
+        assertThat(harness.refusals).hasSize(1);
+
+        assertThat(error(run(SqlEndpointHarness.U1, "SELECT * FROM iceberg.t_1.nosuch", Map.of()))).contains(TrinoMessages.DENIED);
+        assertThat(error(run(SqlEndpointHarness.U1, "DELETE FROM iceberg.t_1.orders", Map.of()))).contains("only reads");
+        assertThat(data(run(SqlEndpointHarness.U1, "SELECT 1", Map.of()))).isEqualTo("[[1]]");
+        assertThat(harness.refusals).hasSize(1);
+
+        harness.journalDown = true;
+        try {
+            assertThat(error(run(SqlEndpointHarness.U1, "SELECT * FROM iceberg.t_1.private_stuff", Map.of())))
+                    .contains(TrinoMessages.DENIED);
+        } finally {
+            harness.journalDown = false;
+        }
     }
 
     @Test

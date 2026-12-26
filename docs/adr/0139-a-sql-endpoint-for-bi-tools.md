@@ -46,7 +46,10 @@ in a header, compressed when long.
    engine's own name.
 9. **A statement an engine takes leaves a line in the audit log**, before its answer leaves. The host is served before
    the security chain, so the filter that writes the log does not see it: the endpoint asks for the line. It is a read,
-   under the same setting as the others, and it holds the engine's identifier of the query, not its text.
+   under the same setting as the others, and it holds the engine's identifier of the query, not its text. A refusal
+   comes later, from the engine's analysis, or from the endpoint: it leaves a second line with the same reference,
+   `DENIED` and 403, written even when reads are not logged, once, before the answer is complete. A missing table is
+   not a refusal, although the reader is told the same words. A line that cannot be written does not fail the answer.
 
 ## What does not change
 

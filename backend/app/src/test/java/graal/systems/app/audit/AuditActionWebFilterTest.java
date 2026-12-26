@@ -332,4 +332,47 @@ class AuditActionWebFilterTest {
                 status(HttpStatus.OK), null);
         assertThat(port.recorded).isEmpty();
     }
+
+    @Test
+    @DisplayName("every refusal of rights is DENIED, whatever its code and status; a broken query is not")
+    void refusalsByWhatTheyAre() {
+        graal.systems.core.Error error = new graal.systems.core.Error();
+        error.setCode("SOME_CODE");
+        for (RuntimeException refusal : List.of(new graal.systems.core.ForbiddenException(error),
+                new graal.systems.core.RefusedException(error))) {
+            Port port = new Port(false);
+            MockServerWebExchange exchange = MockServerWebExchange.from(
+                    MockServerHttpRequest.post("/api/v1/datawarehouses/d1/queries"));
+            play(filter(port, false, new SimpleMeterRegistry()), exchange, agent(), e -> Mono.error(refusal), HttpStatus.BAD_REQUEST);
+            assertThat(port.recorded).singleElement().satisfies(line -> {
+                assertThat(line.result()).as(refusal.getClass().getSimpleName()).isEqualTo(AuditAction.DENIED);
+                assertThat(line.httpStatus()).isEqualTo(400);
+            });
+        }
+        Port port = new Port(false);
+        play(filter(port, false, new SimpleMeterRegistry()),
+                MockServerWebExchange.from(MockServerHttpRequest.post("/api/v1/datawarehouses/d1/queries")), agent(),
+                e -> Mono.error(new graal.systems.core.InternalException(error)), HttpStatus.BAD_REQUEST);
+        assertThat(port.recorded).singleElement().satisfies(line -> assertThat(line.result()).isEqualTo(AuditAction.ALLOWED));
+    }
+
+    @Test
+    @DisplayName("a refusal of the SQL endpoint is written whether reads are logged or not; a query taken is not")
+    void endpointRefusals() {
+        Port port = new Port(false);
+        AuditActionWebFilter filter = filter(port, false, new SimpleMeterRegistry());
+        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.post("/v1/statement"));
+        filter.lakeQuery(exchange, agent(), "dwh-1", "q1").block();
+        assertThat(port.recorded).isEmpty();
+        filter.lakeQueryRefused(exchange, agent(), "dwh-1", "q1").block();
+        assertThat(port.recorded).singleElement().satisfies(line -> {
+            assertThat(line.result()).isEqualTo(AuditAction.DENIED);
+            assertThat(line.httpStatus()).isEqualTo(403);
+            assertThat(line.action()).isEqualTo("/query/create");
+            assertThat(line.resourceType()).isEqualTo("datawarehouse");
+            assertThat(line.resourceId()).isEqualTo("dwh-1");
+            assertThat(line.externalRef()).isEqualTo("q1");
+            assertThat(line.kind()).isEqualTo(AuditAction.READ);
+        });
+    }
 }

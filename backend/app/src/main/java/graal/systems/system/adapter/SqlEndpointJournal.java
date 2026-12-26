@@ -24,4 +24,10 @@ public interface SqlEndpointJournal {
      * statement nor the password; a line that cannot be written never fails the query.
      */
     Mono<Void> taken(ServerWebExchange exchange, SqlEndpointAuthenticator.Caller caller, String dataWarehouseId, String queryId);
+
+    /**
+     * The endpoint or its engine has refused this person, which the answer says in a 200. Once for a query, before the
+     * answer is complete; {@code dataWarehouseId} is null when none was chosen yet. It never fails the answer either.
+     */
+    Mono<Void> refused(ServerWebExchange exchange, SqlEndpointAuthenticator.Caller caller, String dataWarehouseId, String queryId);
 }

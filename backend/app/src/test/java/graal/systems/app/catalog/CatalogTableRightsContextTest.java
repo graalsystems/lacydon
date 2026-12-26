@@ -231,6 +231,9 @@ class CatalogTableRightsContextTest extends FullContextTest {
             assertThat(refused.getResponseBody()).contains("DATAWAREHOUSE_TABLE_FORBIDDEN",
                     "You cannot read iceberg.ns." + name + ", or it does not exist");
         }
+        // A refusal in the action log too, though its code is not that of a missing permission.
+        assertThat(FullContext.queryString("select string_agg(distinct result || ' ' || http_status, ',') from s_iam.audit_action "
+                + "where path like '%/datawarehouses/" + warehouse + "/queries'")).isEqualTo("DENIED 403");
     }
 
     @Test

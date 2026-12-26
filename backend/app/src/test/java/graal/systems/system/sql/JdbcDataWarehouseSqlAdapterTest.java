@@ -51,6 +51,34 @@ class JdbcDataWarehouseSqlAdapterTest {
         assertThat(JdbcDataWarehouseSqlAdapter.namesOutside("Schema 'x' does not exist", "iceberg", null)).isFalse();
     }
 
+    @Test
+    @DisplayName("what is refused to the caller says so, under the code it has always had")
+    void refusalsSayWhatTheyAre() {
+        JdbcDataWarehouseSqlAdapter a = adapter("https://trino:8443");
+        graal.systems.system.DataWarehouse warehouse = new graal.systems.system.DataWarehouse();
+        warehouse.setId("dwh-1");
+        var denied = new java.sql.SQLException("Access Denied: Cannot insert into table iceberg.t_a.x");
+        assertThat(a.failure(warehouse, denied, null)).isInstanceOf(graal.systems.core.RefusedException.class)
+                .satisfies(e -> assertThat(((InternalException) e).getError().getCode()).isEqualTo("DATAWAREHOUSE_QUERY_FAILED"));
+        assertThat(a.failure(warehouse, denied, "t_a")).isInstanceOf(graal.systems.core.RefusedException.class);
+        assertThat(a.failure(warehouse, new java.sql.SQLException("Schema 't_b' does not exist"), "t_a"))
+                .isInstanceOf(graal.systems.core.RefusedException.class);
+        assertThat(a.failure(warehouse, new java.sql.SQLException("line 1:15: Failed analyzing stored view 'iceberg.t_a.v': "
+                + "Access Denied: Cannot select from columns [a] in table t"), null)).isInstanceOf(graal.systems.core.RefusedException.class);
+        // The words of the query, or of a database that did not take the account of the warehouse, refuse the caller nothing.
+        for (String said : List.of("line 1:1: mismatched input", "line 1:8: Cannot cast 'access denied' to INTEGER",
+                "line 1:8: Column 'Access Denied' cannot be resolved", "Access denied for user 'reader'@'10.0.0.7' (using password: YES)")) {
+            for (String schema : java.util.Arrays.asList(null, "t_a")) {
+                assertThat(a.failure(warehouse, new java.sql.SQLException(said), schema)).as(said)
+                        .isNotInstanceOf(graal.systems.core.RefusedException.class)
+                        .satisfies(e -> assertThat(((InternalException) e).getError().getCode()).isEqualTo("DATAWAREHOUSE_QUERY_FAILED"));
+            }
+        }
+        assertThatThrownBy(() -> JdbcDataWarehouseSqlAdapter.checkOutputOrigins(
+                List.of(new JdbcDataWarehouseSqlAdapter.ColumnOrigin("iceberg", "t_b", "x")), "iceberg", "t_a"))
+                .isInstanceOf(graal.systems.core.RefusedException.class);
+    }
+
     /** A mock connection that returns {@code rows} rows of one column, each worth {@code cell}. */
     private static java.sql.Connection oneColumn(String cell, int rows) throws Exception {
         java.sql.Connection c = org.mockito.Mockito.mock(java.sql.Connection.class);
@@ -129,7 +157,7 @@ class JdbcDataWarehouseSqlAdapterTest {
         for (String outside : List.of("iceberg.t_b.conso", "iceberg.information_schema.tables", "system.runtime.nodes", "iceberg.t_a_b.x")) {
             assertThatThrownBy(() -> JdbcDataWarehouseSqlAdapter.checkPlan(plan("iceberg.t_a.conso", outside), "iceberg", "t_a"))
                     .as(outside)
-                    .isInstanceOf(InternalException.class)
+                    .isInstanceOf(graal.systems.core.RefusedException.class)
                     .satisfies(e -> assertThat(((InternalException) e).getError().getCode()).isEqualTo("DATAWAREHOUSE_QUERY_FORBIDDEN"));
         }
         assertThatThrownBy(() -> JdbcDataWarehouseSqlAdapter.checkPlan(
@@ -144,7 +172,8 @@ class JdbcDataWarehouseSqlAdapterTest {
         assertThat(a.resolveTable(List.of("conso"), "t_a")).isEqualTo("conso");
         assertThat(a.resolveTable(List.of("t_a", "conso"), "t_a")).isEqualTo("conso");
         assertThat(a.resolveTable(List.of("iceberg", "t_a", "conso"), "t_a")).isEqualTo("conso");
-        assertThatThrownBy(() -> a.resolveTable(List.of("t_b", "conso"), "t_a")).isInstanceOf(InternalException.class);
+        assertThatThrownBy(() -> a.resolveTable(List.of("t_b", "conso"), "t_a"))
+                .isInstanceOf(graal.systems.core.RefusedException.class);
         assertThatThrownBy(() -> a.resolveTable(List.of("other", "t_a", "conso"), "t_a")).isInstanceOf(InternalException.class);
     }
 

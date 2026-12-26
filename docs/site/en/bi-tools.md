@@ -141,5 +141,8 @@ Each query that an engine takes is in the audit log, as a query of the console i
 which data warehouse, and the identifier of the query. The text of the query is not kept. If you turn off the log of
 reads, these lines stop too.
 
+A query refused to you (a table you may not read, a data warehouse that is no longer yours) adds a line marked
+`DENIED`, with the same identifier. It is written even when the log of reads is off.
+
 When the endpoint is on, every dedicated engine that reads the lake asks graal before each read. Restart the engines
 that were created before. The settings are `sqlEndpoint.*` in the chart, or `graal.lake.sql-endpoint.*` in graal-api.

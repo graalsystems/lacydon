@@ -105,6 +105,30 @@ final class SqlEndpointHarness implements AutoCloseable {
     final List<String> disabled = new java.util.concurrent.CopyOnWriteArrayList<>();
     /** The lines of the action log: person, data warehouse, query. */
     final List<List<String>> journal = new java.util.concurrent.CopyOnWriteArrayList<>();
+    /** The refusals written: person, data warehouse ("" before one is chosen), query. */
+    final List<List<String>> refusals = new java.util.concurrent.CopyOnWriteArrayList<>();
+    /** The log cannot be written. */
+    volatile boolean journalDown;
+
+    private graal.systems.system.adapter.SqlEndpointJournal journal() {
+        return new graal.systems.system.adapter.SqlEndpointJournal() {
+            @Override
+            public Mono<Void> taken(org.springframework.web.server.ServerWebExchange exchange,
+                                    graal.systems.system.adapter.SqlEndpointAuthenticator.Caller caller, String dataWarehouse,
+                                    String query) {
+                return Mono.fromRunnable(() -> SqlEndpointHarness.this.journal.add(List.of(caller.userId(), dataWarehouse, query)));
+            }
+
+            @Override
+            public Mono<Void> refused(org.springframework.web.server.ServerWebExchange exchange,
+                                      graal.systems.system.adapter.SqlEndpointAuthenticator.Caller caller, String dataWarehouse,
+                                      String query) {
+                return SqlEndpointHarness.this.journalDown ? Mono.error(new IllegalStateException("no database"))
+                        : Mono.fromRunnable(() -> SqlEndpointHarness.this.refusals.add(
+                        List.of(caller.userId(), dataWarehouse == null ? "" : dataWarehouse, query)));
+            }
+        };
+    }
     private final SelfSignedCertificate certificate;
     private final SslContextBuilder tls;
     private final GenericContainer<?> trino;
@@ -268,8 +292,7 @@ final class SqlEndpointHarness implements AutoCloseable {
                 : new SqlEngineAddresses.Address(
                 URI.create("https://localhost:" + (this.engineDown ? 1 : this.trino.getMappedPort(8443))), this.engineCertificate);
         SqlEndpointRelay relay = new SqlEndpointRelay(settings, manager, rows, accounts, this.rbac, this.queries,
-                (exchange, caller, dataWarehouse, query) -> Mono.fromRunnable(
-                        () -> this.journal.add(List.of(caller.userId(), dataWarehouse, query))),
+                journal(),
                 addresses, new EngineClient(), InstantSource.system());
         SqlEndpointFilter filter = new SqlEndpointFilter(settings, new SqlEndpointGate(authenticator(), settings, InstantSource.system()), relay, "483");
         var handler = WebHttpHandlerBuilder.webHandler(exchange -> {

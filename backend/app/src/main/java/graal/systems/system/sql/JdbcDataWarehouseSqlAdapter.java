@@ -15,6 +15,7 @@ import graal.systems.core.catalog.TableEngine;
 import graal.systems.core.net.DestinationPolicy;
 import graal.systems.core.FeatureDisabledException;
 import graal.systems.core.InternalException;
+import graal.systems.core.RefusedException;
 import graal.systems.core.Secret;
 import graal.systems.core.Tenant;
 import graal.systems.core.reactive.Blocking;
@@ -742,7 +743,7 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
      */
     static void checkPlan(String planJson, String catalog, String schema) {
         checkPlan(planJson, (c, s, t) -> catalog.equals(c) && schema.equals(s),
-                () -> forbidden("the query reads a table outside this data warehouse"));
+                () -> refused("the query reads a table outside this data warehouse"));
     }
 
     /** The same check under any rule on the tables read; {@code refusal}: what a table it rejects throws. */
@@ -792,7 +793,7 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
      */
     static void checkOutputOrigins(List<ColumnOrigin> origins, String catalog, String schema) {
         checkOutputOrigins(origins, (c, s, t) -> catalog.equals(c) && schema.equals(s),
-                () -> forbidden("the query reads a table outside this data warehouse"));
+                () -> refused("the query reads a table outside this data warehouse"));
     }
 
     static void checkOutputOrigins(List<ColumnOrigin> origins, TableRule rule, java.util.function.Supplier<RuntimeException> refusal) {
@@ -848,6 +849,11 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
         return new graal.systems.core.ForbiddenException(StandardErrorCodes.DATAWAREHOUSE_TABLE_FORBIDDEN.getError(table, advice));
     }
 
+    /** The same answer, for what is refused to this caller: the action log writes it down as a refusal. */
+    private static RuntimeException refused(String reason) {
+        return new RefusedException(StandardErrorCodes.DATAWAREHOUSE_QUERY_FORBIDDEN.getError(reason));
+    }
+
     private static RuntimeException forbidden(String reason) {
         return StandardErrorCodes.DATAWAREHOUSE_QUERY_FORBIDDEN.wrapAsException(reason);
     }
@@ -857,8 +863,7 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
         if (parts.isEmpty() || parts.size() > 3
                 || (parts.size() >= 2 && !parts.get(parts.size() - 2).equals(schema))
                 || (parts.size() == 3 && !parts.get(0).equals(this.trinoCatalog))) {
-            throw StandardErrorCodes.DATAWAREHOUSE_QUERY_FORBIDDEN.wrapAsException(
-                    "the table must belong to this data warehouse");
+            throw refused("the table must belong to this data warehouse");
         }
         return parts.get(parts.size() - 1);
     }
@@ -1090,7 +1095,7 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
         }
         if (message.contains("Access Denied")) {
             return Optional.of(LakeSession.parse(session).filter(s -> s.principal() == LakeSession.Principal.JOB).isPresent()
-                    ? forbidden("the access rules refuse this job a table or a column it reads")
+                    ? refused("the access rules refuse this job a table or a column it reads")
                     : unreadableTable());
         }
         if (StringUtils.containsAny(message, "OPA ", "policy server", "column mask", "row filter", "Column mask", "Row filter")) {
@@ -1440,6 +1445,13 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
     private static final java.util.regex.Pattern NAMED = java.util.regex.Pattern.compile(
             "(?i)\\b(schema|catalog|table|view)\\s+'([^']+)'");
 
+    private static final java.util.regex.Pattern QUOTED = java.util.regex.Pattern.compile("'[^']*'");
+
+    /** The engine refused, in its own words: what it quotes comes from the query, which may hold these as well. */
+    private static boolean denied(String message) {
+        return QUOTED.matcher(StringUtils.defaultString(message)).replaceAll("").contains("Access Denied");
+    }
+
     /**
      * Does the engine's error name a catalog or a schema OUTSIDE the warehouse? Trino fails on
      * the {@code EXPLAIN} BEFORE the plan check when the object does not exist, and its message
@@ -1450,7 +1462,7 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
         if (message == null || schema == null) {
             return false;
         }
-        if (StringUtils.containsIgnoreCase(message, "Access Denied")) {
+        if (denied(message)) {
             return true;
         }
         java.util.regex.Matcher m = NAMED.matcher(message);
@@ -1478,10 +1490,10 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
         return false;
     }
 
-    private RuntimeException failure(DataWarehouse dataWarehouse, SQLException e, String schema) {
+    RuntimeException failure(DataWarehouse dataWarehouse, SQLException e, String schema) {
         if (namesOutside(e.getMessage(), this.trinoCatalog, schema)) {
             log.debug("Query on data warehouse {} names an object outside its schema", dataWarehouse.getId(), e);
-            return forbidden("the query reads a table outside this data warehouse");
+            return refused("the query reads a table outside this data warehouse");
         }
         if (e instanceof SQLTimeoutException || StringUtils.containsIgnoreCase(e.getMessage(), "exceeded maximum time limit")
                 || StringUtils.containsIgnoreCase(e.getMessage(), "Query exceeded")) {
@@ -1494,6 +1506,9 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
             return unavailable(dataWarehouse, e);
         }
         log.debug("Query failed on data warehouse {}", dataWarehouse.getId(), e);
+        if (denied(e.getMessage())) {
+            return new RefusedException(StandardErrorCodes.DATAWAREHOUSE_QUERY_FAILED.getError(cleanMessage(e)));
+        }
         return StandardErrorCodes.DATAWAREHOUSE_QUERY_FAILED.wrapAsException(cleanMessage(e));
     }
 

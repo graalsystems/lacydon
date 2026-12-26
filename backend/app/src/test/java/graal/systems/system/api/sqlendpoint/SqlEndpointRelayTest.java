@@ -13,6 +13,7 @@ import graal.systems.core.Tenant;
 import graal.systems.security.rbac.CallerIdentity;
 import graal.systems.security.rbac.RbacService;
 import graal.systems.system.DataWarehouse;
+import graal.systems.system.adapter.SqlEndpointJournal;
 import graal.systems.system.adapter.DataWarehouseRepositoryAdapter;
 import graal.systems.system.adapter.EngineWriterCredentialsAdapter;
 import graal.systems.system.adapter.SqlEndpointAuthenticator.Caller;
@@ -20,6 +21,7 @@ import graal.systems.system.adapter.SqlEndpointQueryRepositoryAdapter;
 import graal.systems.system.port.DataWarehouseManagerInputPort;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.web.server.ServerWebExchange;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -160,6 +162,8 @@ class SqlEndpointRelayTest {
     private final Places places = new Places();
     private final List<String> journal = new CopyOnWriteArrayList<>();
     private Mono<Void> journalled = Mono.empty();
+    private final List<String> refusals = new CopyOnWriteArrayList<>();
+    private final RbacService rbac = mock(RbacService.class);
     private final SqlEndpointRelay relay = relay();
     private final Caller caller = caller();
 
@@ -174,15 +178,25 @@ class SqlEndpointRelayTest {
         EngineWriterCredentialsAdapter accounts = mock(EngineWriterCredentialsAdapter.class);
         when(accounts.readerUser()).thenReturn("graal_reader");
         when(accounts.readerPasswords(any(), anyString())).thenReturn(Mono.just(List.of("xxxxxxxx")));
-        RbacService rbac = mock(RbacService.class);
         when(rbac.callerIdentity()).thenReturn(Mono.just(new CallerIdentity("user", "u1", false, false)));
         when(rbac.hasPermission(any(Tenant.class), anyString(), anyString(), anyString())).thenReturn(Mono.just(true));
         return new SqlEndpointRelay(new SqlEndpointSettings(true, "sql.example.org", LIMIT, 50, Duration.ofHours(1), Duration.ofMinutes(5),
                 Duration.ofSeconds(30), 20), warehouses, repository, accounts, rbac, this.places,
-                (exchange, who, warehouseId, queryId) -> Mono.defer(() -> {
-                    this.journal.add(who.userId() + " " + warehouseId + " " + queryId);
-                    return this.journalled;
-                }),
+                new SqlEndpointJournal() {
+                    @Override
+                    public Mono<Void> taken(ServerWebExchange exchange, Caller who, String warehouseId, String queryId) {
+                        return Mono.defer(() -> {
+                            SqlEndpointRelayTest.this.journal.add(who.userId() + " " + warehouseId + " " + queryId);
+                            return SqlEndpointRelayTest.this.journalled;
+                        });
+                    }
+
+                    @Override
+                    public Mono<Void> refused(ServerWebExchange exchange, Caller who, String warehouseId, String queryId) {
+                        return Mono.fromRunnable(() -> SqlEndpointRelayTest.this.refusals.add(
+                                who.userId() + " " + warehouseId + " " + queryId));
+                    }
+                },
                 any -> new SqlEngineAddresses.Address(URI.create("https://engine:8443"), "certificate"), this.engine, InstantSource.system());
     }
 
@@ -233,6 +247,30 @@ class SqlEndpointRelayTest {
 
     private static JsonNode json(MockServerWebExchange exchange) {
         return JSON.readTree(exchange.getResponse().getBodyAsString().block(Duration.ofSeconds(10)));
+    }
+
+    @Test
+    @DisplayName("a refusal already in the engine's first answer is written too, once")
+    void refusedInTheFirstAnswer() {
+        Request request = taken(0);
+        this.engine.taken.get(0).tryEmitValue(Engine.json("{\"id\":\"" + Engine.query(0) + "\",\"stats\":{\"state\":\"FAILED\"},"
+                + "\"error\":{\"errorName\":\"PERMISSION_DENIED\",\"message\":\"Access Denied: no\"}}")).orThrow();
+        await().until(() -> request.connection().isDisposed());
+        assertThat(this.refusals).containsExactly("u1 dwh-1 " + Engine.query(0));
+    }
+
+    @Test
+    @DisplayName("an account that cannot read the lake is refused, and the refusal is written under the answer's own name")
+    void refusedBeforeAnyEngine() {
+        when(this.rbac.callerIdentity()).thenReturn(Mono.just(new CallerIdentity("identity", "u1", false, false)));
+        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.post("https://sql.example.org/v1/statement"));
+        this.relay.statement(exchange, this.caller, "SELECT 1").block(Duration.ofSeconds(30));
+
+        String body = exchange.getResponse().getBodyAsString().block(Duration.ofSeconds(30));
+        assertThat(body).contains("PERMISSION_DENIED");
+        String query = graal.systems.system.lake.LakeEngineFixture.JSON.readTree(body).path("id").asString();
+        assertThat(this.refusals).containsExactly("u1 null " + query);
+        assertThat(this.journal).isEmpty();
     }
 
     @Test

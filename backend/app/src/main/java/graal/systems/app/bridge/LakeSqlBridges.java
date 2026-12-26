@@ -17,6 +17,7 @@ import graal.systems.system.adapter.SqlEndpointJournal;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
 /**
@@ -42,7 +43,18 @@ public class LakeSqlBridges {
     /** A query of a BI tool is in the action log, where a query of the console already is. */
     @Bean
     public SqlEndpointJournal sqlEndpointJournal(AuditActionWebFilter actions) {
-        return (exchange, caller, dataWarehouseId, queryId) ->
-                actions.lakeQuery(exchange, caller.authentication(), dataWarehouseId, queryId);
+        return new SqlEndpointJournal() {
+            @Override
+            public Mono<Void> taken(ServerWebExchange exchange, SqlEndpointAuthenticator.Caller caller,
+                                    String dataWarehouseId, String queryId) {
+                return actions.lakeQuery(exchange, caller.authentication(), dataWarehouseId, queryId);
+            }
+
+            @Override
+            public Mono<Void> refused(ServerWebExchange exchange, SqlEndpointAuthenticator.Caller caller,
+                                      String dataWarehouseId, String queryId) {
+                return actions.lakeQueryRefused(exchange, caller.authentication(), dataWarehouseId, queryId);
+            }
+        };
     }
 }

@@ -11,8 +11,10 @@ package graal.systems.app.audit;
 
 import graal.systems.app.disabled.ContractOperations;
 import graal.systems.app.telemetry.RequestIdWebFilter;
+import graal.systems.core.ForbiddenException;
 import graal.systems.core.InternalAuthentication;
 import graal.systems.core.InternalException;
+import graal.systems.core.RefusedException;
 import graal.systems.core.SignatureAuthenticationToken;
 import graal.systems.core.date.InstantFactory;
 import graal.systems.iam.AuditAction;
@@ -228,6 +230,8 @@ public class AuditActionWebFilter implements WebFilter, Ordered {
     private static boolean isRefusal(Throwable error) {
         return error instanceof InternalException internal && internal.getError() != null
                 && "UNAUTHORIZED".equals(internal.getError().getCode())
+                // Refused with a code that says which refusal it is.
+                || error instanceof ForbiddenException || error instanceof RefusedException
                 || error instanceof org.springframework.security.access.AccessDeniedException;
     }
 
@@ -266,8 +270,21 @@ public class AuditActionWebFilter implements WebFilter, Ordered {
      * the query, never its text.
      */
     public Mono<Void> lakeQuery(ServerWebExchange exchange, Authentication caller, String dataWarehouseId, String queryId) {
-        AuditAction line = this.journalReads
-                ? build(exchange.getRequest(), caller, 200, null, null, RequestIdWebFilter.requestId(exchange)) : null;
+        return this.journalReads ? lakeLine(exchange, caller, 200, null, dataWarehouseId, queryId) : Mono.empty();
+    }
+
+    /**
+     * A refusal of that endpoint, which answers it in the body of a 200: written as a refusal of the API, whether reads
+     * are logged or not. The data warehouse is absent when the refusal comes before one is chosen.
+     */
+    public Mono<Void> lakeQueryRefused(ServerWebExchange exchange, Authentication caller, String dataWarehouseId,
+                                       String queryId) {
+        return lakeLine(exchange, caller, 403, new AuditTrail.Denial(null, null, null), dataWarehouseId, queryId);
+    }
+
+    private Mono<Void> lakeLine(ServerWebExchange exchange, Authentication caller, int status, AuditTrail.Denial denial,
+                                String dataWarehouseId, String queryId) {
+        AuditAction line = build(exchange.getRequest(), caller, status, denial, null, RequestIdWebFilter.requestId(exchange));
         return line == null ? Mono.empty() : submit(line.toBuilder()
                 .action("/query/create")
                 .resourceType("datawarehouse")
