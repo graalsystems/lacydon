@@ -17,6 +17,7 @@ export const personalTokensEn: DeepStrings<typeof personalTokensFr> = {
   done: 'I have copied the token',
   empty: 'No token.',
   endsWith: 'ends with {{last4}}',
+  id: 'id {{id}}',
   dates: 'Created {{created}} · expires {{expires}} · last used: {{used}}',
   never: 'never',
   states: { active: 'Active', expired: 'Expired', revoked: 'Revoked' },

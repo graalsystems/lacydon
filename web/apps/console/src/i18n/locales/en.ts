@@ -18,6 +18,7 @@ import { resourceUsageEn } from './usage.en';
 import { filePreviewEn } from './file-preview.en';
 import { orchestrationEn } from './orchestration.en';
 import { referencesEn } from './references.en';
+import { resourceTypesEn } from './resource-types.en';
 import { workflowEditorEn } from './workflow-editor.en';
 import { alertsEn } from './alerts.en';
 import { managedWarehouseEn } from './managed-warehouses.en';
@@ -2103,6 +2104,10 @@ export const en: DeepStrings<typeof fr> = {
       scopeNote: 'This screen covers sign-ins. The actions of humans and agents are in the audit trail.',
     },
     auditActions: {
+      personalToken: 'personal token',
+      personalTokenId: 'personal token {{id}}',
+      engineQuery: 'Engine query',
+      externalRef: 'External reference',
       title: 'Audit trail',
       subtitle: 'The actions taken in the {{tenant}} organisation — by humans and by agents.',
       scopeNote:
@@ -3139,6 +3144,7 @@ export const en: DeepStrings<typeof fr> = {
   filePreview: filePreviewEn,
   // 2026-11-04 — references between objects (name + link): `references.en.ts`.
   references: referencesEn,
+  resourceTypes: resourceTypesEn,
   // 2026-11-05 — connections bound to a job (ADR 0109): `bindings.en.ts`.
   connectionBindings: connectionBindingsEn,
   projectContents: projectContentsEn,

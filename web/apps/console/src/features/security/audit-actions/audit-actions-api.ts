@@ -47,6 +47,8 @@ export type ContractAuditAction = {
   ip?: string;
   actor?: AuditActor;
   kind?: AuditKind;
+  /** The caller's own reference; on `/query/create`, the engine's id of the query. */
+  external_ref?: string;
 };
 
 /** The SERVER-side filters of the operation (all optional). */

@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { formatDate } from '@/features/data/format';
 import { ConfirmDialog } from '@/features/security/confirm-dialog';
+import { tokenIdStart } from './token-id';
 import { personalTokenFailure, tokenState, type PersonalToken } from './personal-tokens-api';
 
 /** The list on screen is the last one that could be read: said above it, without taking it away. */
@@ -70,6 +71,9 @@ export function TokenList({
                 <p className="flex flex-wrap items-center gap-2 text-control text-foreground">
                   <span className="font-medium break-all">{token.name}</span>
                   <Badge variant="secondary">{t(`personalTokens.states.${state}`)}</Badge>
+                  <span className="font-mono text-2xs text-muted-foreground" data-testid="personal-token-id">
+                    {t('personalTokens.id', { id: tokenIdStart(token.id) })}
+                  </span>
                   {token.last_four && (
                     <span className="font-mono text-2xs text-muted-foreground">
                       {t('personalTokens.endsWith', { last4: token.last_four })}

@@ -162,6 +162,30 @@ function seed(): ContractAuditAction[] {
       kind: template.method === 'GET' || template.method === 'HEAD' ? 'READ' : 'WRITE',
     });
   }
+  // Three of the newest human lines: a query through the SQL endpoint with a personal token (ADR 0139), one
+  // written before the token id was kept, and a route whose type has no page in the console.
+  const lakeQuery = {
+    action: '/query/create',
+    method: 'POST',
+    path: '/v1/statement',
+    resource_type: 'datawarehouse',
+    kind: 'READ' as const,
+  };
+  Object.assign(lines[2]!, lakeQuery, {
+    operation_id: undefined,
+    resource_id: 'dwh_conso',
+    azp: 'personal-token:pt_1',
+    external_ref: '20261225_235341_00042_k7m2q',
+  });
+  Object.assign(lines[5]!, lakeQuery, { operation_id: undefined, azp: 'personal-token' });
+  Object.assign(lines[8]!, {
+    action: '/follower/read',
+    operation_id: 'get_project_followers',
+    method: 'GET',
+    resource_type: 'follower',
+    resource_id: undefined,
+    kind: 'READ' as const,
+  });
   return lines;
 }
 

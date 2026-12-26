@@ -51,7 +51,7 @@ const NAME =
 /** Whatever is given as a permission, even with a verb nobody thought of. */
 const GIVEN = /\bpermission(?:=\{?|:)\s*['"`](\/[^'"`]*)['"`]/gu;
 /** The audit log names what was DONE (`action: '/job/create'`): not a permission. */
-const AUDITED = /\baction:\s*['"`][^'"`]*['"`]/gu;
+const AUDITED = /\baction(?::| ===)\s*['"`][^'"`]*['"`]/gu;
 
 /** A computed name (`/${resource.type}/grant`) cannot be read from the source: it is left to its own tests. */
 const known = (name: string): boolean =>

@@ -14,6 +14,7 @@ export const personalTokensFr = {
   done: 'J’ai copié le jeton',
   empty: 'Aucun jeton.',
   endsWith: 'se termine par {{last4}}',
+  id: 'identifiant {{id}}',
   dates: 'Créé le {{created}} · expire le {{expires}} · dernier usage : {{used}}',
   never: 'jamais',
   states: { active: 'Actif', expired: 'Expiré', revoked: 'Révoqué' },

@@ -2,11 +2,12 @@
 import { useTranslation } from 'react-i18next';
 import { EntityRef } from './entity-ref';
 import { referenceKindOf } from './reference-kinds';
+import { resourceTypeLabel } from './resource-type-label';
 
 /**
  * A resource named by its RBAC TYPE and its id (`resource_type` + `resource_id` of an
  * assignment, an audit row, a ticket): "Job · job-name", link included. A type with no
- * page in the console (`tenant`, `catalog`…) keeps its raw label and the id as is.
+ * page in the console (`tenant`, `catalog`…) is named by `resourceTypeLabel` and keeps the id as is.
  */
 export function ResourceRef({
   tenantId,
@@ -24,9 +25,9 @@ export function ResourceRef({
   const kind = referenceKindOf(type);
   if (!kind)
     return (
-      <span className="font-mono text-xs">
-        {type}
-        {id ? ` · ${id}` : ''}
+      <span className="text-xs">
+        <span className="text-muted-foreground">{resourceTypeLabel(t, type)}</span>
+        {id && <span className="font-mono"> · {id}</span>}
       </span>
     );
   return (

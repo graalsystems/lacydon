@@ -21,6 +21,7 @@ import { resourceUsageFr } from './usage.fr';
 import { filePreviewFr } from './file-preview.fr';
 import { orchestrationFr } from './orchestration.fr';
 import { referencesFr } from './references.fr';
+import { resourceTypesFr } from './resource-types.fr';
 import { workflowEditorFr } from './workflow-editor.fr';
 import { alertsFr } from './alerts.fr';
 import { managedWarehouseFr } from './managed-warehouses.fr';
@@ -2151,6 +2152,10 @@ export const fr = {
         'Cet écran couvre les connexions. Les actions des humains et des agents sont dans le journal d’audit.',
     },
     auditActions: {
+      personalToken: 'jeton personnel',
+      personalTokenId: 'jeton personnel {{id}}',
+      engineQuery: 'Requête du moteur',
+      externalRef: 'Référence externe',
       title: 'Journal d’audit',
       subtitle: 'Les actions menées dans l’organisation {{tenant}} — par des humains et par des agents.',
       scopeNote:
@@ -3220,6 +3225,7 @@ export const fr = {
   filePreview: filePreviewFr,
   // 2026-11-04 — references between objects (name + link): `references.fr.ts`.
   references: referencesFr,
+  resourceTypes: resourceTypesFr,
   // 2026-11-05 — connections bound to a job (ADR 0109): `bindings.fr.ts`.
   connectionBindings: connectionBindingsFr,
   // 2026-11-06 — project contents, project color, attachment of secrets: `project-overview.fr.ts`.
