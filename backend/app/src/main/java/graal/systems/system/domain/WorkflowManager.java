@@ -337,10 +337,16 @@ public class WorkflowManager implements WorkflowManagerInputPort {
 
     @Override
     public Mono<WorkflowRun> updateRun(Tenant tenant, Workflow workflow, WorkflowRun oldWorkflowRun, WorkflowRun newWorkflowRun) {
-        return this.rbacService.doIfAnyPermissions(tenant, List.of(
+        List<Scope> accepted = new java.util.ArrayList<>(List.of(
                 Scope.of(CommonActions.WORKFLOW, workflow.getId(), CommonActions.WORKFLOW_EDIT),
-                Scope.of(CommonActions.PROJECT, workflow.getProjectId(), CommonActions.WORKFLOW_DELETE)
-        ), internalUpdateRun(tenant, workflow, oldWorkflowRun, newWorkflowRun));
+                Scope.of(CommonActions.PROJECT, workflow.getProjectId(), CommonActions.WORKFLOW_DELETE)));
+        // Asked before internalUpdateRun, which changes the new run.
+        if (JobManager.onlyCancels(oldWorkflowRun, newWorkflowRun)) {
+            accepted.add(Scope.of(CommonActions.WORKFLOW, workflow.getId(), CommonActions.RUN_CANCEL));
+            accepted.add(Scope.of(CommonActions.PROJECT, workflow.getProjectId(), CommonActions.RUN_CANCEL));
+        }
+        return this.rbacService.doIfAnyPermissions(tenant, accepted,
+                internalUpdateRun(tenant, workflow, oldWorkflowRun, newWorkflowRun));
     }
 
     private Mono<WorkflowRun> internalUpdateRun(Tenant tenant, Workflow workflow, WorkflowRun oldWorkflowRun, WorkflowRun newWorkflowRun) {

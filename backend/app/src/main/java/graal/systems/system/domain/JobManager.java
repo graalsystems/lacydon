@@ -422,11 +422,34 @@ public class JobManager implements JobManagerInputPort {
 
     @Override
     public Mono<JobRun> updateRun(Tenant tenant, Job job, JobRun oldJobRun, JobRun newJobRun) {
-        return this.rbacService.doIfAnyPermissions(tenant, List.of(
+        List<Scope> accepted = new java.util.ArrayList<>(List.of(
                 Scope.of(CommonActions.JOB, job.getId(), CommonActions.JOB_EDIT),
-                Scope.of(CommonActions.PROJECT, job.getProjectId(), CommonActions.JOB_DELETE)
-        ), UserLabels.verify(newJobRun.getMetadata(), StandardErrorCodes.JOB_INVALID)
+                Scope.of(CommonActions.PROJECT, job.getProjectId(), CommonActions.JOB_DELETE)));
+        // Asked before anything completes or changes the new run.
+        if (onlyCancels(oldJobRun, newJobRun)) {
+            accepted.add(Scope.of(CommonActions.JOB, job.getId(), CommonActions.RUN_CANCEL));
+            accepted.add(Scope.of(CommonActions.PROJECT, job.getProjectId(), CommonActions.RUN_CANCEL));
+        }
+        return this.rbacService.doIfAnyPermissions(tenant, accepted, UserLabels.verify(newJobRun.getMetadata(), StandardErrorCodes.JOB_INVALID)
                 .then(Mono.defer(() -> internalUpdateRun(tenant, job, oldJobRun, newJobRun))));
+    }
+
+    private static final tools.jackson.databind.json.JsonMapper RUN_DOCUMENTS =
+            tools.jackson.databind.json.JsonMapper.builder().build();
+
+    /**
+     * True when {@code after} is the run {@code before}, not yet finished, with its status turned into "killed" and
+     * nothing else: all that {@code /run/cancel} allows. The two are compared whole, as the JSON a PATCH works on, so
+     * that a field added to a run is compared too.
+     */
+    static boolean onlyCancels(Object before, Object after) {
+        var expected = (tools.jackson.databind.node.ObjectNode) RUN_DOCUMENTS.readTree(RUN_DOCUMENTS.writeValueAsString(before));
+        String status = expected.path("status").asString(null);
+        if (status == null || graal.systems.system.RunStatuses.isTerminal(status)) {
+            return false;
+        }
+        expected.put("status", KILLED);
+        return expected.equals(RUN_DOCUMENTS.readTree(RUN_DOCUMENTS.writeValueAsString(after)));
     }
 
     static final String KILLED = "killed";

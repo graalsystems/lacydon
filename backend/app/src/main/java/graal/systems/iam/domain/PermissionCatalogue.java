@@ -46,7 +46,7 @@ public final class PermissionCatalogue {
         Map<String, String> actions = new LinkedHashMap<>();
         actions.put("project", "create read edit delete grant");
         actions.put("job", "read edit delete grant");
-        actions.put("run", "create read delete");
+        actions.put("run", "create read cancel delete");
         actions.put("workflow", "create read edit delete grant");
         actions.put("workspace", "create read edit delete grant");
         actions.put("experiment", "create read edit delete grant");

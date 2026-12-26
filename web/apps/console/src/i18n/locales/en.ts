@@ -2015,6 +2015,7 @@ export const en: DeepStrings<typeof fr> = {
         read: 'Read',
         edit: 'Edit',
         delete: 'Delete',
+        cancel: 'Cancel',
         grant: 'Manage access',
         use: 'Use',
         write: 'Write',

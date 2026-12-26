@@ -264,4 +264,138 @@ class ProjectRightsToldContextTest extends FullContextTest {
         assertThat(told("contrib", "job", "ph-job-contrib"))
                 .contains("/job/edit", "/job/delete", "/run/create", "/run/cancel").doesNotContain("/job/grant", "/job/*", "/*");
     }
+
+    // --- cancelling ----------------------------------------------------------------------------
+
+    private static final MediaType PATCH = MediaType.parseMediaType("application/json-patch+json");
+
+    private static final String KILL = "{\"op\":\"replace\",\"path\":\"/status\",\"value\":\"killed\"}";
+
+    /** A custom role that reads and cancels: nothing in it edits or deletes. */
+    private static void cancelRole() {
+        FullContext.sql("insert into s_iam.role(id, type, name, description, created, updated, metadata) values "
+                + "('ph-role-cancel', 'custom', 'ph cancel', 'test', now(), now(), '{}')");
+        for (String permission : List.of("/project/read", "/job/read", "/workflow/read", "/run/read", "/run/cancel")) {
+            FullContext.sql("insert into s_iam.permission(id, role_id, permission) values ('ph-perm-cancel" + permission.replace('/', '-')
+                    + "', 'ph-role-cancel', '" + permission + "')");
+        }
+    }
+
+    /** A member with a job, a workflow and their runs; the runs carry what a PATCH could rewrite. */
+    private static void canceller(String who) {
+        member(who);
+        resources(who);
+        for (String table : List.of("run", "workflow_run")) {
+            FullContext.sql("update s_system." + table + " set metadata = '{\"note\":\"kept\",\"attempt\":3,\"flag\":true}', "
+                    + "parameters = '[\"a=1\"]' where id in ('ph-run-" + who + "', 'ph-wfrun-" + who + "')");
+        }
+        // No cluster behind the test infrastructure: a run that is on none is cancelled for good, not just accepted.
+        FullContext.sql("update s_system.run set started_at = now(), infrastructure_id = null where id = 'ph-run-" + who + "'",
+                // Not "running": the engine fails a running run of a workflow that has no step, between two requests.
+                "update s_system.workflow_run set status = 'pending' where id = 'ph-wfrun-" + who + "'");
+    }
+
+    private static String row(String table, String id) {
+        return FullContext.queryString("select concat_ws('|', status, name, description, owner, metadata::text, parameters::text, "
+                + "updated::text) from s_system." + table + " where id = '" + id + "'");
+    }
+
+    private int patchRun(String who, String type, String resource, String run, String... operations) {
+        boolean job = type.equals("job");
+        return call(HttpMethod.PATCH, who, (job ? "/jobs/ph-job-" : "/workflows/ph-wf-") + resource + "/runs/"
+                + (job ? "ph-run-" : "ph-wfrun-") + run, job ? "jobrun" : "workflowrun", PATCH,
+                "[" + String.join(",", operations) + "]").getStatus().value();
+    }
+
+    private static String replace(String path, String value) {
+        return "{\"op\":\"replace\",\"path\":\"" + path + "\",\"value\":" + value + "}";
+    }
+
+    private void cancelsAndNothingElse(String who, String type) {
+        String table = type.equals("job") ? "run" : "workflow_run";
+        String id = (type.equals("job") ? "ph-run-" : "ph-wfrun-") + who;
+        String before = row(table, id);
+        Map<String, List<String>> rewrites = new LinkedHashMap<>();
+        rewrites.put("renamed as well", List.of(KILL, replace("/name", "\"mine\"")));
+        rewrites.put("described as well", List.of(replace("/description", "\"mine\""), KILL));
+        rewrites.put("a metadata added", List.of(KILL, "{\"op\":\"add\",\"path\":\"/metadata/extra\",\"value\":\"x\"}"));
+        rewrites.put("a metadata removed", List.of(KILL, "{\"op\":\"remove\",\"path\":\"/metadata/note\"}"));
+        rewrites.put("a metadata changed", List.of(KILL, replace("/metadata/attempt", "4")));
+        rewrites.put("a parameter added", List.of(KILL, "{\"op\":\"add\",\"path\":\"/parameters/-\",\"value\":\"b=2\"}"));
+        rewrites.put("another owner", List.of(KILL, replace("/owner", "\"ph-" + who + "\"")));
+        rewrites.put("only renamed", List.of(replace("/name", "\"mine\"")));
+        rewrites.put("nothing", List.of());
+        for (String status : List.of("complete", "failed", "cancelled", "KILLED", "running")) {
+            rewrites.put("status " + status, List.of(replace("/status", "\"" + status + "\"")));
+        }
+        rewrites.forEach((what, operations) -> {
+            assertThat(patchRun(who, type, who, who, operations.toArray(String[]::new))).as("%s, %s", type, what).isEqualTo(403);
+            assertThat(row(table, id)).as("%s, %s", type, what).isEqualTo(before);
+        });
+        assertThat(patchRun(who, type, who, who, KILL)).as(type).isEqualTo(200);
+        assertThat(row(table, id)).startsWith("killed|ph-run|d|c7-user-a|").contains("kept");
+    }
+
+    @Test
+    @Timeout(120)
+    @DisplayName("/run/cancel held on the project cancels a run, and changes nothing else of it")
+    void cancelRightOnTheProject() {
+        cancelRole();
+        canceller("canceller");
+        assign("canceller", "ph-role-cancel", "project", PROJECT);
+        for (String type : List.of("job", "workflow")) {
+            String id = (type.equals("job") ? "ph-job-" : "ph-wf-") + "canceller";
+            assertThat(told("canceller", type, id)).contains("/run/cancel")
+                    .doesNotContain("/" + type + "/edit", "/" + type + "/delete", "/run/delete", "/run/create");
+            cancelsAndNothingElse("canceller", type);
+        }
+        // What the API does with every other action is what is told.
+        FullContext.sql("update s_system.run set status = 'running' where id = 'ph-run-canceller'",
+                "update s_system.workflow_run set status = 'pending' where id = 'ph-wfrun-canceller'");
+        agrees("canceller", "job", "ph-job-canceller");
+        agrees("canceller", "workflow", "ph-wf-canceller");
+    }
+
+    @Test
+    @Timeout(120)
+    @DisplayName("/run/cancel held on one job or workflow cancels its runs, not those of another")
+    void cancelRightOnTheResource() {
+        cancelRole();
+        canceller("one");
+        canceller("other");
+        assign("one", SHIPPED.get("reader"), "project", PROJECT);
+        assign("one", "ph-role-cancel", "job", "ph-job-one");
+        assign("one", "ph-role-cancel", "workflow", "ph-wf-one");
+        for (String type : List.of("job", "workflow")) {
+            String table = type.equals("job") ? "run" : "workflow_run";
+            String foreign = (type.equals("job") ? "ph-run-" : "ph-wfrun-") + "other";
+            String before = row(table, foreign);
+            assertThat(patchRun("one", type, "other", "other", KILL)).as(type).isEqualTo(403);
+            assertThat(patchRun("one", type, "one", "other", KILL)).as(type).isEqualTo(404);
+            assertThat(row(table, foreign)).as(type).isEqualTo(before);
+            cancelsAndNothingElse("one", type);
+        }
+    }
+
+    @Test
+    @Timeout(120)
+    @DisplayName("/run/cancel does not touch a finished run, and a reader cancels nothing")
+    void nothingToCancel() {
+        cancelRole();
+        canceller("canceller");
+        assign("canceller", "ph-role-cancel", "project", PROJECT);
+        for (String type : List.of("job", "workflow")) {
+            String table = type.equals("job") ? "run" : "workflow_run";
+            String id = (type.equals("job") ? "ph-run-" : "ph-wfrun-") + "canceller";
+            String running = row(table, id);
+            assertThat(patchRun("reader", type, "canceller", "canceller", KILL)).as(type).isEqualTo(403);
+            assertThat(row(table, id)).isEqualTo(running);
+            for (String status : List.of("complete", "failed", "killed")) {
+                FullContext.sql("update s_system." + table + " set status = '" + status + "' where id = '" + id + "'");
+                String finished = row(table, id);
+                assertThat(patchRun("canceller", type, "canceller", "canceller", KILL)).as("%s %s", type, status).isEqualTo(403);
+                assertThat(row(table, id)).isEqualTo(finished);
+            }
+        }
+    }
 }

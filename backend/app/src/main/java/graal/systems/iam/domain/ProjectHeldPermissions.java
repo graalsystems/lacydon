@@ -47,7 +47,9 @@ final class ProjectHeldPermissions {
                     same(RUN_CREATE),
                     same(RUN_READ),
                     same(RUN_DELETE),
-                    // Cancelling is not asked as such: updateRun takes /job/edit on the job or /job/delete on the project.
+                    // updateRun takes /run/cancel for a cancellation alone, and /job/edit on the job or /job/delete on
+                    // the project for any change.
+                    same(RUN_CANCEL),
                     from(RUN_CANCEL, JOB_DELETE),
                     new Accepted(RUN_CANCEL, JOB_EDIT, false)),
             WORKFLOW, List.of(
@@ -57,6 +59,7 @@ final class ProjectHeldPermissions {
                     same(RUN_CREATE),
                     same(RUN_READ),
                     same(RUN_DELETE),
+                    same(RUN_CANCEL),
                     from(RUN_CANCEL, WORKFLOW_DELETE),
                     new Accepted(RUN_CANCEL, WORKFLOW_EDIT, false)),
             EXPERIMENT, List.of(same(EXPERIMENT_READ), same(EXPERIMENT_EDIT), same(EXPERIMENT_DELETE)),

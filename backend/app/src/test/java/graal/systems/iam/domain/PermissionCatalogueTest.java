@@ -47,6 +47,12 @@ class PermissionCatalogueTest {
     }
 
     @Test
+    @DisplayName("a custom role can carry the right to cancel a run")
+    void cancellingCanBeGranted() {
+        assertThat(PermissionCatalogue.permissions()).contains("/run/cancel");
+    }
+
+    @Test
     @DisplayName("no offered permission writes a group, an identity provider, a role or the tenant")
     void noOtherDoorToAdministration() {
         assertThat(PermissionCatalogue.permissions())

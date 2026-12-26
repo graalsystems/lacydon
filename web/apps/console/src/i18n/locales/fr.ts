@@ -2049,6 +2049,7 @@ export const fr = {
         read: 'Lire',
         edit: 'Modifier',
         delete: 'Supprimer',
+        cancel: 'Annuler',
         grant: 'Gérer les accès',
         use: 'Utiliser',
         write: 'Écrire',

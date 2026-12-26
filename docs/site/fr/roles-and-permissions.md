@@ -13,13 +13,15 @@ Une permission s'écrit `<ressource>/<action>` :
 ```
 project/create   project/read
 bucket/read      bucket/edit
-run/create
+run/create       run/cancel
 catalog/read
 experiment/create  experiment/read  experiment/edit
 ```
 
 Elles sont **élémentaires et non négociables** : c'est ce que l'API vérifie, appel par appel. Un
 rôle qui ne contient pas `run/create` ne lance pas de run, quel que soit son nom.
+
+`run/cancel` annule le run d'un job ou d'un workflow et n'y change rien d'autre.
 
 ## Les rôles
 
