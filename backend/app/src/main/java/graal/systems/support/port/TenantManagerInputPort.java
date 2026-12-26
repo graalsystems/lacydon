@@ -19,4 +19,6 @@ public interface TenantManagerInputPort {
     Mono<Tenant> findTenantById(String id);
 
     Mono<Tenant> createTenant(Tenant tenant);
+
+    Mono<Void> deleteTenant(String id);
 }

@@ -36,4 +36,9 @@ public class TenantManager implements TenantManagerInputPort {
     public Mono<Tenant> createTenant(Tenant tenant) {
         return this.tenantRegistryAdapter.createTenant(tenant);
     }
+
+    @Override
+    public Mono<Void> deleteTenant(String id) {
+        return this.tenantRegistryAdapter.deleteTenant(id);
+    }
 }

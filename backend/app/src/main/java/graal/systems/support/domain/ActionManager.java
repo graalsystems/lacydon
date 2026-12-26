@@ -11,6 +11,7 @@ package graal.systems.support.domain;
  * #L%
  */
 
+import graal.systems.core.Contact;
 import graal.systems.core.Metadata;
 import graal.systems.core.SharedConstants;
 import graal.systems.core.Tenant;
@@ -66,7 +67,7 @@ public class ActionManager implements ActionManagerInputPort {
             tenant.setDescription(e.getContact().getFirstName() + "'s tenant");
             tenant.setType("personal");
         }
-        metadata.set("contact", e.getContact());
+        metadata.set("contact", withoutPassword(e.getContact()));
         tenant.setSku("local");
         tenant.setEmail(e.getContact().getEmail());
 
@@ -82,8 +83,29 @@ public class ActionManager implements ActionManagerInputPort {
                             .then(Mono.defer(() -> createPaymentMethod(t, e)))
                             // close ticket: assembled AFTER the seal removal, the closure writes the ticket without it
                             .then(Mono.defer(() -> closeTicket(ticket)))
+                            // The ticket stays open: without this, a second try would create a second organization.
+                            .onErrorResume(error -> removeTenant(t).then(Mono.error(error)))
                             .then(sendWelcomeMail(e, t))
                             .thenReturn(action);
+                });
+    }
+
+    /** What the organization keeps of the person who asked for it: never their password. */
+    private static Contact withoutPassword(Contact contact) {
+        Contact kept = new Contact();
+        kept.setFirstName(contact.getFirstName());
+        kept.setLastName(contact.getLastName());
+        kept.setEmail(contact.getEmail());
+        kept.setPhone(contact.getPhone());
+        return kept;
+    }
+
+    private Mono<Void> removeTenant(Tenant tenant) {
+        return this.tenantManagerInputPort.deleteTenant(tenant.getId())
+                // The failure that brought us here is the one to report.
+                .onErrorResume(error -> {
+                    log.error("Tenant {} of a failed sign-up could not be removed", tenant.getId(), error);
+                    return Mono.empty();
                 });
     }
 

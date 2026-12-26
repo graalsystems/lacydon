@@ -68,6 +68,7 @@ class SignupSepaMandateActionTest {
         MessageSenderAdapter messages = Mockito.mock(MessageSenderAdapter.class);
         RoleAssignmentRepositoryAdapter assignments = Mockito.mock(RoleAssignmentRepositoryAdapter.class);
         Mockito.when(this.tenants.createTenant(ArgumentMatchers.any())).thenReturn(Mono.just(this.created));
+        Mockito.when(this.tenants.deleteTenant(ArgumentMatchers.any())).thenReturn(Mono.empty());
         Tenant admin = new Tenant();
         admin.setId("graal-admin");
         Mockito.when(this.tenants.findTenantById(ArgumentMatchers.any())).thenReturn(Mono.just(admin));
@@ -198,5 +199,6 @@ class SignupSepaMandateActionTest {
         assertThatThrownBy(() -> this.manager.execute(ticket(declared), new Action()).block()).hasMessageContaining("refusal");
         assertThat(declared.getMetadata().any()).containsKey(SignupSepaMandate.SEALED_IBAN);
         Mockito.verify(this.tickets, Mockito.never()).updateTicket(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any());
+        Mockito.verify(this.tenants).deleteTenant(ArgumentMatchers.any());
     }
 }

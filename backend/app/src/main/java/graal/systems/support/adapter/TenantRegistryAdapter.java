@@ -22,4 +22,6 @@ public interface TenantRegistryAdapter {
     Flux<Tenant> findTenants();
 
     Mono<Tenant> createTenant(Tenant tenant);
+
+    Mono<Void> deleteTenant(String id);
 }

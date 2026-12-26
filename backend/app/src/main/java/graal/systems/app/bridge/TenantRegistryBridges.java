@@ -10,6 +10,7 @@ package graal.systems.app.bridge;
  */
 
 import graal.systems.core.Tenant;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import reactor.core.publisher.Flux;
@@ -177,9 +178,14 @@ public class TenantRegistryBridges {
         return source::findTenantById;
     }
 
-    /** The only one of the eight that carries {@code createTenant}: support creates a tenant at sign-up. */
+    /**
+     * The only one of the eight that writes: support creates a tenant at sign-up. It goes through the domain, as
+     * {@code POST /tenants} does (realm, row, storage, each undone if a later one fails), not to the table. Looked up
+     * at call time: the domain depends on beans that resolve tenants through these bridges.
+     */
     @Bean
-    public graal.systems.support.adapter.TenantRegistryAdapter supportTenantRegistryBridge() {
+    public graal.systems.support.adapter.TenantRegistryAdapter supportTenantRegistryBridge(
+            ObjectProvider<graal.systems.tenant.port.TenantManagerInputPort> tenants) {
         return new graal.systems.support.adapter.TenantRegistryAdapter() {
             @Override
             public Mono<Tenant> findTenantById(String id) {
@@ -193,7 +199,12 @@ public class TenantRegistryBridges {
 
             @Override
             public Mono<Tenant> createTenant(Tenant tenant) {
-                return source.createTenant(tenant);
+                return tenants.getObject().createTenant(tenant);
+            }
+
+            @Override
+            public Mono<Void> deleteTenant(String id) {
+                return tenants.getObject().deleteTenantByTenantId(id).then();
             }
         };
     }
