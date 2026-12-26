@@ -35,6 +35,13 @@ final class TestSigning {
             this.keys.putIfAbsent(key.id(), key);
             return Mono.empty();
         }
+
+        @Override
+        public Mono<Void> replacePrivateKey(String id, String former, String next) {
+            this.keys.computeIfPresent(id, (k, key) -> key.sealedPrivateKey().equals(former)
+                    ? new StoredSigningKey(id, key.certificatePem(), next) : key);
+            return Mono.empty();
+        }
     }
 
     static final TenantSecretStore PREFIXING = new TenantSecretStore() {

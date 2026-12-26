@@ -9,6 +9,8 @@ package graal.systems.app.context;
  * #L%
  */
 
+import graal.systems.core.Tenant;
+import graal.systems.core.adapter.TenantSecretStore;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.junit.jupiter.api.AfterEach;
@@ -31,6 +33,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Wave 2 of lot L01 (2026-10-11, ADR 0038) end to end, real context and real database:
@@ -141,8 +144,12 @@ class BillingCreditNoteSepaContextTest extends FullContextTest {
             assertThat(document.getDocumentCatalog().getNames().getEmbeddedFiles().getNames()).containsKey("factur-x.xml");
             assertThat(document.getDocumentCatalog().getMetadata()).isNotNull();
         }
-        assertThat(FullContext.queryString("select private_key from s_billing.signing_key where id = 'default'"))
-                .as("sealed signing key (ADR 0015)").startsWith("enc:v2:");
+        String sealedKey = FullContext.queryString("select private_key from s_billing.signing_key where id = 'default'");
+        assertThat(sealedKey).as("sealed signing key (ADR 0015)").startsWith("enc:v2:");
+        Tenant namesake = new Tenant();
+        namesake.setId("graal-billing-signing");
+        assertThatThrownBy(() -> this.context.getBean(TenantSecretStore.class).open(namesake, "signing-key:default", sealedKey))
+                .as("no organization opens it").isInstanceOf(IllegalStateException.class);
 
         // The payment by direct debit waits for the SEPA file
         String pay = "/api/v1/transactions?invoiceId=" + number + "&paymentMethodId=" + paymentMethod;

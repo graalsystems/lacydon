@@ -46,4 +46,13 @@ public class R2DbcSigningKeyRepositoryAdapterImpl implements SigningKeyRepositor
                 .bind("created", this.instantFactory.now())
                 .then();
     }
+
+    @Override
+    public Mono<Void> replacePrivateKey(String id, String former, String next) {
+        return this.databaseClient.sql("update s_billing.signing_key set private_key = :next where id = :id and private_key = :former")
+                .bind("id", id)
+                .bind("former", former)
+                .bind("next", next)
+                .then();
+    }
 }

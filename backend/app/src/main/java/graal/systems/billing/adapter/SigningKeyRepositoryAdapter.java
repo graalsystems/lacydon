@@ -28,4 +28,7 @@ public interface SigningKeyRepositoryAdapter {
 
     /** Writes the key if none exists under this id; two concurrent replicas keep only one. */
     Mono<Void> insertIfAbsent(StoredSigningKey key);
+
+    /** Writes {@code next} in place of the sealed private key {@code former}; nothing if it is no longer the one stored. */
+    Mono<Void> replacePrivateKey(String id, String former, String next);
 }

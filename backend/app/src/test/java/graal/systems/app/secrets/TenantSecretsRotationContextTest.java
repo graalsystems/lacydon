@@ -11,6 +11,7 @@ package graal.systems.app.secrets;
 
 import graal.systems.app.context.FullContext;
 import graal.systems.app.context.FullContextTest;
+import graal.systems.billing.domain.InvoiceSigningKeys;
 import graal.systems.core.Tenant;
 import graal.systems.core.adapter.TenantSecretStore;
 import graal.systems.core.extension.SealedValueOwner;
@@ -236,8 +237,11 @@ class TenantSecretsRotationContextTest extends FullContextTest {
 
             Seeded mandate = new Seeded("s_billing.sepa_mandate", "iban", "reference", "ROT" + s, null, TENANT, "sepa-mandate:ROT" + s + ":iban", "clair-iban");
             insert(mandate.table(), "reference", mandate.id(), Map.of("tenant_id", TENANT, "status", "active", "iban", seal.apply(mandate)));
-            Seeded signing = new Seeded("s_billing.signing_key", "private_key", "id", "rot-key-" + s, null, "graal-billing-signing", "signing-key:rot-key-" + s, "clair-signing");
+            Seeded signing = new Seeded("s_billing.signing_key", "private_key", "id", "rot-key-" + s, null, InvoiceSigningKeys.SEALING_CONTEXT, "signing-key:rot-key-" + s, "clair-signing");
             insert(signing.table(), signing.id(), Map.of("private_key", seal.apply(signing)));
+            // Not moved yet from the name of the versions up to 0.2.2.
+            Seeded former = new Seeded("s_billing.signing_key", "private_key", "id", "rot-former-" + s, null, "graal-billing-signing", "signing-key:rot-former-" + s, "clair-former");
+            insert(former.table(), former.id(), Map.of("private_key", seal.apply(former)));
             Seeded llm = new Seeded("s_ai.llm_provider", "api_key", "id", "rot-llm-" + s, null, TENANT, "llm-provider:rot-llm-" + s + ":api_key", "clair-llm");
             insert(llm.table(), llm.id(), Map.of("tenant_id", TENANT, "name", llm.id(), "api_key", seal.apply(llm)));
             Seeded approval = new Seeded("s_ai.agent_approval", "body_sealed", "id", "rot-appr-" + s, null, TENANT, "agent-approval:rot-appr-" + s + ":body", "clair-body");
@@ -249,7 +253,7 @@ class TenantSecretsRotationContextTest extends FullContextTest {
             Seeded store = new Seeded("s_system.secret_store", "credentials", "id", "rot-store-" + s, null, "rot-store-tenant-" + s,
                     "secret-store:rot-store-tenant-" + s + ":credentials", "clair-credentials");
             insert(store.table(), store.id(), Map.of("tenant_id", store.tenantId(), "provider", "vault", "credentials", seal.apply(store)));
-            values.addAll(List.of(mandate, signing, llm, approval, trigger, notification, store));
+            values.addAll(List.of(mandate, signing, former, llm, approval, trigger, notification, store));
 
             // Documents: unknown fields, numbers, order and nulls stay as written.
             Seeded git = new Seeded("s_system.job", "options", "id", "rot-job-" + s, "repository.password", TENANT, "job:rot-job-" + s + ":git-password", "clair-git");

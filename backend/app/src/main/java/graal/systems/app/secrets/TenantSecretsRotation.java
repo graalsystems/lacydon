@@ -71,8 +71,9 @@ import java.util.function.Function;
  *       {@code infrastructure-tenant-configuration:<id>:metadata:<key>}, sealed under the tenant of the row
  *       (2026-10-31)</td></tr>
  *   <tr><td>{@code s_billing.sepa_mandate.iban}</td><td>{@code sepa-mandate:<reference>:iban}</td></tr>
- *   <tr><td>{@code s_billing.signing_key.private_key}</td><td>{@code signing-key:<id>}, sealed under {@code
- *   graal-billing-signing}</td></tr>
+ *   <tr><td>{@code s_billing.signing_key.private_key}</td><td>{@code signing-key:<id>}, sealed under
+ *       {@link InvoiceSigningKeys#SEALING_CONTEXT}, or under the name of the versions up to 0.2.2 until graal-api has
+ *       moved it</td></tr>
  *   <tr><td>{@code s_ai.llm_provider.api_key}</td><td>{@code llm-provider:<id>:api_key}</td></tr>
  *   <tr><td>{@code s_ai.agent_approval.body_sealed}</td><td>{@code agent-approval:<id>:body}</td></tr>
  *   <tr><td>{@code s_system.run_trigger.secret}</td><td>{@code trigger:<id>:secret}</td></tr>
@@ -109,9 +110,15 @@ public class TenantSecretsRotation {
      * @param jsonPath the dot-separated path of the value in a JSON column, {@code null} = the column itself
      * @param idColumn the column that names the row
      * @param owner    the SQL expression of the organization that sealed the value
+     * @param names    the names the vault may know that organization by, tried in this order
      * @param aad      the vault key of the value, from {id, organization}
      */
-    record Location(String table, String column, String jsonPath, String idColumn, String owner, Function<String[], String> aad) {
+    record Location(String table, String column, String jsonPath, String idColumn, String owner,
+                    Function<String, List<String>> names, Function<String[], String> aad) {
+        Location(String table, String column, String jsonPath, String idColumn, String owner, Function<String[], String> aad) {
+            this(table, column, jsonPath, idColumn, owner, List::of, aad);
+        }
+
         Location(String table, String column, String jsonPath, Function<String[], String> aad) {
             this(table, column, jsonPath, "id", "tenant_id", aad);
         }
@@ -129,8 +136,9 @@ public class TenantSecretsRotation {
             new Location("s_system.secret_store", "credentials", null, row -> "secret-store:" + row[1] + ":credentials"),
             new Location("s_billing.sepa_mandate", "iban", null, "reference", "tenant_id",
                     row -> ManualPaymentProviderAdapterImpl.ibanKey(row[0])),
-            new Location("s_billing.signing_key", "private_key", null, "id", "'" + InvoiceSigningKeys.SEALING_CONTEXT + "'",
-                    row -> InvoiceSigningKeys.sealKey(row[0])),
+            // Its name cannot be written in SQL.
+            new Location("s_billing.signing_key", "private_key", null, "id", "'" + InvoiceSigningKeys.FORMER_SEALING_CONTEXT + "'",
+                    former -> List.of(InvoiceSigningKeys.SEALING_CONTEXT, former), row -> InvoiceSigningKeys.sealKey(row[0])),
             new Location("s_ai.llm_provider", "api_key", null, row -> LlmAdminManager.providerKeyName(row[0])),
             // All statuses: the body of a decided approval is still shown.
             new Location("s_ai.agent_approval", "body_sealed", null, row -> AgentGovernanceManager.sealKey(row[0])),
@@ -261,7 +269,7 @@ public class TenantSecretsRotation {
                             if (value == null || !value.isString() || !store.isSealed(value.asString())) {
                                 continue;
                             }
-                            String next = reseal(store, write, tenant(row[0]), field, value.asString(), "s_tenant.tenant", row[0], byKid, failed);
+                            String next = reseal(store, write, List.of(row[0]), field, value.asString(), "s_tenant.tenant", row[0], byKid, failed);
                             if (!next.equals(value.asString())) {
                                 object.put(field, next);
                                 changed = true;
@@ -298,14 +306,14 @@ public class TenantSecretsRotation {
                         if (!(node instanceof ObjectNode object)) {
                             return Mono.<Void>empty();
                         }
-                        Tenant owner = tenant(row[1] == null || row[1].isBlank() ? SharedConstants.ADMIN_TENANT : row[1]);
+                        String owner = row[1] == null || row[1].isBlank() ? SharedConstants.ADMIN_TENANT : row[1];
                         boolean changed = false;
                         for (String field : new ArrayList<>(object.propertyNames())) {
                             JsonNode value = object.get(field);
                             if (value == null || !value.isString() || !store.isSealed(value.asString())) {
                                 continue;
                             }
-                            String next = reseal(store, write, owner, keyPrefix + row[0] + ":metadata:" + field, value.asString(),
+                            String next = reseal(store, write, List.of(owner), keyPrefix + row[0] + ":metadata:" + field, value.asString(),
                                     table, row[0], byKid, failed);
                             if (!next.equals(value.asString())) {
                                 object.put(field, next);
@@ -339,7 +347,7 @@ public class TenantSecretsRotation {
                         if (stored == null || !store.isSealed(stored)) {
                             return Mono.<Void>empty();
                         }
-                        String value = reseal(store, write, tenant(row[1]), location.aad().apply(row), stored,
+                        String value = reseal(store, write, location.names().apply(row[1]), location.aad().apply(row), stored,
                                 location.table(), row[0], byKid, failed);
                         if (value.equals(stored)) {
                             return Mono.<Void>empty();
@@ -379,7 +387,7 @@ public class TenantSecretsRotation {
                 })
                 .filter(value -> store.isSealed(value.sealed()))
                 .concatMap(value -> {
-                    String next = reseal(store, write, tenant(value.tenantId()), value.key(), value.sealed(), "module", value.place(), byKid, failed);
+                    String next = reseal(store, write, List.of(value.tenantId()), value.key(), value.sealed(), "module", value.place(), byKid, failed);
                     if (next.equals(value.sealed())) {
                         return Mono.<Void>empty();
                     }
@@ -403,15 +411,23 @@ public class TenantSecretsRotation {
     }
 
     /** The value taken over (if {@code write}) and counted under the root it carries AFTER this pass. */
-    private static String reseal(TenantSecretStore store, boolean write, Tenant tenant, String key, String stored,
+    private static String reseal(TenantSecretStore store, boolean write, List<String> names, String key, String stored,
                                  String table, String id, Map<String, Long> byKid, long[] failed) {
         String next = stored;
         if (write && store.needsResealing(stored)) {
-            try {
-                next = store.reseal(tenant, key, stored);
-            } catch (RuntimeException e) {
+            RuntimeException refused = null;
+            for (String name : names) {
+                try {
+                    next = store.reseal(tenant(name), key, stored);
+                    refused = null;
+                    break;
+                } catch (RuntimeException e) {
+                    refused = e;
+                }
+            }
+            if (refused != null) {
                 failed[0]++;
-                log.error("Rotation: {} {} ({}) not carried over ({})", table, id, key, e.getClass().getSimpleName());
+                log.error("Rotation: {} {} ({}) not carried over ({})", table, id, key, refused.getClass().getSimpleName());
             }
         }
         String kid = store.keyIdOf(next);
