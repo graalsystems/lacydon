@@ -34,6 +34,11 @@ A role is a named set of permissions. Those of a typical installation:
 
 The exact catalogue depends on your installation: `GET /roles` is authoritative, not this table.
 
+A role given on a project also counts for what the project contains. `GET /permissions`, asked about
+yourself for a job or a workflow, lists what your project roles let you do on it, so the screens offer
+it. Sharing one job or one workflow is not part of it: that right is looked for on the object itself or
+on the organization.
+
 ### Custom roles
 
 A tenant administrator can add roles to the built-in ones, from the **Roles** screen or with

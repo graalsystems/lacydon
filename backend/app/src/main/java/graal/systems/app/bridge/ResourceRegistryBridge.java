@@ -19,6 +19,10 @@ import graal.systems.iam.adapter.LocalUserRepositoryAdapter;
 import graal.systems.iam.adapter.ResourceRegistryAdapter;
 import graal.systems.meta.adapter.LayerRepositoryAdapter;
 import graal.systems.security.rbac.CommonActions;
+import graal.systems.system.Workspace;
+import graal.systems.system.Experiment;
+import graal.systems.system.Workflow;
+import graal.systems.system.Job;
 import graal.systems.system.adapter.BridgeRepositoryAdapter;
 import graal.systems.system.adapter.BucketRepositoryAdapter;
 import graal.systems.system.adapter.DataStoreRepositoryAdapter;
@@ -44,6 +48,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.TreeSet;
 import java.util.function.BiFunction;
+import java.util.function.Function;
 
 /**
  * The existence of a resource for {@code POST /assignments} ({@link ResourceRegistryAdapter}, 2026-10-06).
@@ -61,6 +66,7 @@ import java.util.function.BiFunction;
 public class ResourceRegistryBridge implements ResourceRegistryAdapter {
 
     private final Map<String, BiFunction<Tenant, String, Mono<?>>> finders = new LinkedHashMap<>();
+    private final Map<String, BiFunction<Tenant, String, Mono<String>>> projectFinders = new LinkedHashMap<>();
     private final ObjectProvider<LayerRepositoryAdapter> layers;
 
     public ResourceRegistryBridge(ObjectProvider<ProjectRepositoryAdapter> projects,
@@ -87,18 +93,19 @@ public class ResourceRegistryBridge implements ResourceRegistryAdapter {
         // the assignments under the tenant of the request).
         this.finders.put(CommonActions.TENANT, (tenant, id) -> Objects.equals(tenant.getId(), id) ? Mono.just(tenant) : Mono.empty());
         put(CommonActions.PROJECT, projects, (a, t, id) -> a.findProjectById(t, id));
-        put(CommonActions.JOB, jobs, (a, t, id) -> a.findJobByJobId(t, id));
-        put(CommonActions.WORKFLOW, workflows, (a, t, id) -> a.findWorkflowById(t, id));
-        put(CommonActions.EXPERIMENT, experiments, (a, t, id) -> a.findExperimentById(t, id));
+        contained(CommonActions.JOB, jobs, (a, t, id) -> a.findJobByJobId(t, id), Job::getProjectId);
+        contained(CommonActions.WORKFLOW, workflows, (a, t, id) -> a.findWorkflowById(t, id), Workflow::getProjectId);
+        contained(CommonActions.EXPERIMENT, experiments, (a, t, id) -> a.findExperimentById(t, id), Experiment::getProjectId);
         put(CommonActions.BUCKET, buckets, (a, t, id) -> a.findBucketByBucketId(t, id));
         put(CommonActions.SECRET, secrets, (a, t, id) -> a.findSecretById(t, id));
         put(CommonActions.INFRASTRUCTURE, infrastructures, (a, t, id) -> a.findInfrastructureById(t, id));
-        put(CommonActions.WORKSPACE, workspaces, (a, t, id) -> a.findWorkspaceById(t, id));
+        contained(CommonActions.WORKSPACE, workspaces, (a, t, id) -> a.findWorkspaceById(t, id), Workspace::getProjectId);
         put(CommonActions.DATAWAREHOUSE, dataWarehouses, (a, t, id) -> a.findDataWarehouseById(t, id));
         // Managed data stores (ADR 0120): RBAC evaluates /datastore/* on the store (DataStoreManager, low-code bindings).
         put(CommonActions.DATASTORE, dataStores, (a, t, id) -> a.findDataStoreById(t, id));
         put(CommonActions.STREAM, streams, (a, t, id) -> a.findStreamById(t, id));
         put(CommonActions.ENDPOINT, endpoints, (a, t, id) -> a.findEndpointById(t, id));
+        inProject(CommonActions.ENDPOINT, endpoints, (a, t, id) -> a.findProjectIdOfEndpoint(t, id));
         put(CommonActions.DEVICE, devices, (a, t, id) -> a.findDeviceById(t, id));
         put(CommonActions.ENROLLMENT, enrollments, (a, t, id) -> a.findEnrollmentById(t, id));
         put(CommonActions.BRIDGE, bridges, (a, t, id) -> a.findBridgeById(t, id));
@@ -124,6 +131,30 @@ public class ResourceRegistryBridge implements ResourceRegistryAdapter {
             }
             return finder.find(adapter, tenant, id);
         });
+    }
+
+    @FunctionalInterface
+    private interface Reader<A, R> {
+        Mono<R> find(A adapter, Tenant tenant, String id);
+    }
+
+    /** A type whose resources belong to a project: found as the others, and asked for that project. */
+    private <A, R> void contained(String type, ObjectProvider<A> provider, Reader<A, R> reader,
+                                  Function<R, String> project) {
+        put(type, provider, reader::find);
+        inProject(type, provider, (a, t, id) -> reader.find(a, t, id).mapNotNull(project));
+    }
+
+    private <A> void inProject(String type, ObjectProvider<A> provider, Reader<A, String> project) {
+        // The context switched off: nothing to inherit.
+        this.projectFinders.put(type, (tenant, id) -> Mono.justOrEmpty(provider.getIfAvailable())
+                .flatMap(a -> project.find(a, tenant, id)));
+    }
+
+    @Override
+    public Mono<String> projectOf(Tenant tenant, String resourceType, String resourceId) {
+        BiFunction<Tenant, String, Mono<String>> finder = this.projectFinders.get(resourceType);
+        return finder == null ? Mono.empty() : Mono.defer(() -> finder.apply(tenant, resourceId));
     }
 
     /** The accepted types, sorted (the error message and the tests name them). */

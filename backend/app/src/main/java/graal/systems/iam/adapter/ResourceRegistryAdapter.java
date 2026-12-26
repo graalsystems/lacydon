@@ -36,4 +36,12 @@ public interface ResourceRegistryAdapter {
     default Flux<String> ancestors(Tenant tenant, String resourceType, String resourceId) {
         return Flux.empty();
     }
+
+    /**
+     * The project that contains this resource, when the permission checks on it also accept what is held on that
+     * project (job, workflow, experiment, endpoint, workspace). Empty otherwise and for an unknown id.
+     */
+    default Mono<String> projectOf(Tenant tenant, String resourceType, String resourceId) {
+        return Mono.empty();
+    }
 }

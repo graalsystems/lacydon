@@ -435,7 +435,8 @@ public class RoleManager implements RoleManagerInputPort {
     @Override
     public Flux<String> findPermissionsForPrincipalAndResource(Tenant tenant, String principalType, String principalId, String resourceType, String resourceId) {
         // Asked about THEMSELVES, the caller gets what the enforcement would grant them, groups included and, for a
-        // catalog table, what is held above it (ADR 0131); about another principal, its own assignments alone.
+        // catalog table, what is held above it (ADR 0131), and for what a project contains, what the checks accept
+        // from that project (ProjectHeldPermissions); about another principal, its own assignments alone.
         return ReactiveSecurityContextHolder.getContext()
                 .map(context -> context.getAuthentication() instanceof InternalAuthentication authentication
                         && authentication.getType().toString().toLowerCase(Locale.ROOT).equals(principalType)
@@ -448,8 +449,19 @@ public class RoleManager implements RoleManagerInputPort {
                                 .collectList()
                                 .flatMapIterable(ids -> ids)
                                 .concatMap(id -> this.rbacService.effectivePermissions(tenant, principalType, principalId, resourceType, id))
+                                .concatWith(throughProject(tenant, resourceType, resourceId))
                                 .distinct()
                         : this.roleRepositoryAdapter.findPermissionsForPrincipalAndResource(tenant, principalType, principalId, resourceType, resourceId));
+    }
+
+    /** What the caller may do on this resource through its project, asked of the enforcement itself. */
+    private Flux<String> throughProject(Tenant tenant, String resourceType, String resourceId) {
+        return this.resourceRegistryAdapter.projectOf(tenant, resourceType, resourceId)
+                .flatMapMany(projectId -> Flux.fromIterable(ProjectHeldPermissions.of(resourceType))
+                        .concatMap(accepted -> this.rbacService
+                                .hasPermission(tenant, accepted.check(resourceType, resourceId, projectId))
+                                .filter(Boolean::booleanValue)
+                                .map(granted -> accepted.told())));
     }
 
     @Transactional(readOnly = true)

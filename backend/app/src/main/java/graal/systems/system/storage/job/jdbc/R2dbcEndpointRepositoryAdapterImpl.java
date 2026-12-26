@@ -247,4 +247,15 @@ public class R2dbcEndpointRepositoryAdapterImpl implements EndpointRepositoryAda
                 .map(this.endpointMapper)
                 .one();
     }
+
+    @Transactional(readOnly = true)
+    @Override
+    public Mono<String> findProjectIdOfEndpoint(Tenant tenant, String id) {
+        return this.databaseClient
+                .sql("select project_id from s_system.endpoint where tenant_id = :tenant_id and id = :id")
+                .bind("tenant_id", tenant.getId())
+                .bind("id", id)
+                .map(row -> row.get("project_id", String.class))
+                .one();
+    }
 }

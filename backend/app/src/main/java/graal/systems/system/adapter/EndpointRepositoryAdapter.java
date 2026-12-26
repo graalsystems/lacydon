@@ -34,4 +34,7 @@ public interface EndpointRepositoryAdapter {
     Flux<Endpoint> findAllEndpoints(Tenant tenant);
 
     Mono<Endpoint> findEndpointById(Tenant tenant, String id);
+
+    /** The project of an endpoint, which the object itself does not carry; empty for an unknown id. */
+    Mono<String> findProjectIdOfEndpoint(Tenant tenant, String id);
 }

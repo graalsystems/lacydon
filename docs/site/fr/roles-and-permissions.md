@@ -34,6 +34,11 @@ Un rôle est un ensemble nommé de permissions. Ceux d'une installation type :
 
 Le catalogue exact dépend de votre installation : `GET /roles` fait foi, pas ce tableau.
 
+Un rôle donné sur un projet vaut aussi pour ce que le projet contient. `GET /permissions`, interrogé
+sur soi-même pour un job ou un workflow, liste ce que vos rôles de projet permettent d'y faire, de
+sorte que les écrans le proposent. Le partage d'un seul job ou d'un seul workflow n'en fait pas
+partie : ce droit se cherche sur l'objet lui-même ou sur l'organisation.
+
 ### Les rôles personnalisés
 
 Un administrateur du locataire peut ajouter des rôles à ceux qui sont livrés, depuis l'écran
