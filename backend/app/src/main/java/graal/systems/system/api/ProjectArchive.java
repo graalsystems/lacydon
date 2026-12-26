@@ -29,6 +29,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -39,6 +40,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -57,11 +59,16 @@ final class ProjectArchive {
     private static final String README = "README.txt";
     private static final LocalDateTime ENTRY_DATE = LocalDateTime.of(1980, 1, 1, 0, 0);
     private static final int MAX_FILE_NAME = 80;
+    /** What the platform keeps of the name of an object. */
+    private static final int MAX_NAME = 255;
     private static final Pattern ITEM = Pattern.compile("(connections|jobs|workflows|triggers)/([A-Za-z0-9._-]{1,100})\\.json");
     private static final Set<String> FOLDERS = Set.of("connections/", "jobs/", "workflows/", "triggers/");
 
-    /** @param maxTotalSize of everything once inflated */
-    record Limits(int maxEntries, int maxEntrySize, int maxTotalSize, int maxDepth) {
+    /**
+     * @param maxTotalSize  of everything once inflated
+     * @param maxReferences in all the files: the plan names every object that cites a missing one
+     */
+    record Limits(int maxEntries, int maxEntrySize, int maxTotalSize, int maxDepth, int maxReferences) {
     }
 
     private static final JsonMapper WRITER = JsonMapper.builder().enable(SerializationFeature.INDENT_OUTPUT)
@@ -75,8 +82,10 @@ final class ProjectArchive {
 
     // ---------------------------------------------------------------- write
 
+    /** An accented letter keeps its letter. The time grows with the square of the length: only for a name of bounded length. */
     static String safeName(String name) {
-        String safe = name.replaceAll("[^A-Za-z0-9._-]+", "-").replaceAll("^[.-]+|[.-]+$", "");
+        String safe = Normalizer.normalize(name, Normalizer.Form.NFD).replaceAll("\\p{M}+", "")
+                .replaceAll("[^A-Za-z0-9._-]+", "-").replaceAll("^[.-]+|[.-]+$", "");
         if (safe.length() > MAX_FILE_NAME) {
             safe = safe.substring(0, MAX_FILE_NAME);
         }
@@ -196,6 +205,7 @@ final class ProjectArchive {
                 .build();
         JsonNode manifest = parse(reader, MANIFEST, manifestBytes);
         List<ProjectBundle.Item> items = new ArrayList<>();
+        int references = 0;
         for (Map.Entry<String, byte[]> file : files.entrySet()) {
             String path = file.getKey();
             var matcher = ITEM.matcher(path);
@@ -208,39 +218,61 @@ final class ProjectArchive {
             if (name.isBlank()) {
                 throw invalid(path + ": no name");
             }
+            if (name.codePointCount(0, name.length()) > MAX_NAME) {
+                throw invalid(path + ": the name is longer than " + MAX_NAME + " characters");
+            }
             String expected = safeName(name);
             String found = matcher.group(2);
             if (!found.equalsIgnoreCase(expected) && !found.matches("(?i)" + Pattern.quote(expected) + "-[0-9]{1,4}")) {
                 throw invalid(path + ": the file is not named after what it holds (expected " + expected + ".json)");
             }
-            items.add(new ProjectBundle.Item(kind, name, body, cites(path, body)));
+            List<ProjectBundle.Reference> cites = new ArrayList<>();
+            int before = references;
+            cites(path, body, reference -> {
+                if (before + cites.size() == limits.maxReferences()) {
+                    throw invalid("more than " + limits.maxReferences() + " references");
+                }
+                cites.add(reference);
+            });
+            references += cites.size();
+            items.add(new ProjectBundle.Item(kind, name, body, cites));
         }
         Map<String, Integer> leftOut = new LinkedHashMap<>();
         manifest.path("left_out").properties().forEach(e -> leftOut.put(e.getKey(), e.getValue().asInt(0)));
         return new ProjectBundle(manifest.path("format").asString(""), manifest.path("project"), items, leftOut);
     }
 
-    private static List<ProjectBundle.Reference> cites(String path, JsonNode body) {
-        List<ProjectBundle.Reference> cites = new ArrayList<>();
+    /** What a file cites, in its keys as in its values: an import resolves both. */
+    private static void cites(String path, JsonNode body, Consumer<ProjectBundle.Reference> each) {
         // The name and the type of the object itself are not references, whatever they look like.
         body.properties().stream()
                 .filter(e -> !"name".equals(e.getKey()) && !"type".equals(e.getKey()))
-                .forEach(e -> collect(path, e.getValue(), cites));
-        return cites;
+                .forEach(e -> field(path, e, each));
     }
 
-    private static void collect(String path, JsonNode node, List<ProjectBundle.Reference> cites) {
+    private static void field(String path, Map.Entry<String, JsonNode> field, Consumer<ProjectBundle.Reference> each) {
+        text(path, field.getKey(), each);
+        collect(path, field.getValue(), each);
+    }
+
+    private static void collect(String path, JsonNode node, Consumer<ProjectBundle.Reference> each) {
         if (node.isString()) {
-            try {
-                ReferenceText.read(node.asString(), r -> {
-                    cites.add(r);
-                    return "";
-                });
-            } catch (IllegalArgumentException e) {
-                throw invalid(path + ": " + e.getMessage());
-            }
-        } else if (node.isContainer()) {
-            node.forEach(n -> collect(path, n, cites));
+            text(path, node.asString(), each);
+        } else if (node.isObject()) {
+            node.properties().forEach(e -> field(path, e, each));
+        } else if (node.isArray()) {
+            node.forEach(n -> collect(path, n, each));
+        }
+    }
+
+    private static void text(String path, String written, Consumer<ProjectBundle.Reference> each) {
+        try {
+            ReferenceText.read(written, reference -> {
+                each.accept(reference);
+                return "";
+            });
+        } catch (IllegalArgumentException e) {
+            throw invalid(path + ": " + e.getMessage());
         }
     }
 

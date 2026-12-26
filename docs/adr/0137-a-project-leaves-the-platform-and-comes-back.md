@@ -75,10 +75,10 @@ tenant: they are cited by name and listed under `requires`.
 ### What is received
 
 An archive is hostile until proved otherwise. It is bounded before it is read (size of the body) and while it is read
-(number of files, size of each, total once inflated, depth of the JSON), in memory; nothing is written to disk. Unknown
-paths, two files of one name, duplicate JSON keys, a file not named after what it holds, the platform's own fields (id,
-project, owner, dates, `managed`) and a field or a type this version does not know are refused by name. The settings are
-under `graal.project.import.*`.
+(number of files, size of each, total once inflated, depth of the JSON, number of references), in memory; nothing is
+written to disk. Unknown paths, two files of one name, duplicate JSON keys, a file not named after what it holds, a name
+longer than the platform keeps, the platform's own fields (id, project, owner, dates, `managed`) and a field or a type
+this version does not know are refused by name. The settings are under `graal.project.import.*`.
 
 ## Consequences
 

@@ -594,12 +594,12 @@ class ProjectExportImportContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("a definition that cites a hundred thousand names costs its length to plan, not its square")
+    @DisplayName("a definition that cites nearly as many names as an archive may costs its length to plan, not its square")
     void manyReferences() throws IOException {
         post("{\"name\":\"cites\"," + options("\"type\":\"bash\",\"lines\":[\"here\"]"));
         Map<String, String> files = entries(export(this.source, "admin"));
         StringBuilder line = new StringBuilder();
-        for (int i = 0; i < 100_000; i++) {
+        for (int i = 0; i < 99_000; i++) {
             line.append("@{job:").append(i).append('}');
         }
         files.put("jobs/cites.json", files.get("jobs/cites.json").replace("here", line));
@@ -607,7 +607,7 @@ class ProjectExportImportContextTest extends FullContextTest {
         JsonNode plan = plan(this.target, zip(files));
         assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(60));
         assertThat(plan.get("applicable").asBoolean()).isFalse();
-        assertThat(plan.get("missing")).hasSize(100_000);
+        assertThat(plan.get("missing")).hasSize(99_000);
     }
 
     @Test

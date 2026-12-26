@@ -65,7 +65,8 @@ public class ProjectBundleHandler {
                                 @Value("${graal.project.import.max-entries:2000}") int maxEntries,
                                 @Value("${graal.project.import.max-entry-size:2MB}") DataSize maxEntrySize,
                                 @Value("${graal.project.import.max-total-size:32MB}") DataSize maxTotalSize,
-                                @Value("${graal.project.import.max-depth:64}") int maxDepth) {
+                                @Value("${graal.project.import.max-depth:64}") int maxDepth,
+                                @Value("${graal.project.import.max-references:100000}") int maxReferences) {
         this.bundles = bundles;
         this.projects = projects;
         this.rbacService = rbacService;
@@ -73,7 +74,7 @@ public class ProjectBundleHandler {
         this.build = build;
         this.maxArchiveSize = Math.toIntExact(maxArchiveSize.toBytes());
         this.limits = new ProjectArchive.Limits(maxEntries, Math.toIntExact(maxEntrySize.toBytes()),
-                Math.toIntExact(maxTotalSize.toBytes()), maxDepth);
+                Math.toIntExact(maxTotalSize.toBytes()), maxDepth, maxReferences);
     }
 
     private Mono<ServerResponse> withProject(ServerRequest request, BiFunction<Tenant, Project, Mono<ServerResponse>> then) {

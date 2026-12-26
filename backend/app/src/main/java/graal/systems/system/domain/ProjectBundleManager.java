@@ -688,7 +688,7 @@ public class ProjectBundleManager implements ProjectBundleInputPort {
         });
         catalogue.instanceTypes.values().forEach(e -> index.put(new Reference(INSTANCE_TYPE, e.id()), List.of(e)));
         Set<String> inBundle = new LinkedHashSet<>();
-        drafts.forEach(d -> inBundle.add(label(d.item.kind(), d.item.name())));
+        drafts.forEach(d -> inBundle.add(d.label));
 
         Map<Reference, List<String>> citedBy = new TreeMap<>();
         Map<Reference, String> reasons = new HashMap<>();
@@ -715,7 +715,7 @@ public class ProjectBundleManager implements ProjectBundleInputPort {
                                             draft.ids.put(reference, found.getFirst().id());
                                         } else if (draft.action != ProjectImportPlan.Action.UNCHANGED) {
                                             reasons.put(reference, found.isEmpty() ? "not found" : "ambiguous");
-                                            citedBy.computeIfAbsent(reference, k -> new ArrayList<>()).add(label(draft.item.kind(), draft.item.name()));
+                                            citedBy.computeIfAbsent(reference, k -> new ArrayList<>()).add(draft.label);
                                         }
                                     })
                                     .then();
@@ -736,6 +736,7 @@ public class ProjectBundleManager implements ProjectBundleInputPort {
 
     private static final class Draft {
         private final ProjectBundle.Item item;
+        private final String label;
         private final Held old;
         private final JsonNode before;
         private final JsonNode after;
@@ -748,6 +749,7 @@ public class ProjectBundleManager implements ProjectBundleInputPort {
 
         private Draft(ProjectBundle.Item item, Held old, JsonNode before, JsonNode after, boolean heldBack) {
             this.item = item;
+            this.label = label(item.kind(), item.name());
             this.old = old;
             this.before = before;
             this.after = after;
