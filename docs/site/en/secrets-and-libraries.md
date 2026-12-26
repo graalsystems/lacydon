@@ -86,6 +86,38 @@ A secret name that is not a shell identifier (`PG-PASSWORD`) is not exported. Th
 [Secure a project](/en/docs/data-platform/guides/secure-project) walks through these steps with
 `graalctl`, rotation included.
 
+### As written, or in base64
+
+The `data` of a secret is stored as you write it. Who opens the secret decides what to write:
+
+| The secret is opened by | Recognised by | Write in `data` |
+| --- | --- | --- |
+| your program: a job lists it in its `secrets` | | the value as it is |
+| the platform: the secret of a data connection | label `lowcode-host` (and `lowcode-api-host` for OAuth) | the **base64** of the value |
+| the platform: registry credential, key of a bucket, password of an external warehouse or stream, password or keytab of a Kerberos identity | what designates it | the **base64** of the value |
+
+The platform never guesses: a value that is not base64 where base64 is expected is refused (400), and
+a password that happens to be valid base64 would be read as another password.
+
+```bash
+# the password of a connection to db.example.internal:5432
+curl -s -X POST "$GRAAL_API/secrets" \
+  -H "Authorization: Bearer $TOKEN" -H "X-Tenant: $TENANT" \
+  -H 'Content-Type: application/vnd.graal.systems.v1.secret+json' \
+  -d '{"name":"PG_CONNECTION","data":"'"$(printf %s "$PASSWORD" | base64 | tr -d '\n')"'",
+       "labels":{"graal.systems/project":"<project id>","lowcode-host":"db.example.internal:5432"}}'
+# → {"id":"…"}: the secret_id of the connection
+```
+
+In the console you type the value as it is, in the **New connection** form and when you replace the
+value of a secret that the platform opens: the console encodes it. A keytab is the exception, you
+paste it already in base64.
+
+**After an upgrade**: a connection whose password, token, client secret or key was typed in the
+**New connection** form of an earlier version holds it unencoded, so it is refused, or read as another
+value when it happens to be valid base64 (8 letters and digits are): replace the value of its secret
+once, in the console. If you used to type the base64 yourself in that form, now type the value as it is.
+
 ## `options.env`: what belongs there, and what does not
 
 | Put there                                | Do not put there                              |

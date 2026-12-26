@@ -47289,6 +47289,10 @@ components:
           type: string
         data:
           type: string
+          description: >-
+            The value. A secret that a job lists in its `secrets` is handed to the program exactly as written here.
+            A secret that the platform opens itself (label `lowcode-host` or `lowcode-api-host`, bucket or registry
+            credential, password of an external warehouse or stream, Kerberos key) is the base64 of its content.
         name:
           type: string
         description:
