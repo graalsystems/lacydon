@@ -208,6 +208,7 @@ export function TopBar({
             className="mx-0.5 data-[orientation=vertical]:h-4 @max-xl:hidden data-vertical:self-center"
           />
           <NotificationsMenu
+            tenantId={tenant.id}
             notifications={notifications}
             now={now}
             {...(onMarkAllRead ? { onMarkAllRead } : {})}

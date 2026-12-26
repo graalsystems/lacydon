@@ -98,6 +98,9 @@ tenant still exists.
 | **Notification** | An event addressed to a person. Every write by an AI agent pushes one: that is what lights the "Agent" badge in the console.                           |
 | **Workspace**    | A Jupyter, VS Code, RStudio, Zeppelin, Superset, Metabase or Grafana started on demand, in the execution namespace, under the same constraints as a job. |
 
+The console shows when each notification was written, and the one about a job or workflow run opens that run. The last 100 are
+kept for each person.
+
 ## The word that comes up most: `501`
 
 A feature disabled on your installation answers **`501 feature_disabled`**, never `404`. It is

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useQuery } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import {
   CheckCheckIcon,
   CircleCheckIcon,
@@ -39,13 +40,11 @@ type Row = ReturnType<typeof toAppNotifications>[number] & {
  * every 4 s. An agent notification (`icon: 'agent'`, `vars.actor`, `vars.tool`) carries the
  * Agent badge: it is the visible trace of act 7.
  *
- * What the backend keeps (FI-15 review): the last 10 notifications per recipient, IN
- * MEMORY (`NotificationManager`, static `HashMap`) — lost when graal-api restarts. The
- * page says so; persistence in `s_notification` is a backend workstream (C15).
+ * The backend keeps the last 100 notifications of a recipient: this page asks for all of them.
  */
 export function NotificationsPage({ tenantId }: { tenantId: string }) {
   const { t, i18n } = useTranslation();
-  const feed = useQuery(notificationsQuery(tenantId));
+  const feed = useQuery(notificationsQuery(tenantId, true, 100));
   const { seen, markAllRead } = useSeenNotifications();
   const now = new Date();
 
@@ -93,7 +92,16 @@ export function NotificationsPage({ tenantId }: { tenantId: string }) {
           />
           <span className="min-w-0">
             <span className="block truncate text-foreground">
-              {row.title}
+              {row.link ? (
+                <Link
+                  to={`/${tenantId}${row.link}` as string}
+                  className="rounded-sm underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                >
+                  {row.title}
+                </Link>
+              ) : (
+                row.title
+              )}
               {row.unread && <span className="sr-only"> — {t('admin.notifications.unread')}</span>}
             </span>
             <span className="block max-w-xl truncate text-2xs text-muted-foreground">{row.detail}</span>

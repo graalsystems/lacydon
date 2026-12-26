@@ -103,6 +103,9 @@ relancez-la tant que le locataire existe.
 | **Notification**      | Un événement adressé à une personne. Toute écriture d'un agent IA en pousse une : c'est ce qui allume le badge « Agent » dans la console.                      |
 | **Espace de travail** | Un Jupyter, VS Code, RStudio, Zeppelin, Superset, Metabase ou Grafana lancé à la demande, dans le namespace d'exécution, sous les mêmes contraintes qu'un job. |
 
+La console indique quand chaque notification a été écrite, et celle qui parle d’un run de job ou de workflow ouvre ce run. Les 100
+dernières sont gardées pour chaque personne.
+
 ## Le mot qui revient le plus : `501`
 
 Une fonction désactivée sur votre installation répond **`501 feature_disabled`**, jamais `404`.

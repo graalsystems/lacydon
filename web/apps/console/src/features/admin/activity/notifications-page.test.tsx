@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: Apache-2.0
+import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
+import { screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import i18n from '@/i18n';
+import { renderWithProviders, stubFetch } from '@/test/render';
+import { NotificationsPage } from './notifications-page';
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('notifications page', () => {
+  it('asks for all that is kept, and links a row to what it is about', async () => {
+    stubFetch([
+      {
+        match: /\/notifications/u,
+        body: [
+          { subject: 'Job failed!', body: 'run r1', link: '/jobs/j1/runs/r1' },
+          { subject: 'Elsewhere', body: 'x', link: '//evil.example' },
+        ],
+      },
+    ]);
+    const router = createRouter({
+      routeTree: createRootRoute({ component: () => <NotificationsPage tenantId="acme" /> }),
+      history: createMemoryHistory(),
+    });
+    await router.load();
+    renderWithProviders(<RouterProvider router={router as never} />);
+
+    const linked = await screen.findByRole('link', { name: 'Job failed!' });
+    expect(linked.getAttribute('href')).toBe('/acme/jobs/j1/runs/r1');
+    expect(screen.getByText('Elsewhere').closest('a')).toBeNull();
+    expect(String(vi.mocked(fetch).mock.calls[0]?.[0])).toContain('size=100');
+    expect(screen.getByText(i18n.t('admin.notifications.retention'))).toBeDefined();
+  });
+});

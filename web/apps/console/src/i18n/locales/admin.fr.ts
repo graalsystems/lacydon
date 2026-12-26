@@ -43,7 +43,7 @@ export const adminFr = {
   notifications: {
     title: 'Activité',
     subtitle: 'Ce que les runs, les workflows et les agents vous ont signalé.',
-    retention: 'Le serveur garde les 10 dernières, en mémoire.',
+    retention: 'Le serveur garde vos 100 dernières notifications.',
     searchPlaceholder: 'Rechercher une notification…',
     unread: 'non lue',
     markAllRead_one: 'Marquer {{count}} comme lue',

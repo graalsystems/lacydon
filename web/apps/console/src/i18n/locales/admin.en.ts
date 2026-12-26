@@ -44,7 +44,7 @@ export const adminEn: DeepStrings<typeof adminFr> = {
   notifications: {
     title: 'Activity',
     subtitle: 'What runs, workflows and agents reported to you.',
-    retention: 'The server keeps the last 10, in memory.',
+    retention: 'The server keeps your last 100 notifications.',
     searchPlaceholder: 'Search notifications…',
     unread: 'unread',
     markAllRead_one: 'Mark {{count}} as read',

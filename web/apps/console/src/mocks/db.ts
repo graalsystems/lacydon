@@ -1479,6 +1479,8 @@ export type ContractNotification = {
   subject: string;
   body: string;
   vars: Record<string, unknown>;
+  created?: string;
+  link?: string;
 };
 
 const daysAgo = (n: number) => new Date(NOW.getTime() - n * 86_400_000).toISOString();
@@ -1842,6 +1844,8 @@ const SEED_NOTIFICATIONS: ContractNotification[] = NOTIFICATIONS.map((notificati
   to: CURRENT_USER.id,
   subject: notification.title,
   body: notification.detail,
+  created: notification.at,
+  ...(notification.id === 'n1' ? { link: '/projects/prj_conso/jobs/job_8f2c/runs/run_01J8Z6K4Q2' } : {}),
   vars: {
     kind: notification.kind,
     at: notification.at,
@@ -2163,10 +2167,10 @@ export const db = {
   },
   auditLogs: () => state.auditLogs,
   notifications: () => state.notifications,
-  /** `POST /notifications`: the backend keeps the last 10 per recipient, in memory. */
+  /** `POST /notifications`: the backend keeps the last 100 per recipient. */
   addNotification: (notification: ContractNotification) => {
     state.notifications.unshift(notification);
-    state.notifications = state.notifications.slice(0, 10);
+    state.notifications = state.notifications.slice(0, 100);
   },
 
   /** `GET /infrastructures` — view of the tenant of the `X-Tenant` header. */

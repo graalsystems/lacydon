@@ -501,9 +501,11 @@ export function handlers() {
     ),
 
     // Internal shape of the backend (`{icon, to, subject, body, vars}`), not the contract schema.
-    http.get(route('/notifications'), () =>
-      HttpResponse.json(db.notifications(), { headers: MEDIA('notification') }),
-    ),
+    http.get(route('/notifications'), ({ request }) => {
+      const size = Number(new URL(request.url).searchParams.get('size') ?? 20);
+      // The mock keeps them newest first.
+      return HttpResponse.json(db.notifications().slice(0, size), { headers: MEDIA('notification') });
+    }),
 
     http.post(route('/notifications'), async ({ request }) => {
       const input = (await request.json()) as {

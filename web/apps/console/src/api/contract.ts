@@ -895,6 +895,10 @@ export type ContractNotification = {
   subject?: string;
   body?: string;
   vars?: Record<string, unknown>;
+  /** When the server wrote it (ISO 8601). */
+  created?: string;
+  /** Path of a console page inside the organization; check it before following (`consolePath`). */
+  link?: string;
 };
 
 export const listRoles = (signal?: AbortSignal) =>
@@ -1013,8 +1017,13 @@ export const listIdentities = (signal?: AbortSignal) =>
   apiFetch<ContractIdentity[]>({ url: '/identities', method: 'GET', signal }).then(redactAll);
 
 /** `GET /notifications` — those of the current user (the backend refuses a machine token: 401). */
-export const listNotifications = (signal?: AbortSignal) =>
-  apiFetch<ContractNotification[]>({ url: '/notifications', method: 'GET', signal });
+export const listNotifications = (signal?: AbortSignal, size?: number) =>
+  apiFetch<ContractNotification[]>({
+    url: '/notifications',
+    method: 'GET',
+    ...(size ? { params: { size } } : {}),
+    signal,
+  });
 
 // --- orchestration (2026-10-10): step attempts, backfills, triggers ------------------
 

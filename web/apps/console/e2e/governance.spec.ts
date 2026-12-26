@@ -354,3 +354,21 @@ test('the bell reflects GET /notifications: the agent entry is there, “tout ma
 
   expect(errors).toEqual([]);
 });
+
+test('a notification opens what it is about, and “View all” opens the page', async ({ page }) => {
+  const errors = watchConsole(page);
+  await signIn(page, `/${TENANT}/roles`);
+  const bell = page.getByRole('button', { name: 'Notifications' });
+
+  await bell.click();
+  await page.getByRole('dialog').getByRole('link', { name: 'Tout voir' }).click();
+  await page.waitForURL(`**/${TENANT}/notifications`);
+  await expect(page.getByTestId('notifications-list')).toBeVisible();
+
+  await bell.click();
+  await page.getByRole('dialog').locator('[data-notification-kind] a').first().click();
+  await page.waitForURL(`**/${TENANT}/projects/prj_conso/jobs/job_8f2c/runs/run_01J8Z6K4Q2*`);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  expect(errors).toEqual([]);
+});

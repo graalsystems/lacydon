@@ -385,10 +385,11 @@ export const auditLogsQuery = (tenant: string) =>
  */
 export const NOTIFICATIONS_POLL_MS = 4_000;
 
-export const notificationsQuery = (tenant: string, enabled = true) =>
+/** `size` above the server's default: its own cache entry, under the same key prefix. */
+export const notificationsQuery = (tenant: string, enabled = true, size?: number) =>
   queryOptions({
-    queryKey: queryKeys.notifications(tenant),
-    queryFn: ({ signal }) => listNotifications(signal),
+    queryKey: size ? [...queryKeys.notifications(tenant), size] : queryKeys.notifications(tenant),
+    queryFn: ({ signal }) => listNotifications(signal, size),
     enabled,
     retry: false,
     refetchInterval: () => (isPushLive(tenant) ? false : NOTIFICATIONS_POLL_MS),

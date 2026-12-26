@@ -16,8 +16,8 @@ import {
  * `agent-mcp`), `vars.tool` (MCP tool called) and `vars.at` (ISO 8601). Everything else is
  * optional: a notification without `vars` is still shown, in a neutral tone.
  *
- * The backend keeps 10 notifications per recipient, in memory, in arrival order
- * (`NotificationManager`): they are shown from the most recent to the oldest.
+ * The backend keeps the last 100 notifications of a recipient and returns them oldest first: they are
+ * shown from the most recent to the oldest.
  */
 const KINDS: NotificationKind[] = ['success', 'failure', 'agent', 'warning'];
 const asKind = (value: unknown): NotificationKind =>
@@ -25,18 +25,32 @@ const asKind = (value: unknown): NotificationKind =>
 const asTool = (value: unknown): McpTool | undefined => MCP_TOOLS.find((tool) => tool === value);
 const str = (value: unknown): string | undefined => (typeof value === 'string' && value ? value : undefined);
 
-/** Stable key of a notification (the backend gives none): used for "already seen" tracking. */
-export function notificationKey(notification: ContractNotification): string {
-  return [notification.subject ?? '', notification.body ?? '', str(notification.vars?.['at']) ?? ''].join(
-    '|',
-  );
+/**
+ * The link of a notification, if it stays inside the organization once `/<tenant>` is put before it.
+ * Same rule as the server: a row may come from anywhere.
+ */
+export function consolePath(link: unknown): string | undefined {
+  if (typeof link !== 'string' || link.length > 500 || !link.startsWith('/') || link.startsWith('//'))
+    return undefined;
+  // eslint-disable-next-line no-control-regex -- control characters are what is refused
+  if (/[\\\u0000-\u001f\u007f-\u009f]/u.test(link)) return undefined;
+  const path = link.split(/[?#]/u, 1)[0] ?? '';
+  return path.split('/').some((segment) => /^(\.|%2e){1,2}$/iu.test(segment)) ? undefined : link;
 }
 
-/** `vars.at` if the server set it, otherwise the first time the console saw it. */
+/** Stable key of a notification (the backend gives none): used for "already seen" tracking. */
+export function notificationKey(notification: ContractNotification): string {
+  const at = str(notification.created) ?? str(notification.vars?.['at']) ?? '';
+  return [notification.subject ?? '', notification.body ?? '', at].join('|');
+}
+
+/** `created`, else the `vars.at` of the sender, else the first time the console saw it. */
 const firstSeen = new Map<string, string>();
 function observedAt(notification: ContractNotification, key: string, now: Date): string {
-  const at = str(notification.vars?.['at']);
-  if (at && !Number.isNaN(Date.parse(at))) return at;
+  const at = [notification.created, notification.vars?.['at']]
+    .map(str)
+    .find((value) => value && !Number.isNaN(Date.parse(value)));
+  if (at) return at;
   const known = firstSeen.get(key);
   if (known) return known;
   const iso = now.toISOString();
@@ -52,6 +66,7 @@ export function toAppNotifications(
   return [...notifications]
     .map((notification, index) => {
       const key = notificationKey(notification);
+      const link = consolePath(notification.link);
       return {
         id: `${index}:${key}`,
         // The MCP server signs its notifications with `vars.actor_kind: 'agent'` (notify.ts) and keeps
@@ -64,6 +79,7 @@ export function toAppNotifications(
         detail: notification.body ?? '',
         at: observedAt(notification, key, now),
         unread: !seen.has(key),
+        ...(link ? { link } : {}),
       };
     })
     .reverse();

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { Link } from '@tanstack/react-router';
 import {
   BellIcon,
   CircleCheckIcon,
@@ -7,6 +8,7 @@ import {
   TriangleAlertIcon,
   type LucideIcon,
 } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -22,18 +24,23 @@ const ICONS: Record<NotificationKind, { icon: LucideIcon; className: string }> =
 };
 
 export function NotificationsMenu({
+  tenantId,
   notifications,
   now,
   onMarkAllRead,
 }: {
+  tenantId: string;
   notifications: AppNotification[];
   now: Date;
   onMarkAllRead?: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const unread = notifications.filter((n) => n.unread).length;
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
+  const pageHref: string = `/${tenantId}/notifications`;
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button variant="ghost" size="icon-sm" className="relative" aria-label={t('topbar.notifications')}>
           <BellIcon />
@@ -63,13 +70,8 @@ export function NotificationsMenu({
         <ul className="max-h-96 divide-y overflow-y-auto">
           {notifications.map((notification) => {
             const { icon: Icon, className } = ICONS[notification.kind];
-            return (
-              <li
-                key={notification.id}
-                className="flex gap-3 px-3 py-2.5 hover:bg-surface-3/60"
-                data-notification-kind={notification.kind}
-                data-unread={notification.unread ? 'true' : 'false'}
-              >
+            const content = (
+              <>
                 <Icon className={cn('mt-0.5 size-4 shrink-0', className)} aria-hidden />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm text-foreground">{notification.title}</p>
@@ -81,13 +83,40 @@ export function NotificationsMenu({
                   </span>
                   {notification.unread && <span className="size-1.5 rounded-full bg-signal" aria-hidden />}
                 </div>
+              </>
+            );
+            const row = 'flex gap-3 px-3 py-2.5';
+            const href: string | undefined = notification.link && `/${tenantId}${notification.link}`;
+            return (
+              <li
+                key={notification.id}
+                className="hover:bg-surface-3/60"
+                data-notification-kind={notification.kind}
+                data-unread={notification.unread ? 'true' : 'false'}
+              >
+                {href ? (
+                  <Link
+                    to={href}
+                    className={cn(
+                      row,
+                      'outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset',
+                    )}
+                    onClick={close}
+                  >
+                    {content}
+                  </Link>
+                ) : (
+                  <div className={row}>{content}</div>
+                )}
               </li>
             );
           })}
         </ul>
         <div className="border-t p-1.5">
-          <Button variant="ghost" size="sm" className="w-full">
-            {t('topbar.viewAll')}
+          <Button asChild variant="ghost" size="sm" className="w-full">
+            <Link to={pageHref} onClick={close}>
+              {t('topbar.viewAll')}
+            </Link>
           </Button>
         </div>
       </PopoverContent>
