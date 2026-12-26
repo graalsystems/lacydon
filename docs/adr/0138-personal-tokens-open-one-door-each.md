@@ -25,6 +25,9 @@ constant time, shown once. The fixed prefix lets a secret scanner recognize it.
   it holds: the end of the token, or less than a minute after the account was checked. A consumer that remembers it asks
   again then, and delays a revocation by as long as it remembers.
 - **Only a browser session creates one**, for itself. A platform administrator can do so in their own organization only.
+- **The action log names the token.** A request made with one carries `azp = personal-token:<token id>`, as a request
+  made with a key of the language model gateway carries `llm-key:<id>`: from a line of the log to the token to revoke.
+  The id is not a secret, the owner's list returns it.
 - **Off by default** (`graal.personal-tokens.enabled`): the routes answer 501 and nothing is accepted.
 
 ## Consequences

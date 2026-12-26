@@ -144,5 +144,8 @@ reads, these lines stop too.
 A query refused to you (a table you may not read, a data warehouse that is no longer yours) adds a line marked
 `DENIED`, with the same identifier. It is written even when the log of reads is off.
 
+Each line says which token was used: its `azp` column reads `personal-token:<token id>`. Find that id in the list of
+your tokens to revoke the right one.
+
 When the endpoint is on, every dedicated engine that reads the lake asks graal before each read. Restart the engines
 that were created before. The settings are `sqlEndpoint.*` in the chart, or `graal.lake.sql-endpoint.*` in graal-api.

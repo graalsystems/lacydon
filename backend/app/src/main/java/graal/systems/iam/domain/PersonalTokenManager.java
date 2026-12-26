@@ -218,7 +218,8 @@ public class PersonalTokenManager implements PersonalTokenInputPort {
                 .header("alg", "none")
                 .issuer(ISSUER)
                 .subject(user.getRemoteUserId())
-                .claim("azp", "personal-token")
+                // The action log copies it: which token made a request, and so which one to revoke. The id is no secret.
+                .claim("azp", "personal-token:" + token.id())
                 .claim(TOKEN_CLAIM, token.id())
                 .issuedAt(now)
                 .expiresAt(now.plusSeconds(60))

@@ -363,6 +363,9 @@ class PersonalTokenContextTest extends FullContextTest {
         assertThat(this.sql.authenticate(value).block()).satisfies(caller -> {
             assertThat(caller.userId()).isEqualTo(alice.id());
             assertThat(caller.tenant().getId()).isEqualTo(A);
+            // What the action log copies: from a line of it to the token to revoke.
+            assertThat(((org.springframework.security.oauth2.jwt.Jwt) ((org.springframework.security.core.Authentication)
+                    caller.authentication()).getPrincipal()).getClaimAsString("azp")).isEqualTo("personal-token:" + token.id());
         });
 
         // created for something else

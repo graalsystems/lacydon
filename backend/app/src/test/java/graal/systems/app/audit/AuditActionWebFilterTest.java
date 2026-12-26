@@ -180,7 +180,7 @@ class AuditActionWebFilterTest {
         graal.systems.core.User user = new graal.systems.core.User();
         user.setId("local-1");
         user.setUsername("alice");
-        Jwt jwt = Jwt.withTokenValue("graal-personal-token").header("alg", "none").subject("alice-id").claim("azp", "personal-token").build();
+        Jwt jwt = Jwt.withTokenValue("graal-personal-token").header("alg", "none").subject("alice-id").claim("azp", "personal-token:tk-1").build();
         return new InternalAuthentication("tenant-a", AuthenticationType.USER, user, jwt, List.of(), false, null);
     }
 
@@ -201,7 +201,7 @@ class AuditActionWebFilterTest {
         assertThat(line.principalType()).isEqualTo("USER");
         assertThat(line.principalId()).as("the id the console's actions carry").isEqualTo("local-1");
         assertThat(line.principalName()).isEqualTo("alice");
-        assertThat(line.azp()).as("through a personal token").isEqualTo("personal-token");
+        assertThat(line.azp()).as("through which personal token").isEqualTo("personal-token:tk-1");
         assertThat(line.actor()).isEqualTo(AuditAction.HUMAN);
         assertThat(line.action()).as("as the console's queries").isEqualTo("/query/create");
         assertThat(line.kind()).isEqualTo(AuditAction.READ);

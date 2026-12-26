@@ -149,6 +149,9 @@ Une requête qui vous est refusée (une table que vous n'avez pas le droit de li
 plus le vôtre) ajoute une ligne marquée `DENIED`, avec le même identifiant. Elle est écrite même quand le journal
 des lectures est désactivé.
 
+Chaque ligne dit quel jeton a servi : sa colonne `azp` vaut `personal-token:<identifiant du jeton>`. Retrouvez cet
+identifiant dans la liste de vos jetons pour révoquer le bon.
+
 Quand le point d'accès est actif, chaque moteur dédié qui lit le lac interroge graal avant chaque lecture. Redémarrez
 les moteurs créés auparavant. Les réglages sont `sqlEndpoint.*` dans le chart, ou `graal.lake.sql-endpoint.*` dans
 graal-api.
