@@ -337,12 +337,15 @@ and `eclipse-temurin:25-jre` has a /bin/sh (Java 25 LTS base, D5).
 
 It NEVER logs the value — only the name of the faulty key.
 
-⚠️ THAT GUARD READS THE VAULT NAMES, NOT THE APPLICATION ONES. It consumes the
-Secret as `envFrom`, so the keys reach it under the name Infisical gives
-them (`backend/ENV.md`). `api.requiredSecretKeys` therefore holds INFISICAL
+⚠️ THAT GUARD READS THE VAULT NAMES, NOT THE APPLICATION ONES: each key it checks
+reaches it under the name Infisical gives it (`backend/ENV.md`).
+`api.requiredSecretKeys` therefore holds INFISICAL
 names — it is the only place in the chart where that is the case, and it is intended: the
 guard checks the VAULT, not what the application does with it. The `api` container,
 for its part, receives these same values renamed by `graal.appSecretEnv`.
+
+It receives THE KEYS IT CHECKS AND NO OTHER: the same guard runs in the pods of Trino and
+Polaris, which have no use for the root of the vault or the administration accounts.
 */}}
 {{- define "graal.secretPreflight" -}}
 {{- /*
@@ -355,7 +358,7 @@ for its part, receives these same values renamed by `graal.appSecretEnv`.
 */ -}}
 {{- $required := .Values.api.requiredSecretKeys }}
 {{- if eq (include "graal.saltKeyFrom" .) "external" }}
-{{- /* The vault may still hold the value: it is no longer the pod's to require. */}}
+{{- /* The vault may still hold the value: it is no longer the pod's to require, nor to receive. */}}
 {{- $required = without $required "GRAAL_SECRETS_SALT_KEY" "GRAAL_SECRETS_PREVIOUS_SALT_KEYS" }}
 {{- end }}
 {{- if eq (toString .Values.api.smtp.auth) "true" }}
@@ -376,6 +379,7 @@ against 3 s warm — act 5 of the demo came out red.
 {{- define "graal.secretPreflightFor" -}}
 {{- $ctx := .ctx -}}
 {{- $img := .img | default $ctx.Values.api.image -}}
+{{- $keys := .keys | default list | uniq -}}
 - name: preflight-secrets
   image: {{ include "graal.image" (dict "ctx" $ctx "img" $img "name" (.imgName | default "api")) }}
   imagePullPolicy: {{ $img.pullPolicy | default "IfNotPresent" }}
@@ -402,7 +406,7 @@ against 3 s warm — act 5 of the demo came out red.
       # └───────────────────────────────────────────────────────────────────────┘
       sentinel="$(printf '<no%svalue>' ' ')"
       missing=""
-      for k in {{ .keys | join " " }}; do
+      for k in {{ $keys | join " " }}; do
         v=$(printenv "$k" || true)
         if [ -z "$v" ] || [ "$v" = "$sentinel" ]; then
           missing="$missing $k"
@@ -410,6 +414,9 @@ against 3 s warm — act 5 of the demo came out red.
       done
       if [ -n "$missing" ]; then
         echo "preflight: keys absent or equal to the Infisical sentinel in {{ include "graal.appSecretsName" $ctx }}:$missing" >&2
+        if [ "$missing" = " {{ $keys | join " " }}" ]; then
+          echo "preflight: not one of them was found: does this Secret exist in the namespace?" >&2
+        fi
         {{- if $ctx.Values.existingSecret }}
         echo "preflight: add them to the provided Secret {{ $ctx.Values.existingSecret }} (list and meaning of each key: INSTALL.md, backend/ENV.md)." >&2
         {{- else }}
@@ -417,10 +424,14 @@ against 3 s warm — act 5 of the demo came out red.
         {{- end }}
         exit 1
       fi
-      echo "preflight: the {{ len .keys }} required keys are present."
-  envFrom:
-    - secretRef:
-        name: {{ include "graal.appSecretsName" $ctx }}
+      echo "preflight: the {{ len $keys }} required keys are present."
+  env:
+    {{- /* `optional`: without it the kubelet holds the pod on the first missing key; the guard names them all. */}}
+    {{- range $keys }}
+    - name: {{ . }}
+      valueFrom:
+        secretKeyRef: { name: {{ include "graal.appSecretsName" $ctx }}, key: {{ . }}, optional: true }
+    {{- end }}
   resources:
     {{- toYaml .resources | nindent 4 }}
 {{- end -}}

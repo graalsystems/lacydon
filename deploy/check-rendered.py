@@ -298,6 +298,12 @@ def check(docs, errors, without_identities=False):
                     errors.append(f"{where} {key}/{cname}: image `{image}` pinned "
                                   "by tag only — expected `repo:tag@sha256:<64 hex>` "
                                   "(`<component>.image.digest` in values-<env>.yaml).")
+                for src in c.get("envFrom") or []:
+                    if "secretRef" in src:
+                        errors.append(
+                            f"{where} {key}/{cname}: `envFrom` gives it the WHOLE Secret "
+                            f"`{(src['secretRef'] or {}).get('name')}`, the keys it has no use for "
+                            "included. One `env` entry per key it reads (`secretKeyRef`).")
                 limits = (c.get("resources") or {}).get("limits")
                 if not limits:
                     errors.append(f"{where} {key}/{cname}: no "

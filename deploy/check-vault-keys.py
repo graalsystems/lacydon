@@ -39,12 +39,17 @@ import yaml
 
 
 def refs(docs, secret: str) -> tuple[set[str], set[str]]:
-    """The keys of the application Secret, split into mandatory / optional."""
+    """The keys of the application Secret, split into mandatory / optional.
+
+    Those of the guard itself do not count: it reads the list this check judges.
+    """
     required_keys: set[str] = set()
     optional_keys: set[str] = set()
 
     def visit(node, expected_secret: str) -> None:
         if isinstance(node, dict):
+            if node.get("name") == "preflight-secrets":
+                return
             ref = node.get("secretKeyRef")
             if isinstance(ref, dict) and ref.get("name") == expected_secret and ref.get("key"):
                 (optional_keys if ref.get("optional") else required_keys).add(str(ref["key"]))

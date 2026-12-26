@@ -57,6 +57,8 @@
 #  16. `api.runEgressCidrs` reaches graal-api with and without the low-code engine.
 #  19. the paths beside the console on Traefik (`ingress.exactPathAnnotations`): /push and /mqtt reach their server, and
 #      no prefix takes the pages of an organization whose name begins like it.
+#  20. the `preflight-secrets` guards, run as they are rendered: each receives the keys it checks and no other, names
+#      the missing one, prints no value.
 #
 # TWO PROFILES, each rendered and checked (audit 2026-09-28 §1.13, R3.3):
 #   - operator: `values-dev.yaml`, `values-prod.yaml` (VirtualServer,
@@ -1036,6 +1038,45 @@ print(*sorted(objects), "|", *(url + "=" + answers(url) for url in ("/push", "/m
   [[ "$(chart_notes --set-string ingress.className=traefik)" == *"Traefik gives /push"* ]] || fail "graal: on Traefik without a priority, the notes say nothing"
   [[ "$(chart_notes "${priority[@]}")" == 'notes: ""' ]] || fail "graal: on Traefik with a priority, the notes still warn"
   echo "  /push and /mqtt before the console when they carry a priority; no page of an organization taken by a prefix; notes"
+fi
+# ── 20th layer: the startup guard of each pod, run as it is rendered (ADR 0005) ──────────────────────────────
+if [[ " ${CHARTS[*]} " == *" graal "* ]]; then
+  echo "══ graal: the preflight-secrets guards, run as they are rendered"
+  mapfile -t sets < <(graal_sets_for deploy/graal/values-vanilla.example.yaml)
+  helm template graal deploy/graal --namespace graal -f deploy/graal/values-vanilla.example.yaml "${sets[@]}" | python3 -c '
+import re, subprocess, sys, yaml
+seen = []
+for d in yaml.safe_load_all(sys.stdin):
+    if not d or d["kind"] not in ("Deployment", "StatefulSet"):
+        continue
+    for c in d["spec"]["template"]["spec"].get("initContainers") or []:
+        if c["name"] != "preflight-secrets":
+            continue
+        pod, script = d["metadata"]["name"], c["command"][-1]
+        keys = re.search(r"for k in (.*); do", script).group(1).split()
+        given = [e["name"] for e in c.get("env") or []]
+        if sorted(given) != sorted(keys):
+            sys.exit(f"{pod}: the guard checks {sorted(keys)} and receives {sorted(given)}")
+        def run(env):
+            r = subprocess.run(["/bin/sh", "-c", script], env={"PATH": "/usr/bin:/bin", **env}, capture_output=True, text=True)
+            if "value-of-" in r.stdout + r.stderr:
+                sys.exit(f"{pod}: the guard prints a value")
+            return r.returncode, sorted(r.stderr.split("\n")[0].rpartition(":")[2].split())
+        full = {k: "value-of-" + k for k in keys}
+        if run(full) != (0, []):
+            sys.exit(f"{pod}: the guard refuses a complete Secret")
+        for k in keys:
+            for env in ({**full, k: "<no" + " value>"}, {n: v for n, v in full.items() if n != k}):
+                if run(env) != (1, [k]):
+                    sys.exit(f"{pod}: without {k}, the guard answers {run(env)}")
+        if run({}) != (1, sorted(keys)):
+            sys.exit(f"{pod}: without any key, the guard answers {run({})}")
+        seen.append(f"{pod} ({len(keys)})")
+names = " ".join(seen)
+if not all(p in names for p in ("graal-api", "trino", "polaris", "mlflow")):
+    sys.exit(f"guards found: {names}")
+print("  each one receives the keys it checks, names the missing one and prints no value: " + ", ".join(seen))' \
+    || fail "graal: a preflight-secrets guard (see above)"
 fi
 if [[ " ${CHARTS[*]} " == *" keycloak "* ]]; then
   echo "══ keycloak: additional console URLs of the admin realm (urls.consoleAliases)"

@@ -35,3 +35,13 @@ project, and `eclipse-temurin:25-jre` has a `/bin/sh` (Java 25 LTS foundation, D
 - This guard does **not** cover Keycloak: its keys are substituted at realm
   import, and Keycloak would write `<no value>` as a client secret without flinching.
   Known blind spot, not addressed here.
+
+## Clarification of 2026-12-26: each guard receives the keys it checks
+
+The guard also runs in the pods of Trino and Polaris, and `envFrom` gave it the whole Secret there: the root of the
+vault and the administration accounts entered pods that have no use for them. Each key of its list is now one `env`
+entry (`secretKeyRef`, `optional: true`), and `deploy/check-rendered.py` refuses `envFrom: secretRef` in every chart.
+
+`optional` keeps what the guard is for: without it, the kubelet holds the pod on the first missing key; with it, the
+guard names them all. A Secret that does not exist therefore reads as "no key was found", in the log of the guard,
+where the pod used to stay in `CreateContainerConfigError`.

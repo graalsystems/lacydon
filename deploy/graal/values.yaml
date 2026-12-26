@@ -123,8 +123,8 @@ imagePullSecrets:
 # ⚠️ The `api` container NO LONGER consumes this Secret as a block: it draws eleven
 # keys from it, by name, through `secretKeyRef` (`api.secretEnv`). Reason: `envFrom` cannot
 # rename, and the vault and the application do not use the same
-# names. Only the `preflight` guard still reads it whole, because it is the
-# VAULT it checks.
+# names. The `preflight-secrets` guards draw theirs the same way, under the names of
+# the VAULT. No container receives the whole Secret (`deploy/check-rendered.py`).
 appSecretsName: graal-app-secrets
 
 # Without the Infisical operator: the NAME of a Secret YOU create in the namespace (kubectl,
@@ -1124,7 +1124,7 @@ api:
   # The Infisical operator does not fail on a missing key: it renders it that way.
   #
   # ⚠️ THESE ARE INFISICAL NAMES, not names read by the application: the guard
-  # consumes the Secret as `envFrom` and therefore checks the VAULT. The `api`
+  # receives these keys, and no other, under their vault name. The `api`
   # container, for its part, receives these same values renamed by `api.secretEnv`.
   #
   # ⚠️ THIS LIST COVERS ALL THREE CHARTS, not only this one. The Secret
