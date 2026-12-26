@@ -11,15 +11,19 @@ package graal.systems.app.architecture;
 
 import graal.systems.app.Guard;
 import com.tngtech.archunit.core.domain.JavaClass;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.modulith.core.ApplicationModule;
 import org.springframework.modulith.core.ApplicationModuleDependency;
 import org.springframework.modulith.core.ApplicationModules;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
@@ -65,6 +69,16 @@ class ModularityTest {
         // D3 (2026-09-30): graal.systems.mlflow (the old wrapper-mlflow, ignored here since C8) is
         // removed; the MLflow proxy lives in the system context (graal.systems.system.api.mlflow).
         modules = ApplicationModules.of("graal.systems", JavaClass.Predicates.resideInAPackage("graal.systems.app.."));
+    }
+
+    /**
+     * The modules hold every class of graal-api with all it calls, some 300 MB. Spring Modulith also keeps them in a static
+     * cache that it never empties: without this, they stay until the last guard of the JVM, which has 2 GB in CI.
+     */
+    @AfterAll
+    static void releaseModules() {
+        modules = null;
+        ((Map<?, ?>) Objects.requireNonNull(ReflectionTestUtils.getField(ApplicationModules.class, "CACHE"))).clear();
     }
 
     @Test
