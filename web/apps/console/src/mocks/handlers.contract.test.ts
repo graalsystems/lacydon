@@ -1034,7 +1034,7 @@ const CASES: Case[] = [
     name: 'replace the value of a secret',
     method: 'PATCH',
     path: '/secrets/sec_export_s3',
-    body: accessForms.toSecretRotatePatch({ value: 'new-dummy-value' }),
+    body: accessForms.toSecretRotatePatch({ value: 'new-dummy-value' }, undefined),
     contentType: 'application/json-patch+json',
     status: 200,
   },

@@ -3,6 +3,7 @@ import type { TFunction } from 'i18next';
 import { z } from 'zod';
 import type { FieldOption, FieldSpec, FormValues } from '@/components/patterns';
 import { SECRET_NAME } from '@/features/access/access-forms';
+import { encodeSecretValue } from '@/features/access/secret-encoding';
 import {
   API_HOST_LABEL,
   AUTH_TYPES,
@@ -45,7 +46,8 @@ import { keepingCurrent } from '@/components/patterns';
  * The secret: one either CHOOSES one of the project (labels `graal.systems/project` = the project and
  * `lowcode-host` = the destination — otherwise the backend rejects with `CONNECTION_SECRET`), or CREATES it
  * here with these two labels (`POST /secrets`, like the secrets screen). The typed value is sent
- * once in `POST /secrets`; the connection only carries its id.
+ * once in `POST /secrets`, encoded in base64 because the platform opens it; the connection only
+ * carries its id.
  */
 export type SecretChoice = {
   id: string;
@@ -812,7 +814,19 @@ export function connectionFields(
             description: t('connections.fields.secretValueHelp'),
             required: true,
             visibleWhen: (values) =>
-              usesSecret(values) && values['secretMode'] === 'new' && !isJwtBearer(values),
+              usesSecret(values) &&
+              values['secretMode'] === 'new' &&
+              !isJwtBearer(values) &&
+              !isLegacyKerberized(values),
+          },
+          {
+            name: 'secretValue',
+            kind: 'secret',
+            label: t('connections.fields.secretValue'),
+            description: t('connections.fields.secretKeytabHelp'),
+            required: true,
+            visibleWhen: (values) =>
+              usesSecret(values) && values['secretMode'] === 'new' && isLegacyKerberized(values),
           },
           {
             name: 'secretKey',
@@ -916,11 +930,13 @@ export function toConnectionPayload(
   // (`lowcode-api-host`).
   const destination = oauth ? destinations.token : formDestination(values, kinds);
   if (!usesSecret(values) || values['secretMode'] !== 'new' || !destination) return { connection };
+  const typed = raw(isJwtBearer(values) ? values['secretKey'] : values['secretValue']);
   return {
     connection,
     secret: {
       name: text(values['secretName']),
-      data: raw(isJwtBearer(values) ? values['secretKey'] : values['secretValue']),
+      // The platform opens this secret: base64. A keytab is binary, typed already encoded.
+      data: isLegacyKerberized(values) ? typed : encodeSecretValue(typed),
       description: text(values['name']),
       labels: {
         [PROJECT_LABEL]: projectId,

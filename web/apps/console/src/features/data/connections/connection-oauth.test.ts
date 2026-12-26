@@ -142,7 +142,7 @@ describe('OAuth http connections: payload', () => {
     );
     expect(payload.secret).toMatchObject({
       name: 'API_SECRET',
-      data: 'abc',
+      data: btoa('abc'),
       labels: {
         'graal.systems/project': 'prj_conso',
         'lowcode-host': 'login.example.fr:443',
@@ -153,7 +153,7 @@ describe('OAuth http connections: payload', () => {
       { ...JWT, secretMode: 'new', secretName: 'API_KEY', secretKey: '{"private_key":"x"}', secretId: '' },
       'prj_conso',
     );
-    expect(jwt.secret).toMatchObject({ data: '{"private_key":"x"}' });
+    expect(jwt.secret).toMatchObject({ data: btoa('{"private_key":"x"}') });
   });
 
   it('fields follow the mode', () => {

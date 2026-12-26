@@ -22,6 +22,7 @@ import {
   secretCreateSchema,
   secretEditSchema,
   secretFields,
+  secretValueFields,
   secretRotateSchema,
   toGrantPayload,
   toGroupPayload,
@@ -229,7 +230,9 @@ describe('secrets', () => {
       name: 'K',
       data: ' v ',
     });
-    expect(toSecretRotatePatch({ value: ' v ' })).toEqual([{ op: 'replace', path: '/data', value: ' v ' }]);
+    expect(toSecretRotatePatch({ value: ' v ' }, undefined)).toEqual([
+      { op: 'replace', path: '/data', value: ' v ' },
+    ]);
   });
 
   it('the value field is masked; the definition does not have it', () => {
@@ -238,6 +241,9 @@ describe('secrets', () => {
       ['description', 'textarea'],
       ['value', 'secret'],
     ]);
+    // Creating a secret says that a value the platform reads must be typed in base64.
+    expect(secretFields(t, 'create').at(-1)?.description).toBe('access.secrets.fields.createValueHelp');
+    expect(secretValueFields(t, 'newValue')[0]?.description).toBe('access.secrets.fields.valueHelp');
     expect(secretFields(t, 'edit').map((field) => field.name)).toEqual(['name', 'description']);
     expect(secretEditSchema().safeParse({ name: 'K' }).success).toBe(true);
   });

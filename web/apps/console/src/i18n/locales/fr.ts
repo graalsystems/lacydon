@@ -2359,6 +2359,8 @@ export const fr = {
         value: 'Valeur',
         newValue: 'Nouvelle valeur',
         valueHelp: 'Saisie masquée, sur une ligne. Elle ne sera plus jamais affichée.',
+        createValueHelp:
+          'Saisie masquée, sur une ligne, jamais réaffichée. Un job la reçoit telle quelle ; une valeur que la plateforme lit elle-même (identifiant de registre) se saisit en base64.',
       },
       newTitle: 'Nouveau secret',
       newSubtitle: 'La valeur est chiffrée avant d’être écrite, et ne sera plus jamais affichée.',
@@ -2373,6 +2375,13 @@ export const fr = {
         renameHint: 'Renommer un secret change la clé que lisent les jobs : mettez-les à jour.',
         rotateHint:
           'Remplacez la valeur sans jamais lire l’ancienne. Les prochains runs liront la nouvelle valeur.',
+        writing: {
+          encoded:
+            'La plateforme lit ce secret : saisissez la valeur telle quelle, elle est encodée en base64 pour vous.',
+          keytab: 'Ce secret est une keytab : collez-la en base64, elle est envoyée telle quelle.',
+          asTyped:
+            'La valeur est envoyée telle quelle, et un job la reçoit ainsi. Si la plateforme la lit elle-même (identifiant de registre), saisissez-la en base64.',
+        },
         rotate: 'Remplacer la valeur',
         managedKey:
           'Clé du bucket géré « {{bucket}} » : la plateforme la pose et la garde alignée sur son utilisateur S3. Sa valeur ne se remplace pas ici.',

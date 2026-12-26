@@ -142,7 +142,7 @@ describe('connections — creation form', () => {
     expect(payload.connection).not.toHaveProperty('secret_id');
     expect(payload.secret).toEqual({
       name: 'SFTP_METEO',
-      data: ' mot de passe ',
+      data: 'IG1vdCBkZSBwYXNzZSA=', // the base64 of the value, spaces kept
       description: 'sftp-meteo',
       labels: { 'graal.systems/project': 'prj_conso', 'lowcode-host': 'sftp.example.com:22' },
     });
@@ -334,6 +334,16 @@ describe('connections — kerberized hdfs, old mode (ADR 0105, lot H1; deprecate
       { ...kerberized, secretMode: 'new', secretName: 'LAC_KEYTAB', secretValue: 'BQIAAA==' },
       'prj',
     );
+    // A keytab is binary: typed already in base64, sent as typed; its help says so.
+    expect(created.secret?.data).toBe('BQIAAA==');
+    const help = (values: Record<string, unknown>) =>
+      connectionFields(t, CATALOGS, 'create')
+        .filter((field) => field.name === 'secretValue' && (field.visibleWhen?.(values) ?? true))
+        .map((field) => field.description);
+    expect(help({ ...kerberized, secretMode: 'new' })).toEqual(['connections.fields.secretKeytabHelp']);
+    expect(help({ ...connectionDefaults('postgresql'), secretMode: 'new' })).toEqual([
+      'connections.fields.secretValueHelp',
+    ]);
     expect(created.secret?.labels).toEqual({
       'graal.systems/project': 'prj',
       'lowcode-host': 'nn.lac.internal:9870',
@@ -413,6 +423,30 @@ describe('connections — Hive metastore (ADR 0106, lot H2a)', () => {
       'lowcode-host': 'hms.lac.internal:9083',
       'graal.systems/kerberos-keytab': 'true',
     });
+  });
+});
+
+describe('connections — the typed secret is encoded, the platform opens it', () => {
+  const typed = ' pàss € 🔑 ';
+
+  it.each([
+    ['database password', { ...connectionDefaults('postgresql'), host: 'pg.internal' }],
+    ['SFTP password', { ...connectionDefaults('sftp'), host: 'sftp.internal' }],
+    ...['bearer', 'basic', 'header'].map(
+      (authType) =>
+        [
+          `HTTP ${authType}`,
+          { ...connectionDefaults('http'), baseUrl: 'https://api.internal', authType, authHeader: 'X-Key' },
+        ] as const,
+    ),
+  ] as const)('%s: base64 of its UTF-8 bytes, nothing trimmed', (_, values) => {
+    const payload = toConnectionPayload(
+      { ...values, name: 'c', secretMode: 'new', secretName: 'S', secretValue: typed },
+      'prj',
+    );
+    const data = payload.secret?.data ?? '';
+    const bytes = Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
+    expect(new TextDecoder().decode(bytes)).toBe(typed);
   });
 });
 

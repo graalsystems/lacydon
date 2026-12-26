@@ -251,6 +251,20 @@ function problem(input: Record<string, unknown>, projectId: string, tenant: stri
   return undefined;
 }
 
+/**
+ * `ConnectionSecrets`: the platform opens the secret of a connection, its data is the base64 of the
+ * value. Without this check the mock accepted a value sent as typed, and no test saw the defect.
+ */
+function unreadableSecret(secretId: string | undefined) {
+  const data = secretId ? (accessDb.secret(secretId) as { data?: string } | undefined)?.data : undefined;
+  if (data === undefined || /^[A-Za-z0-9+/]*={0,2}$/u.test(data.replace(/\s/gu, ''))) return undefined;
+  return error(
+    400,
+    'CONNECTION_SECRET',
+    `The value of secret ${secretId} is not base64, so the platform cannot open it: replace its value in the console, which encodes it, or write it in base64 through the API (the data of the secret)`,
+  );
+}
+
 const project = (projectId: string) => db.project(projectId);
 const owner = `${CURRENT_USER.firstname} ${CURRENT_USER.lastname}`;
 
@@ -372,7 +386,7 @@ export function l07Handlers() {
           'CONNECTION_NOT_FOUND',
           `Connection ${String(params['connectionId'])} doesn't exist`,
         );
-      return json(testResult(connection), 'connection-test');
+      return unreadableSecret(connection.secret_id) ?? json(testResult(connection), 'connection-test');
     }),
 
     http.post(route(`${base}/:connectionId/inspect`), async ({ params, request }) => {
@@ -391,6 +405,8 @@ export function l07Handlers() {
       const offset = typeof body.offset === 'number' ? body.offset : 0;
       if (!Number.isInteger(offset) || offset < 0 || offset > 1000)
         return error(400, 'CONNECTION_INVALID', 'Connection invalid: offset must be between 0 and 1000');
+      const refused = unreadableSecret(connection.secret_id);
+      if (refused) return refused;
       const object = text(body.object).replace(/^\/+/u, '') || undefined;
       const inspection = inspect(connection, object, limit, offset);
       if (!inspection)

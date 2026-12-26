@@ -133,7 +133,8 @@ export const connectionsFr = {
     secretName: 'Nom du nouveau secret',
     secretNameHelp: 'Lettres, chiffres, « _ », « . » et « - ». Il sera lié au projet et à la destination.',
     secretValue: 'Valeur du secret',
-    secretValueHelp: 'Envoyée une fois, scellée par la plateforme, jamais réaffichée.',
+    secretValueHelp: 'Saisissez-la telle quelle. Envoyée une fois, scellée, jamais réaffichée.',
+    secretKeytabHelp: 'La keytab en base64. Envoyée une fois, scellée par la plateforme, jamais réaffichée.',
     tokenUrl: 'URL du point de jeton',
     tokenUrlHelp:
       'https uniquement. Le secret est lié à cet hôte ; le jeton obtenu part vers l’hôte de l’URL de base.',

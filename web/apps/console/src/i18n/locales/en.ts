@@ -2297,6 +2297,8 @@ export const en: DeepStrings<typeof fr> = {
         value: 'Value',
         newValue: 'New value',
         valueHelp: 'Masked, single line. It will never be shown again.',
+        createValueHelp:
+          'Masked, single line, never shown again. A job receives it as typed; a value that the platform itself reads (a registry credential) must be typed in base64.',
       },
       newTitle: 'New secret',
       newSubtitle: 'The value is encrypted before it is written, and will never be shown again.',
@@ -2311,6 +2313,13 @@ export const en: DeepStrings<typeof fr> = {
         renameHint: 'Renaming a secret changes the key jobs read: update them.',
         rotateHint:
           'Replace the value without ever reading the old one. The next runs will read the new value.',
+        writing: {
+          encoded:
+            'The platform reads this secret: type the value as it is, it is encoded in base64 for you.',
+          keytab: 'This secret is a keytab: paste it in base64, it is sent as typed.',
+          asTyped:
+            'The value is sent as typed, and a job receives it as it is. If the platform itself reads it (a registry credential), type it in base64.',
+        },
         rotate: 'Replace the value',
         managedKey:
           'Key of the managed bucket “{{bucket}}”: the platform sets it and keeps it in line with its S3 user. Its value cannot be replaced here.',

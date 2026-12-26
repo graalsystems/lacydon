@@ -133,7 +133,8 @@ export const connectionsEn: DeepStrings<typeof connectionsFr> = {
     secretName: 'New secret name',
     secretNameHelp: 'Letters, digits, “_”, “.” and “-”. It will be bound to the project and the destination.',
     secretValue: 'Secret value',
-    secretValueHelp: 'Sent once, sealed by the platform, never shown again.',
+    secretValueHelp: 'Type it as it is. Sent once, sealed by the platform, never shown again.',
+    secretKeytabHelp: 'The keytab in base64. Sent once, sealed by the platform, never shown again.',
     tokenUrl: 'Token endpoint URL',
     tokenUrlHelp:
       'https only. The secret is bound to this host; the token obtained goes to the base URL host.',

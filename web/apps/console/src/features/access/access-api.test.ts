@@ -111,9 +111,9 @@ describe('Access area — no secret value leaves the reads', () => {
     const created = await createSecret({ name: 'API_METEO_KEY', data: 's3cr3t-meteo' });
     expect(created.name).toBe('API_METEO_KEY');
     expect(leaks(created)).toEqual([]);
-    expect(leaks(await patchSecret('sec_pg_conso', toSecretRotatePatch({ value: 's3cr3t-new' })))).toEqual(
-      [],
-    );
+    expect(
+      leaks(await patchSecret('sec_pg_conso', toSecretRotatePatch({ value: 's3cr3t-new' }, undefined))),
+    ).toEqual([]);
   });
 
   it('identity providers: `client_secret` never returned', async () => {
@@ -178,7 +178,7 @@ describe('Access area — the headers that choose the backend route', () => {
 
   it('replace a value: a single `replace /data`, as JSON Patch', async () => {
     stubFetch([{ match: /secrets/u, body: { id: 'sec_1' } }]);
-    await patchSecret('sec_1', toSecretRotatePatch({ value: ' avec espaces ' }));
+    await patchSecret('sec_1', toSecretRotatePatch({ value: ' avec espaces ' }, undefined));
     expect(header(calls()[0], 'Content-Type')).toBe('application/json-patch+json');
     expect(JSON.parse(String(calls()[0]?.[1]?.body))).toEqual([
       { op: 'replace', path: '/data', value: ' avec espaces ' },

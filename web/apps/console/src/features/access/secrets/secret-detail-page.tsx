@@ -25,6 +25,7 @@ import {
   toSecretEditPayload,
   toSecretRotatePatch,
 } from '../access-forms';
+import { secretWriting } from '../secret-encoding';
 import { bucketQuery } from '@/features/data/buckets/bucket-api';
 import { EntityRef } from '@/features/references/entity-ref';
 import { otherLabels, secretDestinations, secretProject, useSecretUsage } from './secret-usage';
@@ -82,12 +83,7 @@ export function SecretDetailPage({
       permission: '/secret/edit',
       resource,
       content: () => (
-        <ValueTab
-          tenantId={tenantId}
-          secretId={secretId}
-          name={name}
-          bucketId={secret.data?.labels?.['bucket']}
-        />
+        <ValueTab tenantId={tenantId} secretId={secretId} name={name} labels={secret.data?.labels} />
       ),
     },
     {
@@ -235,15 +231,17 @@ function ValueTab({
   tenantId,
   secretId,
   name,
-  bucketId,
+  labels,
 }: {
   tenantId: string;
   secretId: string;
   name: string;
-  /** `bucket` label of the secret: the key of a bucket. MANAGED, its value cannot be replaced (35499723). */
-  bucketId?: string | undefined;
+  /** The labels of the secret: they say how its value is written, and whose key it is. */
+  labels?: Record<string, string> | undefined;
 }) {
   const { t } = useTranslation();
+  // `bucket` label: the key of a bucket. MANAGED, its value cannot be replaced (35499723).
+  const bucketId = labels?.['bucket'];
   const bucket = useQuery({ ...bucketQuery(tenantId, bucketId ?? ''), enabled: Boolean(bucketId) });
   const managed = bucket.data?.uri?.type === 'managed';
   const queryClient = useQueryClient();
@@ -272,6 +270,9 @@ function ValueTab({
   return (
     <div className="max-w-3xl space-y-3">
       <p className="text-control text-muted-foreground">{t('access.secrets.detail.rotateHint')}</p>
+      <p className="text-control text-muted-foreground" data-testid="secret-writing">
+        {t(`access.secrets.detail.writing.${secretWriting(labels)}`)}
+      </p>
       <EphemeralMutations>
         <ResourceForm
           key={generation}
@@ -279,7 +280,7 @@ function ValueTab({
           schema={secretRotateSchema}
           fields={secretValueFields(t, 'newValue')}
           initialValues={{ value: '' }}
-          toPayload={toSecretRotatePatch}
+          toPayload={(values) => toSecretRotatePatch(values, labels)}
           onCreate={(operations) => rotate.mutateAsync(operations as Parameters<typeof patchSecret>[1])}
           submitLabel={t('access.secrets.detail.rotate')}
           testId="secret-rotate"
