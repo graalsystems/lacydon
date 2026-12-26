@@ -54,6 +54,7 @@ Do not put the token in a file that you share.
 | Trino JDBC driver (436) | yes: metadata, queries, prepared statements, cancellation |
 | Trino command line (483) | yes |
 | Python client `trino`, with SQLAlchemy | yes |
+| Apache Superset (6.0.0) | yes: schemas, tables, SQL Lab, a chart |
 | DBeaver | not the application itself; it connects with the Trino JDBC driver |
 | Tableau | no; its Trino connector uses the Trino JDBC driver |
 | Power BI | no; it needs a Trino ODBC driver or a connector from its maker |
