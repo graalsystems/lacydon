@@ -1,0 +1,18 @@
+# What reading a project adds to rbac/writes-without-permission.tsv: the writes of the contract that answer neither 403,
+# nor 404, nor 501 to a Project Reader (ReadersWriteNothingTest). One line = an INTENDED and justified exception.
+# This list CAN ONLY SHRINK: a line whose status changes makes the test fail (remove it).
+# method path<TAB>expected status<TAB>reason
+#
+# — The caller only acts for themselves: they follow, or stop following, what they read.
+POST /projects/{project_id}/followers	201	one's own subscription to a project one reads
+POST /jobs/{job_id}/followers	201	one's own subscription to a job one reads
+POST /experiments/{experiment_id}/followers	201	one's own subscription to an experiment one reads
+DELETE /following/projects/{project_id}	204	one's own subscription
+DELETE /following/jobs/{job_id}	204	one's own subscription
+DELETE /following/experiments/{experiment_id}	204	one's own subscription
+# — Nothing is written.
+POST /projects/{projectId}/workflows/validate	200	checks a workflow against what the caller reads, writes nothing
+# — Validation BEFORE the permission check: the check that follows is named; a valid body is refused there.
+PATCH /jobs/{jobId}	400	the patched job is incomplete (options); then /job/edit (JobManager.updateJob; ConnectionBindingsContextTest#bindingsAreReadAfterTheEditRight)
+POST /jobs/{jobId}/previews	400	only a low-code job can be previewed; then /run/create (JobManager.createPreviewRun)
+POST /projects/{projectId}/banner	400	harness tenant without storage (TENANT_CONFIGURATION_ERROR); then /project/edit (ProjectManager.updateBanner)

@@ -278,7 +278,7 @@ public class ProjectHandlerTests extends BaseHanderTests {
         expectedProject.setId("23");
         expectedProject.setName("Demo project");
 
-        when(this.projectManagerInputPort.findProjectById(this.tenant, "23")).thenReturn(Mono.just(expectedProject));
+        when(this.projectManagerInputPort.findProjectToEdit(this.tenant, "23")).thenReturn(Mono.just(expectedProject));
         when(this.jobManagerInputPort.createJob(this.tenant, expectedProject, job)).thenReturn(Mono.just(expectedJob));
 
         // When
@@ -350,7 +350,7 @@ public class ProjectHandlerTests extends BaseHanderTests {
                             }
                         }
                         """);
-        Mockito.verify(this.projectManagerInputPort).findProjectById(this.tenant, "23");
+        Mockito.verify(this.projectManagerInputPort).findProjectToEdit(this.tenant, "23");
         Mockito.verify(this.jobManagerInputPort).createJob(this.tenant, expectedProject, job);
     }
 
@@ -367,7 +367,7 @@ public class ProjectHandlerTests extends BaseHanderTests {
         expectedProject.setId("23");
         expectedProject.setName("Demo project");
 
-        when(this.projectManagerInputPort.findProjectById(this.tenant, "23")).thenReturn(Mono.just(expectedProject));
+        when(this.projectManagerInputPort.findProjectToEdit(this.tenant, "23")).thenReturn(Mono.just(expectedProject));
         when(this.jobManagerInputPort.createJob(this.tenant, expectedProject, job)).thenThrow(new RuntimeException());
 
         // When
@@ -394,7 +394,7 @@ public class ProjectHandlerTests extends BaseHanderTests {
                             "message":"Unknown error"
                         }
                         """);
-        Mockito.verify(this.projectManagerInputPort).findProjectById(this.tenant, "23");
+        Mockito.verify(this.projectManagerInputPort).findProjectToEdit(this.tenant, "23");
         Mockito.verify(this.jobManagerInputPort).createJob(this.tenant, expectedProject, job);
     }
 
@@ -445,7 +445,7 @@ public class ProjectHandlerTests extends BaseHanderTests {
         expectedProject.setId("23");
         expectedProject.setName("Demo project");
 
-        when(this.projectManagerInputPort.findProjectById(this.tenant, "23")).thenReturn(Mono.just(expectedProject));
+        when(this.projectManagerInputPort.findProjectToEdit(this.tenant, "23")).thenReturn(Mono.just(expectedProject));
         when(this.jobManagerInputPort.createJob(this.tenant, expectedProject, job)).thenReturn(Mono.just(expectedJob));
 
         // When
@@ -515,7 +515,7 @@ public class ProjectHandlerTests extends BaseHanderTests {
                             }
                         }
                         """);
-        Mockito.verify(this.projectManagerInputPort).findProjectById(this.tenant, "23");
+        Mockito.verify(this.projectManagerInputPort).findProjectToEdit(this.tenant, "23");
         Mockito.verify(this.jobManagerInputPort).createJob(this.tenant, expectedProject, job);
     }
 
@@ -567,7 +567,7 @@ public class ProjectHandlerTests extends BaseHanderTests {
         expectedProject.setId("23");
         expectedProject.setName("Demo project");
 
-        when(this.projectManagerInputPort.findProjectById(this.tenant, "23")).thenReturn(Mono.just(expectedProject));
+        when(this.projectManagerInputPort.findProjectToEdit(this.tenant, "23")).thenReturn(Mono.just(expectedProject));
         when(this.jobManagerInputPort.createJob(tenant, expectedProject, job)).thenReturn(Mono.just(expectedJob));
 
         // When
@@ -623,7 +623,7 @@ public class ProjectHandlerTests extends BaseHanderTests {
                             }
                         }
                         """);
-        Mockito.verify(this.projectManagerInputPort).findProjectById(this.tenant, "23");
+        Mockito.verify(this.projectManagerInputPort).findProjectToEdit(this.tenant, "23");
         Mockito.verify(this.jobManagerInputPort).createJob(this.tenant, expectedProject, job);
     }
 
@@ -688,7 +688,7 @@ public class ProjectHandlerTests extends BaseHanderTests {
         expectedProject.setId("23");
         expectedProject.setName("Demo project");
 
-        when(this.projectManagerInputPort.findProjectById(this.tenant, "23")).thenReturn(Mono.just(expectedProject));
+        when(this.projectManagerInputPort.findProjectToEdit(this.tenant, "23")).thenReturn(Mono.just(expectedProject));
         when(this.jobManagerInputPort.createJob(tenant, expectedProject, job)).thenReturn(Mono.just(expectedJob));
 
         // When
@@ -756,7 +756,7 @@ public class ProjectHandlerTests extends BaseHanderTests {
                             }
                         }
                         """);
-        Mockito.verify(this.projectManagerInputPort).findProjectById(this.tenant, "23");
+        Mockito.verify(this.projectManagerInputPort).findProjectToEdit(this.tenant, "23");
         Mockito.verify(this.jobManagerInputPort).createJob(this.tenant, expectedProject, job);
     }
 

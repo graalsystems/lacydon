@@ -22,7 +22,11 @@ public interface ProjectManagerInputPort {
 
     Flux<Project> findProjects(Tenant tenant);
 
+    /** The project, for whoever may READ it ({@code /project/read}): never enough to write something into it. */
     Mono<Project> findProjectById(Tenant tenant, String id);
+
+    /** The project, for whoever may WRITE into it ({@code /project/edit}): what a route that creates in a project asks. */
+    Mono<Project> findProjectToEdit(Tenant tenant, String id);
 
     Mono<Project> findSystemProject(Tenant tenant);
 

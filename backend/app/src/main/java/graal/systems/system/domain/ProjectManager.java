@@ -237,6 +237,13 @@ public class ProjectManager implements ProjectManagerInputPort {
     }
 
     @Override
+    public Mono<Project> findProjectToEdit(Tenant tenant, String id) {
+        return this.rbacService.doIfPermission(tenant, CommonActions.PROJECT, id, CommonActions.PROJECT_EDIT,
+                this.projectRepositoryAdapter.findProjectById(tenant, id)
+        );
+    }
+
+    @Override
     public Mono<Project> findSystemProject(Tenant tenant) {
         return this.rbacService.doIfPermission(tenant, CommonActions.PROJECT, tenant.getId() + "-system", CommonActions.PROJECT_ADMIN,
                 this.projectRepositoryAdapter.findProjectWithSystemScope(tenant)

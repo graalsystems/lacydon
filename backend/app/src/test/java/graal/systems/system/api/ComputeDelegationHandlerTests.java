@@ -257,7 +257,7 @@ class ComputeDelegationHandlerTests extends BaseHanderTests {
     void aJobCreationIsIdempotentToo() {
         Project project = new Project();
         project.setId("p1");
-        when(this.projectManagerInputPort.findProjectById(this.tenant, "p1")).thenReturn(Mono.just(project));
+        when(this.projectManagerInputPort.findProjectToEdit(this.tenant, "p1")).thenReturn(Mono.just(project));
         Job job = new Job();
         job.setId("job-9");
         job.setName("compute");
@@ -285,7 +285,7 @@ class ComputeDelegationHandlerTests extends BaseHanderTests {
     void withoutAKeyAJobIsCreatedAsBefore() {
         Project project = new Project();
         project.setId("p1");
-        when(this.projectManagerInputPort.findProjectById(this.tenant, "p1")).thenReturn(Mono.just(project));
+        when(this.projectManagerInputPort.findProjectToEdit(this.tenant, "p1")).thenReturn(Mono.just(project));
         Job job = new Job();
         job.setId("job-9");
         when(this.jobManagerInputPort.createJob(eq(this.tenant), eq(project), any())).thenReturn(Mono.just(job));

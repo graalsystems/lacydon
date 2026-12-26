@@ -77,7 +77,8 @@ public class ProjectHandler {
         }
         return this.tenantWebArgumentResolver.getTenant(request)
                 .flatMap(tenant ->
-                        this.projectManagerInputPort.findProjectById(tenant, projectId)
+                        // a job is a write into the project: reading it is not enough, and the body is not read before that
+                        this.projectManagerInputPort.findProjectToEdit(tenant, projectId)
                                 .flatMap(project ->
                                         request.bodyToMono(Job.class)
                                                 .doOnError(e -> log.error("Can not deserialize job", e))
