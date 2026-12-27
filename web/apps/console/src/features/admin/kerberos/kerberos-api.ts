@@ -28,7 +28,7 @@ export type ManagedKdc = {
   realm?: string;
   infrastructure_id?: string;
   state?: KdcState;
-  /** `<nom>.<namespace>.svc.cluster.local` */
+  /** `<name>.<namespace>.svc.cluster.local` */
   host?: string;
   port?: number;
   /** Absent = faux. */

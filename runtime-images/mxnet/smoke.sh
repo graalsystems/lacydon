@@ -88,7 +88,7 @@ kv.push(3, mx.nd.ones((2, 3)) * 8)
 out = mx.nd.zeros((2, 3)); kv.pull(3, out=out)
 assert (out.asnumpy() == 8).all(), out
 print("  worker rank", kv.rank, "/", kv.num_workers, ": push 8 -> pull", out.asnumpy()[0].tolist())
-' || { echo "worker failed"; tail -3 /tmp/sched.log /tmp/server.log; return 1; }
+' || { echo "worker failed"; tail -n 3 /tmp/sched.log /tmp/server.log; return 1; }
   rs=0; wait $s || rs=$?; rv=0; wait $v || rv=$?
   echo "  scheduler on $1, server/worker to $2: scheduler exited with $rs, server exited with $rv"
   [ "$rs" = 0 ] && [ "$rv" = 0 ]

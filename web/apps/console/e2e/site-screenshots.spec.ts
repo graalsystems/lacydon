@@ -25,7 +25,7 @@ import { expect, test, type Page } from '@playwright/test';
  *   - FROZEN CLOCK (`page.clock.setFixedTime`) at `NOW` of `features/design-lab/fixtures.ts`,
  *     the reference instant of all MSW seeds (2026-09-24 14:32, Europe/Paris): relative
  *     dates read "il y a 4 min", not "la semaine dernière" (captures of 2026-10-02);
- *   - 1440 × 900 in FRENCH, dark AND light (`<nom>.png` and `<nom>-light.png`, the convention
+ *   - 1440 × 900 in FRENCH, dark AND light (`<name>.png` and `<name>-light.png`, the convention
  *     the site's `Screenshot.astro` recognizes);
  *   - STABLE page before each capture (no skeleton, no loading indicator, fonts and
  *     images loaded, animations cut, pointer put away), captured IN THE VIEWPORT (not `fullPage`).

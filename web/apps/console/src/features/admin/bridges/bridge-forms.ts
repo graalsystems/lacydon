@@ -18,7 +18,7 @@ import { BRIDGE_TYPES, YARN_METADATA, type BridgeInput, type ContractBridge } fr
  * the infrastructure and the bucket. Three are optional: `mode` (`local` or `distributed`, platform
  * default otherwise), `instance_type` (the smallest type without GPU otherwise) and `s3_endpoint`.
  *
- * `bucket` is the S3 NAME of the bucket (the host of `s3://<nom>/…` of its `uri.path`), not its id:
+ * `bucket` is the S3 NAME of the bucket (the host of `s3://<name>/…` of its `uri.path`), not its id:
  * this is what `LowCodeS3Credentials#resolveNamed` compares (`s3BucketName`).
  *
  * Selectors (Radix) have no empty value: "platform default" and "automatic"

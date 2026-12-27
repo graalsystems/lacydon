@@ -31,9 +31,9 @@ docker network create "$NET" >/dev/null
 KEY="$(head -c 48 /dev/urandom | base64 | tr -d '/+=' | head -c 48)"
 docker run -d --name "smoke-yb-$$" --network "$NET" --network-alias yb "${PSA[@]}" "${RO[@]}" \
   -e GRAAL_YARN_TOKEN_KEY="$KEY" -e GRAAL_API_INTERNAL_URL=http://graal-api.invalid:8080 "$IMAGE" >/dev/null
-for _ in $(seq 1 60); do docker logs "smoke-yb-$$" 2>&1 | grep -q 'emulated MapReduce history' && break; sleep 1; done
-docker logs "smoke-yb-$$" 2>&1 | grep -q "listening on 0.0.0.0:8032" && pass "emulated RM on 8032" || ko "emulated RM"
-docker logs "smoke-yb-$$" 2>&1 | grep -q "listening on 0.0.0.0:10020" && pass "emulated history on 10020" || ko "history"
+for _ in $(seq 1 60); do docker logs "smoke-yb-$$" 2>&1 | grep 'emulated MapReduce history' >/dev/null && break; sleep 1; done
+docker logs "smoke-yb-$$" 2>&1 | grep "listening on 0.0.0.0:8032" >/dev/null && pass "emulated RM on 8032" || ko "emulated RM"
+docker logs "smoke-yb-$$" 2>&1 | grep "listening on 0.0.0.0:10020" >/dev/null && pass "emulated history on 10020" || ko "history"
 out=$(docker run --rm --network "$NET" "${PSA[@]}" "${RO[@]}" "$IMAGE" sh -c \
   'mkdir -p /tmp/c && printf "<configuration><property><name>yarn.resourcemanager.address</name><value>yb:8032</value></property></configuration>" > /tmp/c/yarn-site.xml && HADOOP_CONF_DIR=/tmp/c yarn application -list 2>&1 || true')
 echo "$out" | grep -q 'requires a bridge token' && pass "client without a token refused (explicit message)" || { ko "refusal without a token"; echo "$out" | tail -5; }
@@ -42,7 +42,7 @@ echo "$out" | grep -q 'requires a bridge token' && pass "client without a token 
 docker rm -f "smoke-yb-$$" >/dev/null 2>&1
 docker run -d --name "smoke-yb-$$" --network "$NET" --network-alias yb "${PSA[@]}" "${RO[@]}" \
   -e GRAAL_API_INTERNAL_URL=http://graal-api.invalid:8080 "$IMAGE" >/dev/null
-for _ in $(seq 1 60); do docker logs "smoke-yb-$$" 2>&1 | grep -q 'emulated MapReduce history' && break; sleep 1; done
+for _ in $(seq 1 60); do docker logs "smoke-yb-$$" 2>&1 | grep 'emulated MapReduce history' >/dev/null && break; sleep 1; done
 out=$(docker run --rm --network "$NET" "${PSA[@]}" "${RO[@]}" "$IMAGE" sh -c \
   'mkdir -p /tmp/c && printf "<configuration><property><name>yarn.resourcemanager.address</name><value>yb:8032</value></property></configuration>" > /tmp/c/yarn-site.xml && HADOOP_CONF_DIR=/tmp/c yarn application -list 2>&1 || true')
 echo "$out" | grep -q "not configured" && pass "without a key: listening, every call refused (explicit message)" || { ko "without a key"; echo "$out" | tail -5; }

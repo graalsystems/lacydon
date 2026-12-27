@@ -5,8 +5,8 @@
 # Usage: runtime-images/trino/smoke.sh <image>
 set -euo pipefail
 IMAGE=${1:?image}
-SECRET_OR_NAME="smoke-trino-$$"
-D="$(mktemp -d)"; trap 'docker rm -f "$SECRET_OR_NAME" >/dev/null 2>&1 || true; rm -rf "$D"' EXIT
+NAME="smoke-trino-$$"
+D="$(mktemp -d)"; trap 'docker rm -f "$NAME" >/dev/null 2>&1 || true; rm -rf "$D"' EXIT
 
 leftovers=$(docker run --rm --entrypoint sh "$IMAGE" -c "find /usr/lib/trino -name '*netty*4.2.16*' | wc -l")
 [ "$leftovers" = 0 ] || { echo "✘ netty 4.2.16 jars left: $leftovers"; exit 1; }
@@ -25,16 +25,16 @@ fs.local.enabled=true
 local.location=/tmp
 EOF
 chmod -R a+rX "$D"
-docker run -d --name "$SECRET_OR_NAME" --cap-drop=ALL --security-opt=no-new-privileges \
+docker run -d --name "$NAME" --cap-drop=ALL --security-opt=no-new-privileges \
   -v "$D/catalog/iceberg.properties:/etc/trino/catalog/iceberg.properties:ro" "$IMAGE" >/dev/null
 for i in $(seq 1 60); do
-  docker exec "$SECRET_OR_NAME" trino --execute "SELECT 1" >/dev/null 2>&1 && break
+  docker exec "$NAME" trino --execute "SELECT 1" >/dev/null 2>&1 && break
   sleep 3
 done
-docker exec "$SECRET_OR_NAME" trino --execute "SHOW CATALOGS" | grep -qx '"iceberg"' || { docker logs "$SECRET_OR_NAME" | tail -30; echo "✘ iceberg catalog missing"; exit 1; }
-docker exec "$SECRET_OR_NAME" trino --execute "CREATE SCHEMA iceberg.s"
-docker exec "$SECRET_OR_NAME" trino --execute "CREATE TABLE iceberg.s.t AS SELECT 1 AS x UNION ALL SELECT 2"
-r=$(docker exec "$SECRET_OR_NAME" trino --execute "SELECT sum(x) FROM iceberg.s.t")
+docker exec "$NAME" trino --execute "SHOW CATALOGS" | grep -x '"iceberg"' >/dev/null || { docker logs "$NAME" | tail -30; echo "✘ iceberg catalog missing"; exit 1; }
+docker exec "$NAME" trino --execute "CREATE SCHEMA iceberg.s"
+docker exec "$NAME" trino --execute "CREATE TABLE iceberg.s.t AS SELECT 1 AS x UNION ALL SELECT 2"
+r=$(docker exec "$NAME" trino --execute "SELECT sum(x) FROM iceberg.s.t")
 [ "$r" = '"3"' ] || { echo "✘ Iceberg sum: $r"; exit 1; }
 echo "Iceberg table written and read back: sum = 3"
 echo "SMOKE trino OK"

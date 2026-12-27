@@ -42,7 +42,7 @@ Vincent decided: **a binding with a role (source or destination) and a variable 
    | Family | In clear in the Job | In the run Secret (`secretKeyRef`) | Mounted file |
    |---|---|---|---|
    | Database (`postgresql`, `mysql`, `mariadb`, `sqlserver`, `oracle`) | `TYPE`, `ROLE`, `HOST`, `PORT`, `DATABASE`, `SCHEMA`, `USER`, `SSLMODE` (libpq vocabulary: `disable`, `require`, `verify-full`), `JDBC_URL` (without password) | `PASSWORD`, `URL` and `CREDENTIALS` = DSN `<scheme>://user:pass@host:port/database[?sslmode=…&sslrootcert=…]` (RFC 3986 encoded; TLS parameters for PostgreSQL, and for MySQL/MariaDB when a certificate is pinned, see 5; schemes `postgresql`, `mysql`, `mariadb`, `mssql`, `oracle`) | — |
-   | MANAGED database (`data_warehouse_id`, ADR 0108) | same, **host and port of the WAREHOUSE** re-read at launch, `SSLMODE=verify-full` | same, pinned DSN (`sslrootcert`; `ssl_ca` + `ssl_check_hostname` for MySQL/MariaDB) | `SSLROOTCERT` = path of the warehouse certificate, `/etc/graal-connections/<NOM>.pem` |
+   | MANAGED database (`data_warehouse_id`, ADR 0108) | same, **host and port of the WAREHOUSE** re-read at launch, `SSLMODE=verify-full` | same, pinned DSN (`sslrootcert`; `ssl_ca` + `ssl_check_hostname` for MySQL/MariaDB) | `SSLROOTCERT` = path of the warehouse certificate, `/etc/graal-connections/<NAME>.pem` |
    | `http` | `TYPE`, `ROLE`, `BASE_URL`, `URL` (= `BASE_URL`, added on 2026-11-06: client360 reads `BOOND_API_URL`, `WEBFLOW_API_URL`, `PENNYLANE_<ACCOUNT>_API_URL`; a `BOOND_API` prefix provides them), `USER` (basic), `AUTH_HEADER_NAME` | `TOKEN` (bearer, named header), `PASSWORD` (basic), `AUTH_HEADER` (the header ready to send: `Bearer …`, `Basic …`, or the raw value) | — |
    | `s3` (`bucket_id`) | `TYPE`, `ROLE`, `ENDPOINT_URL`, `BUCKET`, `REGION`, `PATH`, `URL` (`s3://bucket/path`) | `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY` (the BUCKET keys) | — |
 
@@ -67,7 +67,7 @@ Vincent decided: **a binding with a role (source or destination) and a variable 
      **`/bucket/edit` for a destination**). A job without an identity receives no secret. Refusal: **400
      `RUN_CONNECTION_INVALID`** that names the binding, the missing permission and the expected labels, never the value.
    - **Every secret value goes through the run Secret** (`<key>-run-credentials`, ADR 0025: `ownerReference` to
-     its Job), under the key `binding.<NOM>`: the dot, which no variable name contains, separates these keys from those
+     its Job), under the key `binding.<NAME>`: the dot, which no variable name contains, separates these keys from those
      of the platform by construction. The main container reads them by `secretKeyRef`; the certificate of a managed
      warehouse is mounted read-only (`secret` volume, `items` = only the `binding.*` file keys, 0444). No
      init container sees them.

@@ -735,7 +735,9 @@ api:
     airflow: "graal-runtime/airflow:f06894185f2c0dcaf6e319250baf6aefe0ce58ad@sha256:957637a5672c6861a1aab586d6ec84fa8b68891e20df2ce82ead60d7d42e49a9"
     # ADR 0105, lot H6 (2026-10-29): the assessment of a Hadoop estate. Published by CI at the merge of #585 (sources
     # identical to main on 2026-11-05), cosign signature verified; empty = 501 runtime-image/hadoop-assess.
-    hadoop-assess: "graal-runtime/hadoop-assess:89ed1ab7d4eba34cbf7b100630f31bb0145d72c1@sha256:0380bf4f07aa3a21a9e5db24e4590d90200dfcdf2e21885d3946b96db9341574"
+    # 2026-12-27: rebuilt from the English sources. SIGNED, CRITICAL 0.
+    # Rollback: 89ed1ab7d4eba34cbf7b100630f31bb0145d72c1@sha256:0380bf4f07aa3a21a9e5db24e4590d90200dfcdf2e21885d3946b96db9341574
+    hadoop-assess: "graal-runtime/hadoop-assess:0427f7d46db6574dadad7bd9cae267a55a71e334@sha256:acbd7cb64c3b45271d3d67874b95381ae8a49c88405e4cce0aab796ef270d8ce"
     # ADR 0110 (2026-11-05): the dlt job type pulled from git (runtime-images/dlt, which also carries git for the
     # git-clone
     # init container). Published by CI on 2026-11-05 (runtime-dlt-dvfc9: SIGNED=true, CRITICAL 0); empty = 501
@@ -755,7 +757,7 @@ api:
     # The catalog images (run-orchestrator.md §3.27) that runtime-images/
     # builds without a type wiring them yet: EMPTY, hence not emitted, and the
     # type answers 501. Filling one in ALSO requires its line in application.yml
-    # (`graal.runtime.images.<nom>: ${GRAAL_RUNTIME_IMAGE_<SECRET_OR_NAME>:}`): without it,
+    # (`graal.runtime.images.<name>: ${GRAAL_RUNTIME_IMAGE_<NAME>:}`): without it,
     # the variable has no reader and check-env-contract.py refuses the render.
     # GPU variants (F4.3, lot L05, 2026-10-10): one `<type>-gpu` key per job type
     # (RuntimeImageResolver), EMPTY by default (a GPU run then answers 501
@@ -777,14 +779,18 @@ api:
     # jvm-builder: not wired (8 CRITICAL in its offline Maven repository, never published). Low-code
     # flink is compiled by the javac of the spark image (lot L04, ADR 0045).
     jvm-builder: ""
-    hadoop: "graal-runtime/hadoop:8864f5e8cd56a7dea2b34747c83e47944d8e3e82@sha256:0c693fffed670604847e32c7f7f2cfca44611069f63419db71a25e9b9bdd493e"
+    # 2026-12-27: English sources, kafka-clients 3.9.0 -> 4.2.2. SIGNED, CRITICAL 0.
+    # Rollback: 8864f5e8cd56a7dea2b34747c83e47944d8e3e82@sha256:0c693fffed670604847e32c7f7f2cfca44611069f63419db71a25e9b9bdd493e
+    hadoop: "graal-runtime/hadoop:efffebee4fdef3255f574bf403a69ba0f8156d67@sha256:bbd580db8374f104f3a9f39ba1a986a6610f521f77caecc86eba0f72bb099be1"
     # YARN bridge (ADR 0054): the image of the runs of applications received by the bridge (LocalReplay, emulated
     # NodeManager).
     # Without this key, graal-api takes the code default `yarn-bridge:1.0.0`, which does not exist in Harbor. Same
     # SHA
     # as hadoop (31fc96ab, Hadoop 3.4.3), digest read by `crane digest` on 2026-10-19, signature verified the
     # same day (`cosign3 verify --key deploy/cosign.pub --insecure-ignore-tlog=true`).
-    yarn-bridge: "graal-runtime/yarn-bridge:8864f5e8cd56a7dea2b34747c83e47944d8e3e82@sha256:e0c28c259629581ecd8195850e24fb08fdceb2375953d76ee013707041e2841d"
+    # 2026-12-27: same commit and same Kafka client as hadoop. SIGNED, CRITICAL 0.
+    # Rollback: 8864f5e8cd56a7dea2b34747c83e47944d8e3e82@sha256:e0c28c259629581ecd8195850e24fb08fdceb2375953d76ee013707041e2841d
+    yarn-bridge: "graal-runtime/yarn-bridge:efffebee4fdef3255f574bf403a69ba0f8156d67@sha256:40f66e6a554e2194c9a2640ba37ba1939e72bad62b3c2e0fe241da508200d9c8"
     # Liquibase with git and jq (database-migration.run.sh clones the repository and reads jq): rebuilt at
     # SHA 33c100ea, supply-chain green, CRITICAL 0, signed. Real run `complete` on k3d on 2026-10-06
     # (image 58df4d1d; hostile revision and path taken literally).
@@ -800,7 +806,9 @@ api:
     polars-duckdb: ""
     # graal-sas (L12, ADR 0052): type `sas`. First image published by CI (PipelineRun
     # runtime-sas-qlv5l of 2026-10-19, merge #137): supply-chain green, signed.
-    sas: "graal-runtime/sas:f06894185f2c0dcaf6e319250baf6aefe0ce58ad@sha256:16014b766e0bf98ca47f73a710e4cdb260a7482ef34e69c375b843bc50969a94"
+    # 2026-12-27: rebuilt from the English sources. SIGNED, CRITICAL 0.
+    # Rollback: f06894185f2c0dcaf6e319250baf6aefe0ce58ad@sha256:16014b766e0bf98ca47f73a710e4cdb260a7482ef34e69c375b843bc50969a94
+    sas: "graal-runtime/sas:0427f7d46db6574dadad7bd9cae267a55a71e334@sha256:1b2e65ca1f5552bedab1ecb5c9c9b147cec05eb3beca4bf849063b4a16fbe9f7"
     python-ml: ""
     # MANAGED streams (debts 53 and 57, KubernetesStreamSchedulerAdapter): kafka = one KRaft node, pulsar =
     # standalone (the same key serves the `pulsar` job type). Published and signed by CI, by digest.
@@ -1255,9 +1263,11 @@ mlflow:
     # changed since 59315580) — read in Harbor on 2026-10-10 (API v2.0, project graal-runtime).
     # 2026-11-07 (#682): MLflow 3.18.0 (CVE-2026-116692); 5 migrations run at startup, tested on a database
     # created by 33c100ea (3.16.1). Rollback: restore the database, or `alembic downgrade b7e2c1a4d9f3`, then 33c100ea.
-    tag: "4d78676a085a7cfe06d957b50fdc01c3efe34b4d"
-    # The sha256 digest is what is PULLED (graal.image). Rebuilt on 2026-10-15, signed.
-    digest: "sha256:7d9f50e04d715ae01fa0d938b82049270694ff5b8fa160dab644f9d6879d2530"
+    # 2026-12-27: rebuilt from the English sources, same MLflow 3.18.0 (no migration). SIGNED, CRITICAL 0.
+    # Rollback: 4d78676a085a7cfe06d957b50fdc01c3efe34b4d@sha256:7d9f50e04d715ae01fa0d938b82049270694ff5b8fa160dab644f9d6879d2530
+    tag: "0427f7d46db6574dadad7bd9cae267a55a71e334"
+    # The sha256 digest is what is PULLED (graal.image).
+    digest: "sha256:4884a5a8b89086d5ae38c050891ac7528d47c02fbb54fb8c37225b05e5bf0508"
     pullPolicy: IfNotPresent
   # MLFLOW_PORT of the image (EXPOSE 5000); the Service exposes 80.
   port: 5000

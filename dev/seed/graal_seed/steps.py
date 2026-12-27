@@ -1126,7 +1126,7 @@ class BucketStep(Step):
     ⚠️ With the PLATFORM token, not with `claire`'s. Declaring a bucket requires
     `/bucket/edit` **on that bucket** — a permission that cannot exist before it. Measured on
     2026-09-26: `POST /buckets` as claire returns
-    `UNAUTHORIZED (400 until backend debt 13, 403 since 2026-10-02) … /bucket/edit on bucket <nom>`, whatever her project roles.
+    `UNAUTHORIZED (400 until backend debt 13, 403 since 2026-10-02) … /bucket/edit on bucket <name>`, whatever her project roles.
     It is a tenant administration gesture, not a contributor gesture; having a project user
     carry it was a mistake of this seed, not a defect of the platform.
     (Still open on the product side: should there be a CREATE permission at tenant level? It is

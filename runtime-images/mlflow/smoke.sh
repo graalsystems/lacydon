@@ -81,7 +81,7 @@ start
 pid1=$(docker exec "$NAME" cat /proc/1/comm)
 [ "$pid1" = tini ] || fail "PID 1 = $pid1, expected tini"
 echo "PID 1 = $pid1"
-docker logs "$NAME" 2>&1 | grep -q "empty database" || fail "the empty database was not detected"
+docker logs "$NAME" 2>&1 | grep "empty database" >/dev/null || fail "the empty database was not detected"
 cmdlines=$(docker exec "$NAME" sh -c 'for f in /proc/[0-9]*/cmdline; do tr "\0" " " < "$f" 2>/dev/null; echo; done')
 nproc=$(grep -c . <<<"$cmdlines" || true)
 [ "$nproc" -ge 3 ] || fail "command lines not read ($nproc)"
@@ -106,7 +106,7 @@ echo "experiment $exp, run $run: parameter, metric and artifact read back"
 
 echo "== pass 2: restart on the same database (migration run)"
 start
-docker logs "$NAME" 2>&1 | grep -q "existing database, mlflow db upgrade" || fail "the migration was not run"
+docker logs "$NAME" 2>&1 | grep "existing database, mlflow db upgrade" >/dev/null || fail "the migration was not run"
 name=$(api GET "/api/2.0/mlflow/experiments/get?experiment_id=$exp" | field 'd["experiment"]["name"]')
 [ "$name" = smoke ] || fail "experiment read back: $name"
 

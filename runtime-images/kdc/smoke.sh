@@ -39,7 +39,7 @@ kdc() { # $1 = a|b|p|t, $2 = realm, $3 = principals, $4 = GRAAL_KDC_PKINIT, $5 =
   docker run -d --name "$NET-$1" --network "$NET" "${PSA[@]}" --tmpfs /var/lib/graal-kdc:rw,mode=1777 \
     -v "$W/root-$root:/etc/graal-kdc/root:ro" -e GRAAL_KDC_REALM="$2" -e GRAAL_KDC_PRINCIPALS="$3" -e GRAAL_KDC_PKINIT="${4:-}" \
     -e GRAAL_KDC_TRUSTS="${5:-}" "$IMAGE" >/dev/null
-  for _ in $(seq 30); do docker logs "$NET-$1" 2>&1 | grep -q 'commencing operation' && return 0; sleep 0.5; done
+  for _ in $(seq 30); do docker logs "$NET-$1" 2>&1 | grep 'commencing operation' >/dev/null && return 0; sleep 0.5; done
   docker logs "$NET-$1" >&2; echo "FAILED: KDC $1 does not start" >&2; exit 1
 }
 client() { # $1 = a|b, $2 = realm, $3 = script
@@ -68,13 +68,13 @@ client b BETA.GRAAL.TEST "printf '%s\n' '$(sec b 'principal|run/p1@BETA.GRAAL.TE
 docker run -d --name "$NET-bad" "${PSA[@]}" --tmpfs /var/lib/graal-kdc:rw,mode=1777 -v "$W/root-a:/etc/graal-kdc/root:ro" \
   -e GRAAL_KDC_REALM=ACME.GRAAL.TEST -e GRAAL_KDC_PRINCIPALS="krbtgt/X:1" "$IMAGE" >/dev/null
 sleep 2
-[ "$(docker inspect -f '{{.State.ExitCode}}' "$NET-bad")" = 2 ] && docker logs "$NET-bad" 2>&1 | grep -q 'principal refused' && ok "reserved principal refused at startup"
+[ "$(docker inspect -f '{{.State.ExitCode}}' "$NET-bad")" = 2 ] && docker logs "$NET-bad" 2>&1 | grep 'principal refused' >/dev/null && ok "reserved principal refused at startup"
 
 # --- PKINIT (lot KG2a) ---
 kdc p PKI.GRAAL.TEST "run/p1:1 alice:1:sso" 1
-docker logs "$NET-p" 2>&1 | grep -q 'PKINIT active' && ok "PKINIT: startup (GRAAL_KDC_PKINIT=1)"
+docker logs "$NET-p" 2>&1 | grep 'PKINIT active' >/dev/null && ok "PKINIT: startup (GRAAL_KDC_PKINIT=1)"
 [ "$(docker exec "$NET-p" ls /var/lib/graal-kdc/pkinit | tr '\n' ' ')" = "ca.crt kdc.crt kdc.key " ] && ok "PKINIT: anchor, KDC certificate and key; the authority key is erased"
-docker exec "$NET-p" openssl x509 -in /var/lib/graal-kdc/pkinit/kdc.crt -noout -ext extendedKeyUsage | grep -q 'Signing KDC Response' \
+docker exec "$NET-p" openssl x509 -in /var/lib/graal-kdc/pkinit/kdc.crt -noout -ext extendedKeyUsage | grep 'Signing KDC Response' >/dev/null \
   && docker exec "$NET-p" openssl verify -CAfile /var/lib/graal-kdc/pkinit/ca.crt /var/lib/graal-kdc/pkinit/kdc.crt >/dev/null \
   && ok "PKINIT: KDC certificate (id-pkinit-KPKdc) signed by the derived authority"
 docker exec -e KRB5_KDC_PROFILE=/var/lib/graal-kdc/kdc.conf -e KRB5_CONFIG=/var/lib/graal-kdc/krb5.conf "$NET-p" kadmin.local -q 'getprinc alice' 2>/dev/null \
@@ -87,7 +87,7 @@ refused() { # $1 = container suffix, $2 = principals, $3 = PKINIT, $4 = expected
   docker run -d --name "$NET-$1" "${PSA[@]}" --tmpfs /var/lib/graal-kdc:rw,mode=1777 -v "$W/root-a:/etc/graal-kdc/root:ro" \
     -e GRAAL_KDC_REALM=ACME.GRAAL.TEST -e GRAAL_KDC_PRINCIPALS="$2" -e GRAAL_KDC_PKINIT="$3" -e GRAAL_KDC_TRUSTS="${5:-}" "$IMAGE" >/dev/null
   for _ in $(seq 20); do [ "$(docker inspect -f '{{.State.Running}}' "$NET-$1")" = false ] && break; sleep 0.5; done
-  [ "$(docker inspect -f '{{.State.ExitCode}}' "$NET-$1")" = 2 ] && docker logs "$NET-$1" 2>&1 | grep -q "$4"
+  [ "$(docker inspect -f '{{.State.ExitCode}}' "$NET-$1")" = 2 ] && docker logs "$NET-$1" 2>&1 | grep "$4" >/dev/null
 }
 fail() { echo "FAILED: $1" >&2; exit 1; }
 refused bad2 "alice:1:sso" "" 'sso principal without PKINIT' && ok "sso principal refused without PKINIT"
@@ -98,7 +98,7 @@ getprinc "$NET-p" alice | grep -q 'Maximum ticket life: 0 days 08:00:00' && ok "
   || fail "default maxlife: $(getprinc "$NET-p" alice | grep -i 'maximum ticket')"
 docker run -d --name "$NET-m" --network "$NET" "${PSA[@]}" --tmpfs /var/lib/graal-kdc:rw,mode=1777 -v "$W/root-a:/etc/graal-kdc/root:ro" \
   -e GRAAL_KDC_REALM=MAX.GRAAL.TEST -e GRAAL_KDC_PRINCIPALS="run/p1:1 alice:1:sso" -e GRAAL_KDC_PKINIT=1 -e GRAAL_KDC_USER_MAXLIFE=1h "$IMAGE" >/dev/null
-for _ in $(seq 30); do docker logs "$NET-m" 2>&1 | grep -q 'commencing operation' && break; sleep 0.5; done
+for _ in $(seq 30); do docker logs "$NET-m" 2>&1 | grep 'commencing operation' >/dev/null && break; sleep 0.5; done
 getprinc "$NET-m" alice | grep -q 'Maximum ticket life: 0 days 01:00:00' \
   && ! getprinc "$NET-m" run/p1 | grep -q 'Maximum ticket life: 0 days 01:00:00' \
   && ok "user: GRAAL_KDC_USER_MAXLIFE=1h → tickets of 1 h at most (run and service principals unchanged)" \
@@ -108,7 +108,7 @@ for bad in 11h 4m 90s 0h abc; do
   docker run -d --name "$NET-badm" "${PSA[@]}" --tmpfs /var/lib/graal-kdc:rw,mode=1777 -v "$W/root-a:/etc/graal-kdc/root:ro" \
     -e GRAAL_KDC_REALM=ACME.GRAAL.TEST -e GRAAL_KDC_PRINCIPALS="alice:1:sso" -e GRAAL_KDC_PKINIT=1 -e GRAAL_KDC_USER_MAXLIFE="$bad" "$IMAGE" >/dev/null
   for _ in $(seq 20); do [ "$(docker inspect -f '{{.State.Running}}' "$NET-badm")" = false ] && break; sleep 0.5; done
-  [ "$(docker inspect -f '{{.State.ExitCode}}' "$NET-badm")" = 2 ] && docker logs "$NET-badm" 2>&1 | grep -q 'GRAAL_KDC_USER_MAXLIFE' \
+  [ "$(docker inspect -f '{{.State.ExitCode}}' "$NET-badm")" = 2 ] && docker logs "$NET-badm" 2>&1 | grep 'GRAAL_KDC_USER_MAXLIFE' >/dev/null \
     || fail "GRAAL_KDC_USER_MAXLIFE=$bad accepted"
 done
 ok "user: GRAAL_KDC_USER_MAXLIFE outside 5m..10h or malformed refused at startup (11h, 4m, 90s, 0h, abc)"
@@ -116,13 +116,13 @@ ok "user: GRAAL_KDC_USER_MAXLIFE outside 5m..10h or malformed refused at startup
 # --- Trusts (lot KG3): the KDC "b" (BETA, its own root key) plays the partner (the customer's AD) ---
 T=TRUST.GRAAL.TEST; B=BETA.GRAAL.TEST
 kdc t "$T" "hive/hms.t.svc:1" "" "$B:in:2:1"
-docker logs "$NET-t" 2>&1 | grep -q "1 trust(s) ($B)" && ok "trust: startup with $B:in:2:1"
+docker logs "$NET-t" 2>&1 | grep "1 trust(s) ($B)" >/dev/null && ok "trust: startup with $B:in:2:1"
 kadmin_t() { docker exec -i -e KRB5_KDC_PROFILE=/var/lib/graal-kdc/kdc.conf -e KRB5_CONFIG=/var/lib/graal-kdc/krb5.conf "$NET-$1" kadmin.local -r "$2" 2>&1; }
 keys="$(printf 'getprinc krbtgt/%s@%s\n' "$T" "$B" | kadmin_t t "$T")"
 [[ "$(grep -c '^Key: vno' <<<"$keys")" == 4 ]] && grep -q 'Key: vno 1, aes256' <<<"$keys" && grep -q 'Key: vno 2, aes256' <<<"$keys" \
   && ! grep -q -i 'arcfour\|des' <<<"$keys" || fail "keys of krbtgt/$T@$B: $(grep 'Key:' <<<"$keys" | tr '\n' ' ')"
 ok "trust: krbtgt/$T@$B at kvno 1 and 2 (rotation without interruption), AES only"
-printf 'getprinc krbtgt/%s@%s\n' "$B" "$T" | kadmin_t t "$T" | grep -q 'does not exist' || fail "an outgoing krbtgt exists"
+printf 'getprinc krbtgt/%s@%s\n' "$B" "$T" | kadmin_t t "$T" | grep 'does not exist' >/dev/null || fail "an outgoing krbtgt exists"
 ok "trust: no outgoing krbtgt (krbtgt/$B@$T absent)"
 # The partner sets the trust password (kvno 1, then 2, then 3), through stdin of kadmin.local.
 partner_key() { # $1 = kvno; cpw beyond the first (cpw adds 1 to the kvno)

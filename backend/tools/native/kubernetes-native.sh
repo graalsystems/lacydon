@@ -37,8 +37,8 @@ trap 'rm -f "$OUT" "$KC"' EXIT
 
 write_sa_kubeconfig_lib "$CTX" "$KC" || { echo "cannot build the SA kubeconfig"; exit 2; }
 B64="base64:$(base64 -w0 < "$KC")"
-SECRET_OR_NAME="native-k8s-$(date +%s)"
-body=$(jq -nc --arg n "$SECRET_OR_NAME" --arg k "$B64" '{name:$n, type:"private", country:"fr", location:"k3d-graal-rt",
+NAME="native-k8s-$(date +%s)"
+body=$(jq -nc --arg n "$NAME" --arg k "$B64" '{name:$n, type:"private", country:"fr", location:"k3d-graal-rt",
   description:"Kubernetes client proof of the native binary (deleted at the end)",
   target:{type:"kubernetes", mode:"kubeconfig", kubeconfig:$k, namespace:"graal-run"},
   allowed_instance_types:["Standard_Development_D0_v1"]}')
@@ -51,7 +51,7 @@ if [ -n "$INFRA" ]; then
   v K2.rights "$([ "$c" = 200 ] && [ "$(jq -r .ready "$OUT")" = true ]; echo $?)" "check → $c, ready=$(jq -r .ready "$OUT" 2>/dev/null), $(jq -r '[.checks[]? | select(.allowed)] | length' "$OUT" 2>/dev/null)/$(jq -r '.checks | length' "$OUT" 2>/dev/null) permissions granted"
   c=$(call GET "/infrastructures/$INFRA/capacity" "")
   v K3.capacite "$([ "$c" = 200 ]; echo $?)" "capacity → $c $(head -c 200 "$OUT" | tr '\n' ' ')"
-  c=$(call POST /projects project "$(jq -nc --arg n "$SECRET_OR_NAME" --arg o "$OWNER" '{name:$n, description:"native proof", owner:$o}')")
+  c=$(call POST /projects project "$(jq -nc --arg n "$NAME" --arg o "$OWNER" '{name:$n, description:"native proof", owner:$o}')")
   PROJECT=$(jq -r '.id // empty' "$OUT" 2>/dev/null)
   v K4.project "$([ -n "$PROJECT" ]; echo $?)" "POST /projects → $c"
 fi

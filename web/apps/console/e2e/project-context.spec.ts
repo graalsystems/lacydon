@@ -273,7 +273,7 @@ test.describe('Project block of the sidebar', () => {
     expect(errors).toEqual([]);
   });
 
-  test('⌘K palette: project entries under “Projet · <nom>”, organization ones apart', async ({ page }) => {
+  test('⌘K palette: project entries under “Projet · <name>”, organization ones apart', async ({ page }) => {
     const errors = watchConsole(page);
     await signIn(page, `${PROJECT_HOME}/jobs`);
     await page.keyboard.press('Control+k');

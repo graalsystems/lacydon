@@ -25,7 +25,7 @@
 #
 # Nothing in common with the `graal`, `graal-rt` clusters, stack A or the E0 bench: its own `edge-e2e-*` names,
 # networks and ports. No secret is written outside E2E_WORK; none goes on a command line
-# (0600 --env-file files, stdin, or `-e SECRET_OR_NAME` which reads the docker client's environment).
+# (0600 --env-file files, stdin, or `-e NAME` which reads the docker client's environment).
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../../lib/common.sh
