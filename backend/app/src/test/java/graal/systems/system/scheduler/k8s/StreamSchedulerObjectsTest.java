@@ -110,7 +110,7 @@ class StreamSchedulerObjectsTest {
         String name = KubernetesStreamSchedulerAdapter.resourceName(stream.getId());
 
         StepVerifier.create(this.adapter.create(TemplateModels.tenant(), stream, null, List.of())).expectNext(stream).verifyComplete();
-        assertThat(stream.getVersion()).isEqualTo("kafka".equals(engine) ? "4.3.1" : "4.0.14");
+        assertThat(stream.getVersion()).isEqualTo("kafka".equals(engine) ? "4.3.2" : "4.0.14");
 
         assertThat(deployments()).singleElement().satisfies(d -> {
             assertThat(d.getMetadata().getName()).isEqualTo(name);

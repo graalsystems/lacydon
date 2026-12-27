@@ -215,9 +215,9 @@ Details, proofs and limits: `docs/handoff/catalogue-moteurs.md`.
 
 Images that ship pyiceberg **0.12.0** and its remote signing fix
 (`patch_pyiceberg_signer.py`, proven at build by `test_signer_race.py`, identical copies): `python`,
-`spark-py`, `sas`, **`dask`, `ray`, `jupyter`** (these three since 2026-10-19). Flink: Iceberg
-**1.11.0** like Spark and Trino 483 (`iceberg-flink-runtime-1.20`), AWS SDK of `iceberg-aws-bundle` 1.12.0
-(no Iceberg class in it; 1.11.0 shaded netty 4.2.13, CRITICAL) and `apache-client` 2.54.17. Without pyiceberg:
+`spark-py`, `sas`, **`dask`, `ray`, `jupyter`** (these three since 2026-10-19). Flink
+and Spark: Iceberg **1.12.0** since 2026-12-27 (1.11.0, the version of Trino 483, shades httpclient5 5.6.1:
+CVE-2026-71290, CRITICAL). Without pyiceberg:
 `python-ml` (tensorflow, pytorch, xgboost: the `graal` module is written there but `catalog()` raises
 `ImportError`), `mxnet`, `rstudio`, `code-server`.
 
@@ -259,7 +259,7 @@ about"). "—" = nothing to report beyond the OS packages.
 | `hadoop-assess:0.1.0` | `hadoop-assess` (ADR 0105, lot H6) | `python:3.12-slim-trixie` | 10001:10001 | 199 MB | OK, 4/4 on 2026-10-29: identity, tini, curl 8.14.1 with SPNEGO, complete assessment of a fake cluster (RM, JobHistory, Oozie, WebHDFS, Ranger) INSIDE the container with `--read-only`, missing configuration → code 2; pytest 17/0 outside the image | no pip dependency (standard library); curl MIT | done (built locally; publication by CI at merge) |
 | `dlt:1.29.1` | `dlt` (ADR 0110) | `python:3.12-slim-trixie` | 10001:10001 | 623 MB | OK, 7/7 on 2026-11-05: identity, tini, curl and git, code relayed, `git clone` with `--read-only`, real dlt pipeline to DuckDB (100 rows, trace read) without network, imports psycopg/httpx/cryptography/openpyxl, SIGTERM |
 | `corpus:1.0.0` | `dlt` (pipeline `pipelines/corpus`, large document corpus) | `python:3.12-slim-trixie` | 10001:10001 | 871 MB | OK, 7/7 steps (2026-12-13, without network, all capabilities dropped): identity, tini PID 1, curl and git; imports; HTML and docx converted on a frozen rootfs; tesseract 5.5.5 with `fra` and `eng`; real OCR of a page written to PNG and TIFF, read back identically (text without accents: Pillow's embedded font does not draw them); 50-row dlt pipeline to Parquet. Trivy 0.75.0 scan: CRITICAL 0. **tesseract is compiled** (`tesseract` stage of the Dockerfile, source pinned by sha256) without libarchive or libcurl: the Debian package pulled libxml2 2.9.14 (CVE-2026-6653, CRITICAL, without a Debian fix). `requirements.lock` (81 packages): `pip check` at build; `pipelines/corpus` suite on these versions, outside the image, on 2026-12-12: 194 passed, 1 skipped (`test_live`, without a real service) | MarkItDown 0.1.10 (MIT); tesseract 5.5.5 and its fra, eng and osd data (Apache-2.0); leptonica (BSD-2); pypdfium2 (Apache-2.0/BSD-3); licenses of the 81 packages of the lock: inventory of 2026-12-12 ("Licenses to know about") | done (local and CI, 2026-12-13) |
-| `kafka:4.3.1` | `kafka` | `apache/kafka:4.3.1` (Alpine 3.23, JRE 21) | 10001:10001 | 443 MB | OK, 3/3 steps (re-tested): combined KRaft node, topic created, message produced and consumed, frozen rootfs | OpenJDK GPL-2.0-CE | done |
+| `kafka:4.3.2` | `kafka` | `apache/kafka:4.3.2` (Alpine 3.23, JRE 21) | 10001:10001 | 443 MB | OK, 3/3 steps (re-tested): combined KRaft node, topic created, message produced and consumed, frozen rootfs | OpenJDK GPL-2.0-CE | done |
 | `pulsar:4.0.14` | `pulsar` | `apachepulsar/pulsar:4.0.14` (LTS 4.0, since 2026-10-15) | 10001:10001 | 465 MB | OK, 4/4 steps (re-tested): standalone, round-trip message; `functions localrun` in a 2nd container (`msg` → `msg!`) | OpenJDK GPL-2.0-CE | done |
 | `mlserver:1.7.1` | `mlserver` | `python:3.12-slim-trixie` | 10001:10001 | 1.48 GB | OK, 5/5 steps (uvloop 0.21.0, hashed lock): RO root, listening on 127.0.0.1 only (8080, 8081, 8082), V2 inference x=10 → 21.0 | — (`mlserver-alibi-*` runtimes under BSL excluded; `nvidia-nccl-cu13`: BSD-3, verified) | done |
 | `tfserving:2.20.0` | `tfserving` | `tensorflow/serving:2.20.0` (Ubuntu 22.04) | 10001:10001 | 821 MB | OK, 5/5 steps: RO root, REST prediction [2.5, 3.0, 4.5]; REST on 0.0.0.0:8080 (no address option), gRPC on a UNIX socket, `--port=0` accepted | — | done |
@@ -290,7 +290,7 @@ about"). "—" = nothing to report beyond the OS packages.
 | `apache/beam_python3.11_sdk@sha256:e1964c6453c6412ee6228272fc09414a9d782fb8ccb7c475db06239f40e667e0` | `2.76.0` | flink-beam (`boot` binary only) |
 | `ubuntu@sha256:008173c23f95b170204355c12626cb5a965d779a7e1283b09e9cffbb1bf33ca3` | `24.04` | knime |
 | `nvidia/cuda@sha256:29e5e3425e2e0f5a4e97c9fb4695ba4887cd78210a43cf94c3bcafc6ab01c5e6` | `12.9.1-base-ubuntu24.04` | pytorch-gpu, tensorflow-gpu |
-| `apache/kafka@sha256:77e3df9054047a88b520d0cc46e16696d3b22022e1d580aeccd2632df6532837` | `4.3.1` | kafka |
+| `apache/kafka@sha256:852a0d49fc4e656b022e7f23785411802c9a088c78a7c5e39f33969de9c227a7` | `4.3.2` | kafka |
 | `eclipse-temurin` (copied JDK/JRE, CVE-2026-114938, 2026-12-06) | `21.0.13.1_2-jre-alpine`, `21.0.13.1_2-jdk-alpine`, `21.0.13.1_2-jre`, `17.0.21.1_2-jdk`, `17.0.21.1_2-jre-noble`, `25.0.5.1_2-jre-alpine`, `25.0.5.1_2-jdk` | kafka, pulsar (`/opt/jvm`), torchserve, spark-py, knime (plugins' JRE), metabase, trino: upstream JDK replaced, version guard at build |
 | `apachepulsar/pulsar@sha256:d404b4db9b809cd4e8b65fc2120a97dbc024c222fc2d53041d900c7d5a5f1f2d` | `4.0.14` (2026-10-15) | pulsar |
 | `tensorflow/serving@sha256:8a208c2322975a1bf04d9c70f2138ef38517bca966d4bd7816ded34e0a9bb257` | `2.20.0` | tfserving |
@@ -348,10 +348,10 @@ to the users of the workspace.
 - **`corpus`** (inventory of 2026-12-12 of the declared metadata of the 81 packages of `requirements.lock`, installed
   outside the image in a disposable venv; replayable with
   `<venv>/bin/python -I runtime-images/corpus/licenses.py` (the venv of `smoke-local.sh`); these are declarations, not a
-  legal opinion): **78 permissive** (MIT, BSD, Apache-2.0, PSF, MIT-CMU, Zlib, 0BSD, CC0), **2 weak copyleft**,
+  legal opinion): **79 permissive** (MIT, BSD, Apache-2.0, PSF, MIT-CMU, Zlib, 0BSD, CC0), **1 weak copyleft**,
   **1 ambiguous declaration**, **no declared strong copyleft**.
   - `certifi` 2026.11.20: MPL-2.0 (the `LICENSE` file carries the MPL 2.0 notice of the certificate bundle derived from Mozilla, without the full text).
-  - `orjson` 3.13.0: `MPL-2.0 AND (Apache-2.0 OR MIT)`; the three texts are in the `.dist-info`.
+  - `orjson` 3.10.5 (2026-12-27, instead of 3.13.0, CVE-2026-120506): `Apache-2.0 OR MIT`.
   - `python-dateutil` 2.9.0.post0: metadata "Dual License"; BSD and Apache classifiers; the `LICENSE` file
     is the Apache-2.0 text (the BSD notice appears there too). Permissive family in practice, not classified by the tool.
   - Embedded license texts that cite GPL/LGPL without the package's declared license being so: `numpy`
@@ -503,7 +503,7 @@ sets it for itself; in production the client talks to graal-api's MLflow facade)
 Replaces `graalsystems/spark:python-3.3.1-release-2`. **Base changed**:
 `apache/spark:3.5.9-java17-python3` (Java 17, Ubuntu 22.04, Python 3.10) instead of the
 Java 11 variant, because `iceberg-spark-runtime-3.5_2.12:1.11.0` — the Iceberg version of
-Trino 483 (`dep.iceberg.version` of `trino-root-483`) — is compiled for
+Trino 483 (`dep.iceberg.version` of `trino-root-483`), 1.12.0 since 2026-12-27 — is compiled for
 Java 17 (classes version 61). Fallback if Java 17 is refused: Iceberg 1.10.2, which runs
 on Java 11, at the price of a minor version gap with Trino.
 
@@ -533,7 +533,7 @@ be added. Renumbered from 185 to 10001 (`/opt/spark/work-dir` and `/opt/spark/co
 
 **Update of 2026-11-01** (re-read from the current Dockerfile): the paragraph "Jars added" above describes the
 first pass. The Dockerfile today installs Hadoop 3.4.2 (`hadoop-client-api`, `hadoop-client-runtime`,
-`hadoop-aws`, `hadoop-yarn-server-web-proxy`) with the AWS SDK v2 `bundle-2.55.10`, Iceberg 1.11.0, the JDBC drivers
+`hadoop-aws`, `hadoop-yarn-server-web-proxy`) with the AWS SDK v2 `bundle-2.55.10`, Iceberg 1.12.0, the JDBC drivers
 (postgresql, mariadb, mssql, ojdbc11), netty 4.1.137 and ZooKeeper 3.9.6 — each with a frozen sha256. **ADR 0105, lot H9**:
 `openlineage-spark_2.12-1.54.0` (Apache-2.0, published on 2026-10-12, sha1 identical to Maven Central's `.sha1`,
 frozen sha256), the listener set by the `lineage.spark.sh.ftl` template with `file` transport (never through
@@ -679,11 +679,8 @@ The base's `/__cacert_entrypoint.sh` requires root: replaced by tini.
 
 Flink 1.20.5 (LTS) from the official image, without its entrypoint (which rewrites
 `conf/config.yaml` at each startup and drops to `flink` through `gosu`). Plugin
-`flink-s3-fs-hadoop` enabled AT BUILD; `iceberg-flink-runtime-1.20` **1.11.0** (same Iceberg code as
-Spark and Trino; 1.12.0 from 2026-10-15 to 2026-10-19) and `iceberg-aws-bundle` **1.12.0** — the AWS SDK
-alone, relocated, without any Iceberg class (1.11.0 shades netty 4.2.13, CVE-2026-75595) — completed with the
-HTTP client `apache-client` 2.54.17 + httpclient 4.5.14, httpcore 4.4.16, commons-codec 1.17.1 (the 1.12.0 bundle
-only carries `apache5`, unknown to Iceberg 1.11.0; probe `smoke/S3FileIOProbe.java`), shaded Hadoop
+`flink-s3-fs-hadoop` enabled AT BUILD; `iceberg-flink-runtime-1.20` and `iceberg-aws-bundle` **1.12.0**, the same
+jars as flink-beam (the AWS client is checked by the probe `smoke/S3FileIOProbe.java`), shaded Hadoop
 client 3.4.3 and commons-logging (Flink's Iceberg catalog requires
 `org.apache.hadoop.conf.Configuration`): frozen sha256. The smoke compiles `smoke/GraalCatalog.java`
 (pinned JDK 17, outside the image) and launches it twice on a `GRAAL_FLINK_CATALOG_SQL` of the shape the
@@ -1161,6 +1158,11 @@ Maven Central and verified against `netty.sha256` (sha256; published sha1 checke
 CVE-2026-75595 (netty-handler, fixed in 4.2.17), whose exception in `.trivyignore.yaml` expired on
 2026-10-17 without a published Trino 484 (Docker Hub re-read on 2026-10-05: 483 is the latest).
 
+Since 2026-12-27, `jars.sha256` replaces two more libraries the same way: httpclient5 5.6.2 → **5.6.4**
+(CVE-2026-71290) and kafka-clients 4.3.1 → **4.3.2** (CVE-2026-111108, CVE-2026-111115). The `clickhouse` plugin is
+removed: its driver melts a vulnerable httpclient5 into its own jar, and the platform only configures the
+`iceberg`, `hive` and `tpch` connectors.
+
 DELIBERATE departures from the conventions above: identity `1000:1000` (that of upstream and of the chart's
 `trino.runAsUser`, not 10001), upstream `run-trino` entrypoint (no tini: Trino is a
 long-running server, a single Java process), no `/workspace`. ⚠️ Upstream TRUNCATES long
@@ -1371,7 +1373,7 @@ those modified since the outage (python, jupyter, code-server), then the rest; e
 build and each smoke leave their log in `/tmp/graal-rt-<name>.log`.
 
 ```
-for x in spark-py:3.5.9 unit-guard:1.39.1 kafka:4.3.1 rstudio:4.6.1 flink:1.20.5 \
+for x in spark-py:3.5.9 unit-guard:1.39.1 kafka:4.3.2 rstudio:4.6.1 flink:1.20.5 \
          airflow:3.3.2 python-ml:2026-09-28 mlserver:1.7.1 \
          python:3.11 jupyter:2026-09-21 code-server:4.141.0 \
          toolbox:3.21 lowcode:3.21 jvm:21 hadoop:3.4.3 liquibase:4.33.0 beam-java:2.76.0 \

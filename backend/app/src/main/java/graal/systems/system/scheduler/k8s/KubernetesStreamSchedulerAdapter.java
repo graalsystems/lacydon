@@ -93,7 +93,7 @@ import java.util.regex.Pattern;
 public class KubernetesStreamSchedulerAdapter implements StreamSchedulerAdapter {
 
     /** Apache Kafka version of {@code runtime-images/kafka} (FROM apache/kafka). */
-    public static final String KAFKA_VERSION = "4.3.1";
+    public static final String KAFKA_VERSION = "4.3.2";
     /** Apache Pulsar version of {@code runtime-images/pulsar} (FROM apachepulsar/pulsar). */
     public static final String PULSAR_VERSION = "4.0.14";
 

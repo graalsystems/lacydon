@@ -3,10 +3,10 @@
 # Smoke kafka: simulated PSA restricted (--cap-drop=ALL, no-new-privileges, WITHOUT --user),
 # read-only root (--read-only + tmpfs on /tmp, /workspace and HOME, like the
 # pod's emptyDirs), then: KRaft node started, topic created, one message produced then consumed.
-# Usage: runtime-images/kafka/smoke.sh [image]   (default graal-rt-test/kafka:4.3.1)
+# Usage: runtime-images/kafka/smoke.sh [image]   (default graal-rt-test/kafka:4.3.2)
 set -euo pipefail
 
-IMG="${1:-graal-rt-test/kafka:4.3.1}"
+IMG="${1:-graal-rt-test/kafka:4.3.2}"
 NAME="graal-rt-smoke-kafka-$$"
 PSA=(--cap-drop=ALL --security-opt=no-new-privileges)
 RO=(--read-only

@@ -5,11 +5,11 @@
 # (`--master local[N]`) or the run’s own standalone master/workers/driver (§3.3).
 #
 # Java 17 base (the `-java17-python3` variant of the same Spark 3.5.9, same Ubuntu 22.04,
-# same Python 3.10): iceberg-spark-runtime 1.11.0 is compiled for Java 17 (class
-# version 61) and does not load on the Java 11 of the old base. 1.11.0 is the
-# Iceberg version of Trino 483 (dep.iceberg.version of the trino-root-483 POM): a
-# single Iceberg between Spark and Trino (ADR 0020 "compatible with each other and with
-# Trino").
+# same Python 3.10): iceberg-spark-runtime 1.12.0 is compiled for Java 17 (class
+# version 61) and does not load on the Java 11 of the old base. 1.12.0 since
+# 2026-12-27, same as flink and flink-beam: 1.11.0, the version of Trino 483 (ADR 0020), shades
+# httpclient5 5.6.1 in its REST client (CVE-2026-71290, CRITICAL), 1.12.0 shades 5.6.4. Both
+# read and write the same table format (v2 by default).
 #
 # Jars added to /opt/spark/jars (and, for a Hive 4.x metastore, an isolated Hive 3.1.3 client under
 # /opt/graal/hive-3.1, see its block), each verified by sha256 AT BUILD:
@@ -20,7 +20,7 @@
 #   (CVE-2026-75595). Hadoop 3.4.2 pins bundle 2.29.52, which shades netty 4.1.115:
 #   2.55.10 (netty 4.1.138). Signatures: Apache Hadoop KEYS (Ahmar Suhail), key
 #   "AWS SDKs and Tools" FEB9209F…6692DADD;
-# - iceberg-spark-runtime-3.5_2.12 1.11.0: Scala 2.12 like the base;
+# - iceberg-spark-runtime-3.5_2.12 1.12.0: Scala 2.12 like the base;
 # - postgresql 42.7.13 (JDBC driver, 2026-10-02): the low-code SQL connectors (jdbc format)
 #   failed with "No suitable driver". sha1 identical to the Maven Central .sha1, PGP
 #   signature verified ("pgjdbc releases", 86C0 1449 0973 9E0E E3D1 B545 305F 296E AC47 556B).
@@ -77,8 +77,8 @@ RUN set -eux; \
       https://repo1.maven.org/maven2/org/apache/hadoop/hadoop-aws/3.4.2/hadoop-aws-3.4.2.jar; \
     curl -fsSL -o bundle-2.55.10.jar \
       https://repo1.maven.org/maven2/software/amazon/awssdk/bundle/2.55.10/bundle-2.55.10.jar; \
-    curl -fsSL -o iceberg-spark-runtime-3.5_2.12-1.11.0.jar \
-      https://repo1.maven.org/maven2/org/apache/iceberg/iceberg-spark-runtime-3.5_2.12/1.11.0/iceberg-spark-runtime-3.5_2.12-1.11.0.jar; \
+    curl -fsSL -o iceberg-spark-runtime-3.5_2.12-1.12.0.jar \
+      https://repo1.maven.org/maven2/org/apache/iceberg/iceberg-spark-runtime-3.5_2.12/1.12.0/iceberg-spark-runtime-3.5_2.12-1.12.0.jar; \
     curl -fsSL -o postgresql-42.7.13.jar \
       https://repo1.maven.org/maven2/org/postgresql/postgresql/42.7.13/postgresql-42.7.13.jar; \
 # Lot L07 (2026-10-10, ADR 0070): the JDBC drivers of the other low-code DBMSs. MySQL AND MariaDB
@@ -101,14 +101,14 @@ RUN set -eux; \
       d2d24e6b715b5656b9d238bf13b6682a07e2004dd36aad74a73aeb854319f4d9 hadoop-aws-3.4.2.jar \
       ca3701d50a0f2c04d56a5d1d2499d0f227ad38c7a32d58e3e62e5eea6c8e25a7 hadoop-yarn-server-web-proxy-3.4.2.jar \
       d744dfce445b2ed348b83d3429f8aaaa3b8513ee2bb15e83497de27f8703492b bundle-2.55.10.jar \
-      94b8e36fc329f0293d44ba9e01b784a56e9501affec1842d898144c51f6e486a iceberg-spark-runtime-3.5_2.12-1.11.0.jar \
+      8dd8c90e54ed1a20f2461309d047a255ee56382eb7c0a46162b27a4936fd86dc iceberg-spark-runtime-3.5_2.12-1.12.0.jar \
       6e0e4cc2d8cae902084f8a2b18728b073a6fd9d1f87c9d8bff8f298c18185b93 postgresql-42.7.13.jar \
       919b8c1c771d9ee3465811462f242c9543ab401e140c64988ddbf1d8abcb18b2 mariadb-java-client-3.5.10.jar \
       e36f5237c1267983e5b88dc2169f6b9d7e50eceec6dc1ca31018e3877e14af66 mssql-jdbc-13.4.0.jre11.jar \
       764cc3f88454d1be117e155d01ed617467b984c9c68f13090dd6083799d2bb8c ojdbc11-23.26.3.0.0.jar \
       8e92f3d1b281c7a875574d015ceafdadc0b9701003a2d1ceb8c6d3004aec9222 openlineage-spark_2.12-1.54.0.jar \
       | sha256sum -c -; \
-    chmod 0644 hadoop-yarn-server-web-proxy-3.4.2.jar hadoop-client-api-3.4.2.jar hadoop-client-runtime-3.4.2.jar hadoop-aws-3.4.2.jar bundle-2.55.10.jar iceberg-spark-runtime-3.5_2.12-1.11.0.jar postgresql-42.7.13.jar mariadb-java-client-3.5.10.jar mssql-jdbc-13.4.0.jre11.jar ojdbc11-23.26.3.0.0.jar openlineage-spark_2.12-1.54.0.jar; \
+    chmod 0644 hadoop-yarn-server-web-proxy-3.4.2.jar hadoop-client-api-3.4.2.jar hadoop-client-runtime-3.4.2.jar hadoop-aws-3.4.2.jar bundle-2.55.10.jar iceberg-spark-runtime-3.5_2.12-1.12.0.jar postgresql-42.7.13.jar mariadb-java-client-3.5.10.jar mssql-jdbc-13.4.0.jre11.jar ojdbc11-23.26.3.0.0.jar openlineage-spark_2.12-1.54.0.jar; \
     test -z "$(ls | grep -E '^(hadoop-.*-3\.3\.|aws-java-sdk)')"; \
     pip3 install --no-cache-dir --no-deps --require-hashes --only-binary=:all: \
       -r /tmp/requirements.lock; \

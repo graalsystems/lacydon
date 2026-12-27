@@ -14,7 +14,7 @@
 #   1. WRITES an Iceberg table into a local catalog (hadoop type, warehouse under
 #      /tmp) in SQL — CREATE + two INSERTs —, then a second one through the DataFrameWriterV2 API;
 #   2. READS it back (aggregates, `snapshots` metadata table);
-#   3. verifies the loaded Iceberg version (1.11.0) and the Spark one (3.5.9);
+#   3. verifies the loaded Iceberg version (1.12.0) and the Spark one (3.5.9);
 #   4. loads S3AFileSystem (hadoop-aws + SDK on the classpath; no real bucket);
 #   5. does a toPandas() (Arrow).
 #
@@ -117,7 +117,7 @@ expect "spark-submit (rootfs RO) code" 0 "$rc"
 [ "$rc" -eq 0 ] || printf '%s\n' "$out" | grep -v ' INFO ' | tail -40
 get() { printf '%s\n' "$out" | sed -n "s/^RESULT $1=//p"; }
 expect "Spark version" 3.5.9 "$(get spark)"
-expect "loaded Iceberg version" 1.11.0 "$(get iceberg)"
+expect "loaded Iceberg version" 1.12.0 "$(get iceberg)"
 expect "iceberg: rows read back" 4 "$(get lines)"
 expect "iceberg: sum" 10 "$(get amount_sum)"
 expect "iceberg: sums per group a,b" "4,6" "$(get group_sums)"

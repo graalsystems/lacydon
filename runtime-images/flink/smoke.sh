@@ -97,14 +97,11 @@ grep -qE '^\|\s+be \|\s+3 \|$' <<<"$out" || fail "Iceberg result"
 docker exec "$cid" sh -c 'ls /workspace/wh/db/words/metadata/ && ls /workspace/wh/db/words/data/ | grep -c parquet'
 docker rm -f "$cid" >/dev/null; cid=""
 
-step "Iceberg 1.11.0 (aligned with Spark and Trino), AWS SDK of iceberg-aws-bundle 1.12.0"
+step "Iceberg 1.12.0 (same as spark-py and flink-beam), AWS SDK of iceberg-aws-bundle 1.12.0"
 docker run "${RESTRICT[@]}" "$IMAGE" sh -c 'ls /opt/flink/lib | grep -E "^iceberg-"' | tee "$work/iceberg-jars.txt"
-grep -qx 'iceberg-flink-runtime-1.20-1.11.0.jar' "$work/iceberg-jars.txt" || fail "iceberg-flink-runtime 1.11.0 missing"
+grep -qx 'iceberg-flink-runtime-1.20-1.12.0.jar' "$work/iceberg-jars.txt" || fail "iceberg-flink-runtime 1.12.0 missing"
 grep -qx 'iceberg-aws-bundle-1.12.0.jar' "$work/iceberg-jars.txt" || fail "iceberg-aws-bundle 1.12.0 (AWS SDK without CVE) missing"
 [ "$(wc -l < "$work/iceberg-jars.txt")" = 2 ] || fail "another Iceberg version is lying around in lib/"
-for j in apache-client-2.54.17 httpclient-4.5.14 httpcore-4.4.16 commons-codec-1.17.1; do
-  docker run "${RESTRICT[@]}" "$IMAGE" test -s "/opt/flink/lib/$j.jar" || fail "$j missing (HTTP client of S3FileIO)"
-done
 
 # The `graal` catalog of a JOB (jar) by name (lot 0, 2026-10-19), as flink.run.sh sets it up:
 # GRAAL_FLINK_CATALOG_SQL, a `CREATE CATALOG graal WITH (...)` of the form the init container generates,
@@ -135,7 +132,7 @@ echo "$out"
 grep -q '^GRAAL_FLINK_CATALOG database=t_smoke$' <<<"$out" || fail "catalogue par GRAAL_FLINK_CATALOG_SQL"
 grep -q '^GRAAL_FLINK_COUNT measurements 2$' <<<"$out" || fail "Iceberg counts (two rows written by two jobs)"
 
-step "S3FileIO (Iceberg 1.11.0): S3 client with delegated signing built with the jars of lib/"
+step "S3FileIO (Iceberg 1.12.0): S3 client with delegated signing built with the jars of lib/"
 out=$(docker run "${RESTRICT[@]}" "${RO[@]}" --network none -v "$work/cg/files:/workspace/files:ro" "$IMAGE" \
     java -cp "/workspace/files/catalogue-graal.jar:/opt/flink/lib/*" S3FileIOProbe 2>&1 | grep -v SLF4J)
 echo "$out"

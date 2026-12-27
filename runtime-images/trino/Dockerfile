@@ -6,13 +6,19 @@
 #
 # It is not a workload image: the conventions of runtime-images/README.md that target
 # graal-run pods do not all apply (see the "trino" section of the README). We keep
-# the identity, entrypoint and layout of the upstream image: only the netty jars change.
+# the identity, entrypoint and layout of the upstream image: only the jars named here change.
 #
 # Replacement: each jar `<prefix>_<artifact>-4.2.16.Final[-<classifier>].jar` of
 # /usr/lib/trino (prefix `io.netty`, or TRUNCATED by upstream on long names: `i...y`, `io...y` —
 # the linux-x86_64 epoll, the one of our nodes, is one of those; the prefix is kept) is replaced with the 4.2.18.Final artifact of the SAME name and SAME classifier,
 # downloaded from Maven Central and verified against netty.sha256 BEFORE any use. The build FAILS if a
 # 4.2.16 jar has no entry in the list, if a hash differs, or if a 4.2.16 remains.
+#
+# Since 2026-12-27, two other libraries are replaced the same way (jars.sha256), the FULL name kept:
+#   - httpclient5 5.6.2 -> 5.6.4: CVE-2026-71290 (CRITICAL, TLS host name verification);
+#   - kafka-clients 4.3.1 -> 4.3.2: CVE-2026-111108 and CVE-2026-111115 (CRITICAL, denial of service).
+# The `clickhouse` plugin is REMOVED: its JDBC driver melts httpclient5 5.4.4 into its own jar, which cannot be
+# replaced from outside. The platform configures only the iceberg, hive and tpch connectors.
 #
 # BASE: the upstream image, pinned by the digest of its linux/amd64 manifest (the one of the copy the operator’s
 # CI makes into its registry). Through the multi-architecture index:
@@ -43,6 +49,24 @@ RUN set -eu; \
     leftovers="$(find /usr/lib/trino -name '*netty*4.2.16*' | wc -l)"; \
     [ "$leftovers" -eq 0 ] || { echo "netty 4.2.16 jars left: $leftovers" >&2; exit 1; }; \
     rm -rf /tmp/netty /tmp/netty.sha256
+
+COPY --chown=1000:1000 jars.sha256 /tmp/jars.sha256
+RUN set -eu; \
+    rm -rf /usr/lib/trino/plugin/clickhouse; \
+    cd /tmp; \
+    grep -v '^#' jars.sha256 | while read -r sha path old new; do \
+      art="$(basename "$path")"; \
+      curl -fsSL --retry 3 -o "$art.jar" "https://repo1.maven.org/maven2/${path}/${new}/${art}-${new}.jar"; \
+      echo "${sha}  ${art}.jar" | sha256sum -c --quiet -; \
+      find /usr/lib/trino -name "*_${art}-${old}.jar" > found; \
+      [ -s found ] || { echo "${art} ${old} not found: the base changed, read this file again" >&2; exit 1; }; \
+      while read -r jar; do cp "$art.jar" "${jar%"${old}.jar"}${new}.jar"; rm "$jar"; done < found; \
+      echo "${art} ${old} -> ${new}: $(wc -l < found) jars"; \
+      [ -z "$(find /usr/lib/trino -name "*_${art}-*.jar" ! -name "*_${art}-${new}.jar")" ] \
+        || { echo "another version of ${art} is left" >&2; exit 1; }; \
+      rm "$art.jar" found; \
+    done; \
+    rm jars.sha256
 
 # CVE-2026-114820 (CVSS 9.1, OpenJDK advisory of 2026-10-24, JDK-8395690): the keys of eight eMudhra
 # intermediates are compromised; a JVM that trusts the emSign roots accepts a forged certificate.

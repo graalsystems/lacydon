@@ -7,16 +7,10 @@
 #   - tini as PID 1 (§6.4); curl is already in the base (unseal init, s3-credentials script);
 #   - S3 plugin `flink-s3-fs-hadoop` enabled AT BUILD (ENABLE_BUILT_IN_PLUGINS of the upstream
 #     entrypoint does it at every startup, writing into the image: incompatible with readOnlyRootFilesystem);
-#   - Iceberg: `iceberg-flink-runtime-1.20` **1.11.0**, Iceberg's CODE (REST client, S3FileIO,
-#     delegated signing) at the SAME version as Spark (spark-py) and Trino 483 (aligned on 2026-10-19, lot 0
-#     of the catalog; 1.12.0 from 2026-10-15 to 2026-10-19), and `iceberg-aws-bundle` **1.12.0**, which carries
-#     NO Iceberg class (the AWS SDK v2 2.54.17 and its dependencies relocated under
-#     org/apache/iceberg/aws/shaded): 1.11.0 shades netty 4.2.13 (CVE-2026-75595, CRITICAL, blocking
-#     scan), 1.12.0 netty 4.2.18. Same setup as spark-py (Iceberg 1.11.0 + AWS SDK 2.55.10).
-#     The 1.12.0 bundle only carries the `apache5` HTTP client, which Iceberg 1.11.0's code does not
-#     know (ClassNotFoundException ApacheHttpClient$Builder on the first S3 access, measured on k3d on
-#     2026-10-19): `apache-client` 2.54.17 (the SDK version of the bundle) and its dependencies
-#     httpclient 4.5.14, httpcore 4.4.16, commons-codec 1.17.1 are added.
+#   - Iceberg **1.12.0** (`iceberg-flink-runtime-1.20` and `iceberg-aws-bundle`, the AWS SDK v2 relocated), the
+#     same jars as flink-beam. 1.11.0 (2026-10-19 to 2026-12-27, aligned with Spark and Trino) shades httpclient5
+#     5.6.1 in the REST client: CVE-2026-71290 (CRITICAL, TLS host name verification), 5.6.4 in 1.12.0. The
+#     1.12.0 code uses the `apache5` HTTP client of the bundle: `apache-client` and httpclient 4 are no longer added.
 #     And the shaded Hadoop client (`hadoop-client-api`/`-runtime` + commons-logging):
 #     Flink's Iceberg catalog requires org.apache.hadoop.conf.Configuration on the classpath.
 #     All jars come from Maven Central, sha256 verified.
@@ -46,18 +40,10 @@ RUN set -eu; \
     m2=https://repo1.maven.org/maven2; \
     fetch() { curl -fsSL -o "/opt/flink/lib/$(basename "$1")" "$m2/$1"; \
               echo "$2  /opt/flink/lib/$(basename "$1")" | sha256sum -c -; }; \
-    fetch org/apache/iceberg/iceberg-flink-runtime-1.20/1.11.0/iceberg-flink-runtime-1.20-1.11.0.jar \
-          33f7c29e2d53ef2c6e2942c1c324d817a03e32cc080f8a8b3056a3d0846e3691; \
+    fetch org/apache/iceberg/iceberg-flink-runtime-1.20/1.12.0/iceberg-flink-runtime-1.20-1.12.0.jar \
+          ee41221e55af021b61e485c2a22585bc8ada096c1cb81c470c832324fb0429f2; \
     fetch org/apache/iceberg/iceberg-aws-bundle/1.12.0/iceberg-aws-bundle-1.12.0.jar \
           dd7e49ffa4ac9b215bed846581991259e3aec9bb2fa08d6cec029c46cd66d957; \
-    fetch software/amazon/awssdk/apache-client/2.54.17/apache-client-2.54.17.jar \
-          0b00ae3d55c3d1213ca47b5651dc4c2a0080fc9b6192dde3d53c3da6c1811bcb; \
-    fetch org/apache/httpcomponents/httpclient/4.5.14/httpclient-4.5.14.jar \
-          c8bc7e1c51a6d4ce72f40d2ebbabf1c4b68bfe76e732104b04381b493478e9d6; \
-    fetch org/apache/httpcomponents/httpcore/4.4.16/httpcore-4.4.16.jar \
-          6c9b3dd142a09dc468e23ad39aad6f75a0f2b85125104469f026e52a474e464f; \
-    fetch commons-codec/commons-codec/1.17.1/commons-codec-1.17.1.jar \
-          f9f6cb103f2ddc3c99a9d80ada2ae7bf0685111fd6bffccb72033d1da4e6ff23; \
     fetch org/apache/hadoop/hadoop-client-api/3.4.3/hadoop-client-api-3.4.3.jar \
           6443332781f26a7199009d9517cd1eb013fbf54ca1c9759a2a9e487542b1d52a; \
     fetch org/apache/hadoop/hadoop-client-runtime/3.4.3/hadoop-client-runtime-3.4.3.jar \

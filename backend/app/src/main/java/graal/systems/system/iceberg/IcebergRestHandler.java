@@ -858,6 +858,9 @@ public class IcebergRestHandler {
         p.put("s3.signer", "S3V4RestSigner");
         p.put("s3.signer.uri", base);
         p.put("s3.signer.endpoint", SIGN_ENDPOINT);
+        // Iceberg Java 1.12 only reads these names (the two above are gone from it, and there is no default endpoint).
+        p.put("signer.uri", base);
+        p.put("signer.endpoint", SIGN_ENDPOINT);
         p.put("s3.remote-signing-enabled", "true");
         return p;
     }

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 /*
- * The S3 client of S3FileIO (Iceberg 1.11.0), as the graal REST catalog builds it (delegated
- * signing, no key): it must instantiate with the jars of /opt/flink/lib. The 1.12.0 AWS bundle only
- * carries the apache5 HTTP client; without apache-client, ClassNotFoundException on the first S3 access
- * (measured on k3d on 2026-10-19). No network call: only the construction is checked.
+ * The S3 client of S3FileIO (Iceberg 1.12.0), as the graal REST catalog builds it (delegated
+ * signing, no key): it must instantiate with the jars of /opt/flink/lib. The AWS bundle only carries the
+ * apache5 HTTP client: code of another Iceberg version looks for a class it does not have, and fails on the
+ * first S3 access (measured on k3d on 2026-10-19). No network call: only the construction is checked.
  */
 import java.util.HashMap;
 import java.util.Map;
@@ -17,7 +17,8 @@ public class S3FileIOProbe {
         p.put("client.region", "us-east-1");
         p.put("s3.path-style-access", "true");
         p.put("s3.remote-signing-enabled", "true");
-        p.put("s3.signer.uri", "http://127.0.0.1:9/iceberg/x");
+        p.put("signer.uri", "http://127.0.0.1:9/iceberg/x");
+        p.put("signer.endpoint", "v1/aws/s3/sign");
         p.put("token", "token-dummy");
         try (S3FileIO io = new S3FileIO()) {
             io.initialize(p);
