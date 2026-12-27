@@ -49,7 +49,13 @@ export const adminFr = {
     markAllRead_one: 'Marquer {{count}} comme lue',
     markAllRead_other: 'Marquer les {{count}} comme lues',
     columns: { kind: 'Nature', title: 'Notification', actor: 'Agent', at: 'Reçue' },
-    kinds: { agent: 'Agent', success: 'Réussite', failure: 'Échec', warning: 'Alerte' },
+    kinds: {
+      agent: 'Agent',
+      success: 'Réussite',
+      failure: 'Échec',
+      warning: 'Alerte',
+      info: 'Information',
+    },
     empty: {
       title: 'Aucune notification',
       description: 'Les fins de run, les échecs et les actions des agents s’affichent ici.',

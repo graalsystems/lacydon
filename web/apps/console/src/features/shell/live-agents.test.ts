@@ -62,9 +62,16 @@ describe('toAppNotifications', () => {
     expect(Number.isNaN(Date.parse(items[0]?.at ?? ''))).toBe(false);
   });
 
-  it('does not read an unknown icon as a failure', () => {
-    const [item] = toAppNotifications([{ icon: 'info', subject: 'x', body: 'y' }], NOW);
-    expect(item?.kind).toBe('success');
+  it.each([
+    ['failed', 'failure'],
+    ['error', 'failure'],
+    ['success', 'success'],
+    ['info', 'info'],
+    ['plug', 'info'],
+    [undefined, 'info'],
+  ])('icon %s: %s', (icon, kind) => {
+    const [item] = toAppNotifications([{ ...(icon ? { icon } : {}), subject: 'x', body: 'y' }], NOW);
+    expect(item?.kind).toBe(kind);
   });
 });
 

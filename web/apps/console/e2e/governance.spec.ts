@@ -348,6 +348,8 @@ test('the bell reflects GET /notifications: the agent entry is there, “tout ma
   await expect(page.getByTestId('notifications-unread')).toBeVisible();
   await page.getByRole('button', { name: 'Notifications' }).click();
   await expect(page.locator('[data-notification-kind="agent"]').first()).toBeVisible();
+  // The server says `failed`, not `failure`.
+  await expect(page.locator('[data-notification-kind="failure"]')).toContainText('failed');
   await shoot(page, 'wave2-notifications');
   await page.getByRole('button', { name: 'Tout marquer comme lu' }).click();
   await expect(page.getByTestId('notifications-unread')).toHaveCount(0);

@@ -6,7 +6,7 @@ export type Tenant = { id: string; name: string; realm: string };
 
 export type CurrentUser = { name: string; email: string; initials: string };
 
-export type NotificationKind = 'success' | 'failure' | 'agent' | 'warning';
+export type NotificationKind = 'success' | 'failure' | 'agent' | 'warning' | 'info';
 export type AppNotification = {
   id: string;
   kind: NotificationKind;

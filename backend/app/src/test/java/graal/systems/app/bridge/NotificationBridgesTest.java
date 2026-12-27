@@ -241,7 +241,7 @@ class NotificationBridgesTest {
                 "Job started!", "Job completed!", "Job failed!",
                 "Workflow started!", "Workflow completed!", "Workflow failed!");
         assertThat(notification.getAllValues()).extracting(Notification::getIcon).containsExactly(
-                "success", "success", "failed", "success", "success", "failed");
+                "info", "success", "failed", "info", "success", "failed");
         assertThat(notification.getAllValues().get(0).getBody()).isEqualTo("Run r1 for job prevision has started");
         assertThat(notification.getAllValues().get(5).getBody()).isEqualTo("Run w1 for workflow chain has failed");
         assertThat(notification.getAllValues()).extracting(Notification::getTo).containsOnly("claire");

@@ -1846,16 +1846,15 @@ const SEED_NOTIFICATIONS: ContractNotification[] = [...NOTIFICATIONS]
   .reverse()
   .map((notification, index) => ({
     id: index + 1,
-    icon: notification.kind,
+    icon: notification.kind === 'failure' ? 'failed' : notification.kind,
     to: CURRENT_USER.id,
     subject: notification.title,
     body: notification.detail,
     created: notification.at,
     ...(notification.id === 'n1' ? { link: '/projects/prj_conso/jobs/job_8f2c/runs/run_01J8Z6K4Q2' } : {}),
     vars: {
-      kind: notification.kind,
       at: notification.at,
-      ...(notification.kind === 'agent' ? { actor: 'agent-mcp', tool: 'run_job' } : {}),
+      ...(notification.kind === 'agent' ? { actor: 'agent-mcp', actor_kind: 'agent', tool: 'run_job' } : {}),
     },
   }));
 

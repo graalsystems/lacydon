@@ -4,6 +4,7 @@ import {
   BellIcon,
   CircleCheckIcon,
   CircleXIcon,
+  InfoIcon,
   SparklesIcon,
   TriangleAlertIcon,
   type LucideIcon,
@@ -22,6 +23,7 @@ const ICONS: Record<NotificationKind, { icon: LucideIcon; className: string }> =
   failure: { icon: CircleXIcon, className: 'text-danger' },
   agent: { icon: SparklesIcon, className: 'text-agent' },
   warning: { icon: TriangleAlertIcon, className: 'text-warning' },
+  info: { icon: InfoIcon, className: 'text-muted-foreground' },
 };
 
 export function NotificationsMenu({

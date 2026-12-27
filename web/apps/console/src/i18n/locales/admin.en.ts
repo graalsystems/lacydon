@@ -50,7 +50,13 @@ export const adminEn: DeepStrings<typeof adminFr> = {
     markAllRead_one: 'Mark {{count}} as read',
     markAllRead_other: 'Mark all {{count}} as read',
     columns: { kind: 'Kind', title: 'Notification', actor: 'Agent', at: 'Received' },
-    kinds: { agent: 'Agent', success: 'Success', failure: 'Failure', warning: 'Warning' },
+    kinds: {
+      agent: 'Agent',
+      success: 'Success',
+      failure: 'Failure',
+      warning: 'Warning',
+      info: 'Information',
+    },
     empty: {
       title: 'No notifications',
       description: 'Finished runs, failures and agent actions show up here.',

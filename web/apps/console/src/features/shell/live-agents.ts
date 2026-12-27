@@ -19,9 +19,10 @@ import {
  * The backend keeps the last 100 notifications of a recipient and returns them oldest first: they are
  * shown from the most recent to the oldest.
  */
-const KINDS: NotificationKind[] = ['success', 'failure', 'agent', 'warning'];
+const KINDS: NotificationKind[] = ['success', 'failure', 'agent', 'warning', 'info'];
+/** A run that failed says `failed`. An icon nobody knows, or none, says nothing of a result. */
 const asKind = (value: unknown): NotificationKind =>
-  KINDS.find((kind) => kind === value) ?? (value === 'error' ? 'failure' : 'success');
+  KINDS.find((kind) => kind === value) ?? (value === 'failed' || value === 'error' ? 'failure' : 'info');
 const asTool = (value: unknown): McpTool | undefined => MCP_TOOLS.find((tool) => tool === value);
 const str = (value: unknown): string | undefined => (typeof value === 'string' && value ? value : undefined);
 

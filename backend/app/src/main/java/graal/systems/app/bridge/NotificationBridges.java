@@ -285,7 +285,7 @@ public class NotificationBridges {
         return new graal.systems.system.adapter.NotificationRepositoryAdapter() {
             @Override
             public Mono<Void> startedJobRun(Tenant tenant, String userId, Job job, JobRun run) {
-                return notify(tenant, userId, jobLink(job, run), "success", "Job started!",
+                return notify(tenant, userId, jobLink(job, run), "info", "Job started!",
                         "Run " + run.getId() + " for job " + job.getName() + " has started");
             }
 
@@ -303,7 +303,7 @@ public class NotificationBridges {
 
             @Override
             public Mono<Void> startedWorkflowRun(Tenant tenant, String userId, Workflow workflow, WorkflowRun run) {
-                return notify(tenant, userId, workflowLink(workflow, run), "success", "Workflow started!",
+                return notify(tenant, userId, workflowLink(workflow, run), "info", "Workflow started!",
                         "Run " + run.getId() + " for workflow " + workflow.getName() + " has started");
             }
 
