@@ -146,6 +146,8 @@ autre ne s'ouvre pas.
   `complete: true`, puis retirez-la de nouveau. `failed` compte les valeurs qu'une passe n'a pas pu reprendre,
   nommées dans le journal de l'API : celles que quelqu'un d'autre a modifiées pendant que la passe les écrivait sont
   reprises quand vous renvoyez `POST /secrets-rotation`, les valeurs illisibles demandent la racine qui les a scellées.
+  Un `POST` envoyé pendant qu'une passe tourne encore répond 409 `SECRETS_ROTATION_RUNNING` : renvoyez-le un instant
+  plus tard.
 - **Les points de service de modèles** tirent deux clés d'accès de la racine. Tant que l'ancienne racine est
   listée, ceux déjà déployés continuent de répondre et leurs pods peuvent redémarrer. Après le redémarrage de
   l'API, et à chaque `POST /secrets-rotation`, la plateforme réécrit leurs Deployments avec la nouvelle racine :

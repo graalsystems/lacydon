@@ -381,6 +381,33 @@ class TenantSecretsRotationContextTest extends FullContextTest {
         assertThat(again.complete()).isTrue();
     }
 
+    private org.springframework.test.web.reactive.server.WebTestClient.ResponseSpec rotate(String token, String tenantId) {
+        return this.client.post().uri("/api/v1/secrets-rotation").header("Authorization", "Bearer " + token)
+                .header("X-Tenant", tenantId).accept(org.springframework.http.MediaType.ALL).exchange();
+    }
+
+    @Test
+    @DisplayName("POST while a pass runs: 409 SECRETS_ROTATION_RUNNING, and 200 once it is over")
+    void aSecondRotationIsRefusedWhileOneRuns() throws Exception {
+        String admin = FullContext.platformAdminToken();
+        TenantSecretsRotation running = this.context.getBean(TenantSecretsRotation.class);
+        java.util.concurrent.CompletableFuture<TenantSecretsRotation.Report> first;
+        // The lock holds the first pass where it reads this table.
+        try (Connection lock = FullContext.connection(); Statement statement = lock.createStatement()) {
+            lock.setAutoCommit(false);
+            statement.execute("lock table s_system.run_trigger in access exclusive mode");
+            first = running.rotate().toFuture();
+            try {
+                rotate(admin, PLATFORM).expectStatus().isEqualTo(HttpStatus.CONFLICT)
+                        .expectBody().jsonPath("$.code").isEqualTo("SECRETS_ROTATION_RUNNING");
+            } finally {
+                lock.rollback();
+            }
+        }
+        first.get(1, java.util.concurrent.TimeUnit.MINUTES);
+        rotate(admin, PLATFORM).expectStatus().isOk();
+    }
+
     private org.springframework.test.web.reactive.server.EntityExchangeResult<String> post(String uri, String token, String tenantId,
                                                                                          String type, Object body) {
         org.springframework.http.MediaType media = org.springframework.http.MediaType.parseMediaType(type);

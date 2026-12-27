@@ -28,6 +28,8 @@ public enum SharedErrorCodes {
     DATABASE_BUSY("DATABASE_BUSY", "The database is busy (%s): retry later"),
     /** 504: a query exceeded statement_timeout. */
     DATABASE_TIMEOUT("DATABASE_TIMEOUT", "A database query took too long and was cancelled"),
+    /** 409: a pass of the rotation of the root key already runs on this replica. */
+    SECRETS_ROTATION_RUNNING("SECRETS_ROTATION_RUNNING", "A rotation of the root key is already running: ask again in a moment"),
     UNKNOWN("UNKNOWN", "Unknown error");
 
     private final String code;

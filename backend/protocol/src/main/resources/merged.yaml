@@ -25598,6 +25598,12 @@ paths:
             application/vnd.graal.systems.v1.error+json:
               schema:
                 $ref: common-v100.yaml#/components/schemas/Error
+        '409':
+          description: "Conflict: a rotation is already running on this replica (code SECRETS_ROTATION_RUNNING). Ask again in a moment"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
         '200':
           description: Successful operation
           content:

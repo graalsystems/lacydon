@@ -13,7 +13,9 @@ import graal.systems.ai.domain.AgentGovernanceManager;
 import graal.systems.ai.domain.LlmAdminManager;
 import graal.systems.billing.domain.InvoiceSigningKeys;
 import graal.systems.billing.payment.ManualPaymentProviderAdapterImpl;
+import graal.systems.core.ConflictException;
 import graal.systems.core.SharedConstants;
+import graal.systems.core.SharedErrorCodes;
 import graal.systems.core.Tenant;
 import graal.systems.core.adapter.TenantSecretStore;
 import graal.systems.core.extension.SealedValueOwner;
@@ -185,7 +187,8 @@ public class TenantSecretsRotation {
         this.leaderElection.getIfAvailable(() -> LeaderElection.ALWAYS).leadership()
                 .filter(Boolean::booleanValue)
                 .next()
-                .flatMap(leader -> rotate())
+                // Somebody asked for a pass first: it does the same work.
+                .flatMap(leader -> rotate().onErrorResume(ConflictException.class, running -> Mono.empty()))
                 .subscribe(
                         report -> {
                             if (report.resealed() > 0 || report.failed() > 0 || !report.endpointsOnPreviousKey().isEmpty()) {
@@ -202,12 +205,18 @@ public class TenantSecretsRotation {
         return pass(false);
     }
 
-    /** Takes over all the values that are not under the current root, then returns the state. */
+    /**
+     * Takes over all the values that are not under the current root, then returns the state. One pass at a time on a
+     * replica: {@link ConflictException} while another one runs.
+     */
     public Mono<Report> rotate() {
-        if (!this.running.compareAndSet(false, true)) {
-            return Mono.error(new IllegalStateException("a rotation is already in progress on this replica"));
-        }
-        return pass(true).doFinally(signal -> this.running.set(false));
+        // Deferred: a pass that is built and never subscribed must not count as running.
+        return Mono.defer(() -> {
+            if (!this.running.compareAndSet(false, true)) {
+                return Mono.error(new ConflictException(SharedErrorCodes.SECRETS_ROTATION_RUNNING.getError()));
+            }
+            return pass(true).doFinally(signal -> this.running.set(false));
+        });
     }
 
     private Mono<Report> pass(boolean write) {

@@ -40,6 +40,7 @@ of the `proxy` and agent clients…), `s_iam.identity_provider.client_secret`, `
    returns the number of values per `kid` and `complete`. Platform administrator only. `failed` counts the values the
    pass could not carry over (unreadable, or a conditional write that touched no row); while it is above 0, `complete`
    is false and the pass is to be run again.
+   One pass at a time on a replica: `POST` answers 409 `SECRETS_ROTATION_RUNNING` while another one runs.
 
 ## Procedure (operator)
 
