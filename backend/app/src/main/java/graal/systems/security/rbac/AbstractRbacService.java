@@ -60,7 +60,15 @@ public abstract class AbstractRbacService implements RbacService {
 
     @Override
     public Flux<String> groupsOfUser(Tenant tenant, String userId) {
-        return groupsOf(tenant, userId);
+        return groupsReadInFull(tenant, userId);
+    }
+
+    /**
+     * The groups, read in full before anything else is asked: inside a transaction everything goes through one
+     * connection, and a query sent behind a list of more than 32 groups still open never came back.
+     */
+    private Flux<String> groupsReadInFull(Tenant tenant, String userId) {
+        return groupsOf(tenant, userId).collectList().flatMapIterable(groups -> groups);
     }
 
     /**
@@ -87,10 +95,7 @@ public abstract class AbstractRbacService implements RbacService {
         if (!PRINCIPAL_TYPE_USER.equals(principalType)) {
             return own.distinct();
         }
-        // The groups are read in full first: no cursor stays open while their assignments are read.
-        return own.concatWith(groupsOf(tenant, principalId)
-                        .collectList()
-                        .flatMapIterable(groups -> groups)
+        return own.concatWith(groupsReadInFull(tenant, principalId)
                         .concatMap(groupId -> assignedPermissions(tenant, PRINCIPAL_TYPE_GROUP, groupId, resourceType, resourceId)))
                 .distinct();
     }
@@ -296,7 +301,7 @@ public abstract class AbstractRbacService implements RbacService {
                                     .flatMap(direct -> direct || !PRINCIPAL_TYPE_USER.equals(principalType)
                                             ? Mono.just(direct)
                                             // R2.1: an assignment to the GROUP applies to its members.
-                                            : groupsOf(tenant, principalId)
+                                            : groupsReadInFull(tenant, principalId)
                                                     .concatMap(groupId -> this.hasPermission(tenant, scope, PRINCIPAL_TYPE_GROUP, groupId))
                                                     .any(granted -> granted))
                                     .doOnNext(b -> {
@@ -336,7 +341,7 @@ public abstract class AbstractRbacService implements RbacService {
                                                    String principalType, String principalId) {
         Flux<ResourceGrant> own = grantsOf(tenant, principalType, principalId, resourceType);
         Flux<ResourceGrant> inherited = PRINCIPAL_TYPE_USER.equals(principalType)
-                ? groupsOf(tenant, principalId).concatMap(group -> grantsOf(tenant, PRINCIPAL_TYPE_GROUP, group, resourceType))
+                ? groupsReadInFull(tenant, principalId).concatMap(group -> grantsOf(tenant, PRINCIPAL_TYPE_GROUP, group, resourceType))
                 : Flux.empty();
         return own.concatWith(inherited)
                 .filter(grant -> checkPermissions(permission, List.of(grant.permission())))
