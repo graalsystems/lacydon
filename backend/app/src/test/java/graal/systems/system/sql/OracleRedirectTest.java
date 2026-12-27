@@ -351,15 +351,17 @@ class OracleRedirectTest {
     @Timeout(60)
     @DisplayName("the same while others connect: the driver takes a socket off its selector as soon as it is done with it")
     void noSocketLeftInACrowd() throws Exception {
+        // One object for all, as the resolver of the JVM gives for a name it remembers.
+        ExternalJdbc.Resolver remembered = host -> new InetAddress[]{HERE};
         try (FakeOracleListener others = listener(null, REFUSAL); FakeOracleListener listener = listener(null, SHORT_PROTOCOL)) {
             AtomicBoolean over = new AtomicBoolean();
             List<Thread> crowd = Stream.generate(() -> Thread.ofPlatform().start(() -> {
                 while (!over.get()) {
-                    assertUnavailable(others, null);
+                    assertUnavailable(options(others, null), remembered, policy());
                 }
             })).limit(4).toList();
             for (int i = 0; i < 100; i++) {
-                assertUnavailable(listener, null);
+                assertUnavailable(options(listener, null), remembered, policy());
             }
             over.set(true);
             for (Thread one : crowd) {
@@ -381,6 +383,16 @@ class OracleRedirectTest {
                 caller.interrupt();
                 assertThat(caller.join(Duration.ofSeconds(2))).isTrue();
                 assertThat(soon(() -> listener.open() == 0)).as("ssl_mode=" + mode).isTrue();
+            }
+            // Gone before the driver has an answer of any kind.
+            try (FakeOracleListener listener = listener(mode, SHORT_PROTOCOL)) {
+                for (int i = 0; i < 50; i++) {
+                    Thread.currentThread().interrupt();
+                    assertUnavailable(listener, mode);
+                    assertThat(Thread.interrupted()).isTrue();
+                }
+                listener.clients();
+                assertThat(soon(() -> listener.open() == 0)).as("ssl_mode=%s, %d sockets still open", mode, listener.open()).isTrue();
             }
         }
     }
