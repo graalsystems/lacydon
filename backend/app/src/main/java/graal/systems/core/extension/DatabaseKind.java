@@ -91,7 +91,7 @@ public interface DatabaseKind {
      * <p>The destination policy applies to the host of the connection. A driver may also go where the SERVER sends it
      * (redirection, client reroute, list of replicas): the address turns that off. The platform does it for the
      * drivers it uses itself, whichever kind names them. A driver that has no setting for it cannot serve a kind: the
-     * platform refuses the ones it knows (Trino, Snowflake).</p>
+     * platform refuses the ones it knows (Trino, Presto, Snowflake). For any other driver, the module checks it.</p>
      */
     String address(Encryption encryption);
 

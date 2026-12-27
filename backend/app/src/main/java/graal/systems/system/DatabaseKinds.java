@@ -87,8 +87,12 @@ public class DatabaseKinds {
     /** The bundled drivers whose default lets a server read a local file: the address must turn it off. */
     private static final Set<String> LOCAL_INFILE_DRIVERS = Set.of("org.mariadb.jdbc.Driver", "com.mysql.cj.jdbc.Driver");
 
-    /** The drivers that read results wherever the server says, and have no setting against it: no host would be a limit. */
-    private static final List<String> GO_WHERE_THE_SERVER_SAYS = List.of("io.trino.jdbc.", "net.snowflake.client.");
+    /**
+     * The drivers that read results wherever the server says, and have no setting against it: no host would be a limit.
+     * Trino, the two Presto drivers it comes from, and Snowflake.
+     */
+    private static final List<String> GO_WHERE_THE_SERVER_SAYS = List.of("io.trino.jdbc.", "io.prestosql.jdbc.",
+            "com.facebook.presto.jdbc.", "net.snowflake.client.");
 
     /** The names a declared kind cannot take: the platform's own connection and warehouse types. */
     private static final Set<String> TAKEN = taken();

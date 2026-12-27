@@ -124,6 +124,7 @@ class DatabaseKindsTest {
     @DisplayName("a driver that connects wherever the server says cannot serve a kind, whatever its address")
     void driversThatFollowTheServer() {
         for (String driver : new String[]{"io.trino.jdbc.TrinoDriver", "io.trino.jdbc.NonRegisteringTrinoDriver",
+                "io.prestosql.jdbc.PrestoDriver", "com.facebook.presto.jdbc.PrestoDriver",
                 "net.snowflake.client.api.driver.SnowflakeDriver", "net.snowflake.client.jdbc.SnowflakeDriver"}) {
             refused(SAMPLE.withDriver(driver), "any address the server gives");
         }

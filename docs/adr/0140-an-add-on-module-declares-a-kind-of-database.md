@@ -26,8 +26,9 @@ checks that the platform applies.
    platform removes from its own connections (class loading, local files, key stores, proxies) are refused in a
    template, as well as credentials, a second host or port, and any flag that lets a server read a file unless written
    `false`. After `,`, `;` or `&` comes `name=value`: some drivers read a bare word
-   there as another host. The identifier cannot be a type of the platform. The Trino and Snowflake drivers are
-   refused: they read results at whatever address the server gives, and nothing turns that off.
+   there as another host. The identifier cannot be a type of the platform. The drivers of Trino, of
+   the two Presto projects it comes from and of Snowflake are refused: they read results at whatever address the server
+   gives, and nothing turns that off. The platform knows no other; a module checks its own driver.
 4. **The platform substitutes the values**, after the same checks as for its own engines: host name or IP literal,
    port, database and schema restricted to letters, digits, `_`, `.`, `-`. The destination rule
    (`DestinationPolicy`) applies before the driver is called. The driver the kind names opens the connection, never
