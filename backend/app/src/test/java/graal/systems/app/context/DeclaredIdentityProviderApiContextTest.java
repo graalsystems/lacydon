@@ -21,7 +21,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /** A provider declared in the deployment is changed there, never through the API (ADR 0129). */
 @TestPropertySource(properties = {
-        "graal.iam.declared-identity-providers=[{\"tenant\":\"dp-tenant\",\"name\":\"Declared SSO\",\"type\":\"oidc\","
+        "graal.iam.declared-identity-providers=["
+                + "{\"tenant\":\"dp-tenant\",\"name\":\"Declared SSO\",\"type\":\"oidc\","
+                + "\"clientId\":\"c\",\"discoveryUrl\":\"https://sso.example/.well-known/openid-configuration\"},"
+                + "{\"tenant\":\"dp-tenant\",\"name\":\"Not created yet\",\"type\":\"oidc\","
+                + "\"clientId\":\"c\",\"discoveryUrl\":\"https://sso.example/.well-known/openid-configuration\"},"
+                + "{\"tenant\":\"dp-tenant\",\"name\":\"Of another type\",\"type\":\"keycloak-oidc\","
                 + "\"clientId\":\"c\",\"discoveryUrl\":\"https://sso.example/.well-known/openid-configuration\"}]",
         "graal.iam.declared-identity-providers-interval=PT0S"})
 class DeclaredIdentityProviderApiContextTest extends FullContextTest {
@@ -82,6 +87,42 @@ class DeclaredIdentityProviderApiContextTest extends FullContextTest {
         declared(call(HttpMethod.PATCH, "dp-other", replace("name", "Declared SSO")));
         assertThat(name("dp-declared")).isEqualTo("Declared SSO");
         assertThat(name("dp-other")).isEqualTo("By hand");
+    }
+
+    @Test
+    @DisplayName("a declared name that no provider bears yet is not taken either")
+    void aFreeDeclaredName() {
+        declared(this.client.post().uri("/api/v1/identity-providers").accept(PROVIDER).contentType(PROVIDER)
+                .header("X-Tenant", TENANT)
+                .header("Authorization", "Bearer " + FullContext.userToken(REALM, "sub-dp-admin"))
+                .bodyValue("{\"type\":\"oidc\",\"name\":\"Not created yet\",\"client_id\":\"c\",\"client_secret\":\"xxxxxxxx\","
+                        + "\"metadata\":{\"discovery_url\":\"https://sso.example/.well-known/openid-configuration\"}}")
+                .exchange().expectBody(String.class).returnResult());
+        declared(call(HttpMethod.PATCH, "dp-other", replace("name", "Not created yet")));
+        assertThat(name("dp-other")).isEqualTo("By hand");
+    }
+
+    @Test
+    @DisplayName("what stands in the way of the reconciler can be deleted: another type, or two providers of one name")
+    void whatBlocksTheReconcilerIsDeleted() {
+        provider("dp-other-type", "Of another type");
+        declared(call(HttpMethod.PATCH, "dp-other-type", replace("description", "mine")));
+        goesToKeycloak(call(HttpMethod.DELETE, "dp-other-type", null));
+
+        declared(call(HttpMethod.DELETE, "dp-declared", null));
+        provider("dp-homonym", "Declared SSO");
+        try {
+            goesToKeycloak(call(HttpMethod.DELETE, "dp-homonym", null));
+            goesToKeycloak(call(HttpMethod.DELETE, "dp-declared", null));
+        } finally {
+            FullContext.sql("delete from s_iam.identity_provider where id in ('dp-homonym', 'dp-other-type')");
+        }
+        declared(call(HttpMethod.DELETE, "dp-declared", null));
+    }
+
+    /** Allowed: there is no Keycloak in this test, and the deletion fails there. */
+    private static void goesToKeycloak(EntityExchangeResult<String> result) {
+        assertThat(result.getResponseBody()).contains("IDENTITY_PROVIDER_DELETION_FAILED");
     }
 
     @Test

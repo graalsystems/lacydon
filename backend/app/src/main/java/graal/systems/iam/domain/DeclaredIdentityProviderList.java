@@ -10,6 +10,7 @@ package graal.systems.iam.domain;
  */
 
 import graal.systems.core.Tenant;
+import graal.systems.iam.IdentityProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -37,7 +38,16 @@ public class DeclaredIdentityProviderList {
 
     /** True if an entry names this provider of the tenant; the tenant is designated by id or by name. */
     public boolean declares(Tenant tenant, String providerName) {
-        return this.entries.stream().anyMatch(e -> e.name().equals(providerName)
-                && (Objects.equals(e.tenant(), tenant.getId()) || Objects.equals(e.tenant(), tenant.getName())));
+        return this.entries.stream().anyMatch(e -> names(e, tenant, providerName));
+    }
+
+    /** True if an entry names this provider AND is of its type: the reconciler leaves a provider of another type alone. */
+    public boolean describes(Tenant tenant, IdentityProvider provider) {
+        return this.entries.stream().anyMatch(e -> names(e, tenant, provider.getName()) && e.type().equals(provider.getType()));
+    }
+
+    private static boolean names(DeclaredIdentityProviders.Declared entry, Tenant tenant, String providerName) {
+        return entry.name().equals(providerName)
+                && (Objects.equals(entry.tenant(), tenant.getId()) || Objects.equals(entry.tenant(), tenant.getName()));
     }
 }

@@ -94,7 +94,7 @@ public class IdentityProviderManager implements IdentityProviderManagerInputPort
                     // ADR 0128: automatic redirect to this provider — only one per tenant, set before the database write
                     // and undone with the provider if it fails.
                     boolean redirect = graal.systems.iam.IdentityProviderTypes.autoRedirect(identityProvider);
-                    return refuseSecondOfDeclared(tenant, identityProvider.getName())
+                    return refuseDeclared(tenant, identityProvider.getName())
                             .then(redirect ? noOtherRedirect(tenant, identityProvider.getId()) : Mono.<Void>empty())
                             .then(Mono.defer(() -> this.remoteIdentityProviderRegistryAdapter.createIdentityProvider(tenant, identityProvider)))
                             .flatMap(remote -> (redirect ? this.remoteIdentityProviderRegistryAdapter.redirectByDefault(tenant, remote.getId()) : Mono.<Void>empty())
@@ -181,7 +181,7 @@ public class IdentityProviderManager implements IdentityProviderManagerInputPort
         return this.rbacService.doIfPermission(tenant, CommonActions.IDENTITY_PROVIDER, oldIdentityProvider.getId(), CommonActions.IDENTITY_PROVIDER_EDIT,
                 refuseDeclared(tenant, oldIdentityProvider.getName())
                         .then(java.util.Objects.equals(oldIdentityProvider.getName(), newIdentityProvider.getName())
-                                ? Mono.<Void>empty() : refuseSecondOfDeclared(tenant, newIdentityProvider.getName()))
+                                ? Mono.<Void>empty() : refuseDeclared(tenant, newIdentityProvider.getName()))
                         .then(remote).then(redirect).then(Mono.defer(() -> this.localIdentityProviderRepositoryAdapter.updateIdentityProvider(tenant, newIdentityProvider)))
         );
     }
@@ -201,7 +201,7 @@ public class IdentityProviderManager implements IdentityProviderManagerInputPort
         // TODO Transaction
         return this.rbacService.doIfPermission(tenant, CommonActions.IDENTITY_PROVIDER, id, CommonActions.IDENTITY_PROVIDER_EDIT,
                 this.localIdentityProviderRepositoryAdapter.findIdentityProviderById(tenant, id)
-                        .flatMap(IdentityProvider -> refuseDeclared(tenant, IdentityProvider.getName())
+                        .flatMap(IdentityProvider -> refuseDeletionOfDeclared(tenant, IdentityProvider)
                                 .then(graal.systems.iam.IdentityProviderTypes.autoRedirect(IdentityProvider)
                                         ? clearRedirect(tenant, id) : Mono.<Void>empty())
                                 .then(this.remoteIdentityProviderRegistryAdapter.deleteIdentityProvider(tenant, IdentityProvider))
@@ -209,7 +209,11 @@ public class IdentityProviderManager implements IdentityProviderManagerInputPort
                                 .thenReturn(IdentityProvider)));
     }
 
-    /** A declared provider is changed in the deployment: by the reconciler (system identity) and nobody else. */
+    /**
+     * A declared provider is created and changed in the deployment: by the reconciler (system identity) and nobody
+     * else. Its name is refused even while no provider bears it: one of another type, created before the first pass,
+     * would keep the declared one from ever being created.
+     */
     private Mono<Void> refuseDeclared(Tenant tenant, String name) {
         if (!this.declared.declares(tenant, name)) {
             return Mono.empty();
@@ -222,15 +226,16 @@ public class IdentityProviderManager implements IdentityProviderManagerInputPort
     }
 
     /**
-     * Two providers under a declared name: the reconciler touches neither, and nobody could delete them. Creating or
-     * renaming a second one is refused.
+     * What the reconciler keeps is not deleted: a provider of the declared type, alone under its name. What stands in
+     * its way (another type, several of one name) is: it touches none of them, and nobody else could remove them.
      */
-    private Mono<Void> refuseSecondOfDeclared(Tenant tenant, String name) {
-        if (!this.declared.declares(tenant, name)) {
+    private Mono<Void> refuseDeletionOfDeclared(Tenant tenant, IdentityProvider provider) {
+        if (!this.declared.describes(tenant, provider)) {
             return Mono.empty();
         }
         return this.localIdentityProviderRepositoryAdapter.findIdentityProviders(tenant)
-                .any(provider -> name.equals(provider.getName()))
-                .flatMap(taken -> taken ? refuseDeclared(tenant, name) : Mono.<Void>empty());
+                .filter(other -> provider.getName().equals(other.getName()))
+                .count()
+                .flatMap(named -> named > 1 ? Mono.<Void>empty() : refuseDeclared(tenant, provider.getName()));
     }
 }
