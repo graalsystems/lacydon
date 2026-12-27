@@ -894,6 +894,8 @@ export type ContractNotification = {
   id?: number;
   /** The organization it was written in, given by the server. */
   tenant_id?: string;
+  /** Who sent it through the API, set by the server. Absent: the platform wrote it. */
+  sender?: { type: string; id: string; name: string };
   icon?: string;
   to?: string;
   subject?: string;

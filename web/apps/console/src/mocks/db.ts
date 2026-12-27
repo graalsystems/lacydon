@@ -1477,6 +1477,8 @@ export type ContractNotification = {
   id: number;
   /** Absent from the seed: it belongs to the organization that reads it. */
   tenant_id?: string;
+  /** Who sent it through the API, set by the server. Absent: the platform wrote it. */
+  sender?: { type: string; id: string; name: string };
   icon: string;
   to: string;
   subject: string;
@@ -1851,6 +1853,9 @@ const SEED_NOTIFICATIONS: ContractNotification[] = [...NOTIFICATIONS]
     subject: notification.title,
     body: notification.detail,
     created: notification.at,
+    ...(notification.kind === 'agent'
+      ? { sender: { type: 'client', id: 'agent-mcp', name: 'agent-mcp' } }
+      : {}),
     ...(notification.id === 'n1' ? { link: '/projects/prj_conso/jobs/job_8f2c/runs/run_01J8Z6K4Q2' } : {}),
     vars: {
       at: notification.at,

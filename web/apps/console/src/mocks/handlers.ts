@@ -532,6 +532,7 @@ export function handlers() {
         created: new Date().toISOString(),
         ...(input.link ? { link: input.link } : {}),
         ...(tenant ? { tenant_id: tenant } : {}),
+        sender: { type: 'user', id: CURRENT_USER.id, name: CURRENT_USER.username },
       });
       return new HttpResponse(null, { status: 201 });
     }),

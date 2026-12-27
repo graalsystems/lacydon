@@ -71,6 +71,17 @@ describe('notifications menu', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/other/jobs/j1/runs/r1'));
   });
 
+  it('says who sent it, and nothing for what the platform wrote', async () => {
+    await openMenu([
+      { ...item('1', 'Import done'), sender: { name: 'alice', application: false } },
+      { ...item('2', 'Job created'), sender: { name: 'night import', application: true } },
+      item('3', 'Job failed!'),
+    ]);
+    expect(screen.getByText(i18n.t('topbar.sentBy', { name: 'alice' }))).toBeDefined();
+    expect(screen.getByText(i18n.t('topbar.sentByApplication', { name: 'night import' }))).toBeDefined();
+    expect(screen.getByText('Job failed!').parentElement?.children).toHaveLength(2);
+  });
+
   const many = (count: number) => Array.from({ length: count }, (_, i) => item(String(i), `run ${i}`));
 
   it.each([

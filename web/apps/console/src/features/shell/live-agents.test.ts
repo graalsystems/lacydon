@@ -62,6 +62,21 @@ describe('toAppNotifications', () => {
     expect(Number.isNaN(Date.parse(items[0]?.at ?? ''))).toBe(false);
   });
 
+  it('takes the sender from the server alone, and never drops one that has no name', () => {
+    const senderOf = (sender?: { type: string; id: string; name: string }) =>
+      toAppNotifications(
+        [{ subject: 's', vars: { sender: 'graal', actor: 'x' }, ...(sender ? { sender } : {}) }],
+        NOW,
+      )[0]?.sender;
+    expect(senderOf({ type: 'user', id: 'u1', name: 'alice' })).toEqual({
+      name: 'alice',
+      application: false,
+    });
+    expect(senderOf({ type: 'client', id: 'c1', name: '' })).toEqual({ name: 'c1', application: true });
+    expect(senderOf({ type: 'client', id: '', name: '' })).toEqual({ name: '?', application: true });
+    expect(senderOf()).toBeUndefined();
+  });
+
   it.each([
     ['failed', 'failure'],
     ['error', 'failure'],

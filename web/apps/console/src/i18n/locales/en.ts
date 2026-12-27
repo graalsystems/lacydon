@@ -360,6 +360,8 @@ export const en: DeepStrings<typeof fr> = {
     unread_one: '{{count}} unread',
     unread_other: '{{count}} unread',
     unreadOrMore: '{{count}}+ unread',
+    sentBy: 'Sent by {{name}}',
+    sentByApplication: 'Sent by the application {{name}}',
     markAllRead: 'Mark all as read',
     viewAll: 'View all',
     tenant: 'Organization',

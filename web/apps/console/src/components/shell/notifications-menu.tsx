@@ -83,6 +83,13 @@ export function NotificationsMenu({
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm text-foreground">{notification.title}</p>
                   <p className="truncate text-xs text-muted-foreground">{notification.detail}</p>
+                  {notification.sender && (
+                    <p className="truncate text-2xs text-muted-foreground">
+                      {t(notification.sender.application ? 'topbar.sentByApplication' : 'topbar.sentBy', {
+                        name: notification.sender.name,
+                      })}
+                    </p>
+                  )}
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1">
                   <span className="text-2xs text-muted-foreground">

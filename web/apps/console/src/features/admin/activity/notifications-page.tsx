@@ -109,6 +109,13 @@ export function NotificationsPage({ tenantId }: { tenantId: string }) {
               {row.unread && <span className="sr-only"> — {t('admin.notifications.unread')}</span>}
             </span>
             <span className="block max-w-xl truncate text-2xs text-muted-foreground">{row.detail}</span>
+            {row.sender && (
+              <span className="block max-w-xl truncate text-2xs text-muted-foreground">
+                {t(row.sender.application ? 'topbar.sentByApplication' : 'topbar.sentBy', {
+                  name: row.sender.name,
+                })}
+              </span>
+            )}
           </span>
         </span>
       ),
@@ -152,7 +159,8 @@ export function NotificationsPage({ tenantId }: { tenantId: string }) {
       rowKey={(row) => row.id}
       search={{
         placeholder: t('admin.notifications.searchPlaceholder'),
-        text: (row) => `${row.title} ${row.detail} ${row.actor ?? ''} ${row.tool ?? ''}`,
+        text: (row) =>
+          `${row.title} ${row.detail} ${row.actor ?? ''} ${row.tool ?? ''} ${row.sender?.name ?? ''}`,
       }}
       filters={[
         {

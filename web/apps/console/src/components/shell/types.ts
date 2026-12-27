@@ -18,6 +18,8 @@ export type AppNotification = {
   link?: string;
   /** The organization it was written in, where its link opens. */
   tenantId?: string;
+  /** Who sent it, as the server says. Absent: the platform wrote it. */
+  sender?: { name: string; application: boolean };
 };
 
 export const MCP_TOOLS = [

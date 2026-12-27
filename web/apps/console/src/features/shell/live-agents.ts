@@ -80,6 +80,7 @@ export function toAppNotifications(
       const link = consolePath(notification.link);
       const id = idOf(notification);
       const tenantId = str(notification.tenant_id);
+      const { sender } = notification;
       return {
         id: rowId(notification, index),
         // The MCP server signs its notifications with `vars.actor_kind: 'agent'` (notify.ts) and keeps
@@ -94,6 +95,15 @@ export function toAppNotifications(
         unread: !(id !== undefined && readUpTo !== undefined && id <= readUpTo),
         ...(link ? { link } : {}),
         ...(tenantId ? { tenantId } : {}),
+        // Never read in `vars`, which the sender writes.
+        ...(sender
+          ? {
+              sender: {
+                name: str(sender.name) ?? str(sender.id) ?? '?',
+                application: sender.type !== 'user',
+              },
+            }
+          : {}),
       };
     })
     .reverse();
