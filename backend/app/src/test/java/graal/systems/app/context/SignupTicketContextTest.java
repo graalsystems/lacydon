@@ -304,6 +304,12 @@ class SignupTicketContextTest extends FullContextTest {
         String trial = openTicket();
         patch(trial, "{\"op\":\"add\",\"path\":\"/details/payment_method/metadata\",\"value\":{\"sepa_sealed_iban\":\"" + LOOKS_SEALED + "\"}}");
         assertThat(stored(trial, "payment_method,metadata,sepa_sealed_iban")).isNull();
+        // Stored by an earlier version: any change lets it go, or the rotation could never open it.
+        FullContext.sql("update s_support.ticket set details = jsonb_set(details::jsonb, '{payment_method,metadata}', '{\"sepa_sealed_iban\":\""
+                + LOOKS_SEALED + "\"}')::text where id = '" + trial + "'");
+        assertThat(stored(trial, "payment_method,metadata,sepa_sealed_iban")).isEqualTo(LOOKS_SEALED);
+        patch(trial, "{\"op\":\"replace\",\"path\":\"/description\",\"value\":\"Sign-up, checked\"}");
+        assertThat(stored(trial, "payment_method,metadata,sepa_sealed_iban")).isNull();
         FullContext.sql("delete from s_support.ticket where id = '" + trial + "'");
 
         String sepa = openTicket("{\"details\":{\"type\":\"sepa\",\"holder_name\":\"Claire Martin\",\"iban\":\"FR7630006000011234567890189\"}}");

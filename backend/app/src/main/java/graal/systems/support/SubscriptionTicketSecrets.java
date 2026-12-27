@@ -12,6 +12,7 @@ package graal.systems.support;
 import graal.systems.core.Contact;
 import graal.systems.core.Metadata;
 import graal.systems.core.PaymentMethod;
+import graal.systems.core.SepaDetails;
 import graal.systems.core.SharedConstants;
 import graal.systems.core.Tenant;
 import graal.systems.core.adapter.TenantSecretStore;
@@ -86,13 +87,16 @@ public final class SubscriptionTicketSecrets {
         keepInternalKeys(before == null ? null : before.getPaymentMethod(), updated.getPaymentMethod());
     }
 
-    /** The keys the platform writes are taken from {@code stored}, never from the caller; {@code null} = a new request. */
+    /**
+     * The keys the platform writes are taken from {@code stored}, never from the caller; {@code null} = a new request.
+     * Without a declared mandate it wrote none: those that an earlier version let a caller store go.
+     */
     public static void keepInternalKeys(PaymentMethod stored, PaymentMethod updated) {
         if (updated == null) {
             return;
         }
         Map<String, Object> kept = new HashMap<>();
-        if (stored != null && stored.getMetadata() != null) {
+        if (stored != null && stored.getDetails() instanceof SepaDetails && stored.getMetadata() != null) {
             kept.putAll(stored.getMetadata().any());
             kept.keySet().retainAll(INTERNAL_KEYS);
         }
