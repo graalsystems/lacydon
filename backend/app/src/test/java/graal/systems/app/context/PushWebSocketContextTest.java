@@ -114,6 +114,8 @@ class PushWebSocketContextTest extends FullContextTest {
 
         assertThat(selected.get()).as("chosen subprotocol: never the token entry").isEqualTo("graal.push.v1");
         assertThat(received.get()).as("first message received").contains(subject).doesNotContain("for carole");
+        assertThat(received.get()).as("which notification, and from which organization")
+                .containsPattern("\"id\":\\d+").contains("\"tenant_id\":\"" + FullContext.TENANT_A + "\"");
     }
 
     @Test

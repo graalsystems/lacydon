@@ -34,8 +34,9 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * {@code GET /notifications} on the whole application: each notification says when it was written
- * and, for a run, where its page is; the inbox holds more than one read returns.
+ * {@code GET /notifications} on the whole application: each notification says which one it is, when
+ * and in which organization it was written and, for a run, where its page is; the inbox holds more
+ * than one read returns.
  */
 class NotificationInboxContextTest extends FullContextTest {
 
@@ -76,9 +77,13 @@ class NotificationInboxContextTest extends FullContextTest {
 
     /** Sent through the port, from JSON, as a sender's document would be read. */
     private void send(Map<String, Object> document) {
+        send(FullContext.TENANT_A, document);
+    }
+
+    private void send(String tenantId, Map<String, Object> document) {
         Map<String, Object> mine = new LinkedHashMap<>(document);
         mine.put("to", "c7-user-a");
-        this.notifications.sendNotification(this.tenants.findTenantById(FullContext.TENANT_A).block(WAIT),
+        this.notifications.sendNotification(this.tenants.findTenantById(tenantId).block(WAIT),
                 this.mapper.convertValue(mine, Notification.class)).block(WAIT);
     }
 
@@ -116,6 +121,24 @@ class NotificationInboxContextTest extends FullContextTest {
 
         assertThat(read.get("link")).isNull();
         assertThat(Instant.parse((String) read.get("created"))).isAfter(Instant.now().minusSeconds(60));
+    }
+
+    @Test
+    @DisplayName("each notification has an id that grows and names the organization it was written in")
+    void whichOneAndWhere() {
+        String first = "first-" + UUID.randomUUID();
+        String second = "second-" + UUID.randomUUID();
+        send(FullContext.TENANT_A, Map.of("subject", first, "id", 999_999_999L, "tenant_id", "elsewhere"));
+        // The inbox is read by recipient: what another organization wrote is in it too.
+        send(FullContext.TENANT_B, Map.of("subject", second, "id", 1, "tenant_id", FullContext.TENANT_A));
+
+        Map<String, Object> one = bySubject(first);
+        Map<String, Object> other = bySubject(second);
+
+        assertThat(one.get("tenant_id")).isEqualTo(FullContext.TENANT_A);
+        assertThat(other.get("tenant_id")).isEqualTo(FullContext.TENANT_B);
+        assertThat(one.get("id")).isInstanceOf(Number.class).isNotEqualTo(999_999_999);
+        assertThat(((Number) other.get("id")).longValue()).isGreaterThan(((Number) one.get("id")).longValue());
     }
 
     @Test

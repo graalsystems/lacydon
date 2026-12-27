@@ -28,6 +28,16 @@ public class Notification implements Serializable {
     private String body;
     private Map<String, Object> vars;
 
+    /** Its number in the inbox, which grows with each writing. Read from the table, like {@link #created}. */
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Long id;
+
+    /** The organization it was written in, which {@link #link} belongs to. Read from the table. */
+    @JsonProperty(value = "tenant_id", access = JsonProperty.Access.READ_ONLY)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String tenantId;
+
     /** When the inbox wrote it. Read from the table: a sender's value is ignored. */
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @JsonInclude(JsonInclude.Include.NON_NULL)

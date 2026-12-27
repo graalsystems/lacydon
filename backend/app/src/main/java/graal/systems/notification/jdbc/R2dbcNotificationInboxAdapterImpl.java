@@ -77,8 +77,8 @@ public class R2dbcNotificationInboxAdapterImpl implements NotificationInboxAdapt
     @Override
     public Flux<Notification> latest(String recipient, int limit) {
         return this.databaseClient.sql("""
-                        select payload, created, link from (
-                            select seq, payload, created, link from s_notification.notification
+                        select seq, tenant_id, payload, created, link from (
+                            select seq, tenant_id, payload, created, link from s_notification.notification
                             where recipient = :recipient
                             order by seq desc limit :limit
                         ) recentes order by seq asc
@@ -91,15 +91,17 @@ public class R2dbcNotificationInboxAdapterImpl implements NotificationInboxAdapt
 
     @Override
     public Mono<Notification> find(long seq) {
-        return this.databaseClient.sql("select payload, created, link from s_notification.notification where seq = :seq")
+        return this.databaseClient.sql("select seq, tenant_id, payload, created, link from s_notification.notification where seq = :seq")
                 .bind("seq", seq)
                 .map((row, meta) -> read(row))
                 .one();
     }
 
-    /** The document as sent, plus what the table holds: the time of writing and the link. */
+    /** The document as sent, plus what the table holds: number, organization, time of writing and link. */
     private Notification read(Readable row) {
         Notification notification = this.objectMapper.readValue(row.get("payload", String.class), Notification.class);
+        notification.setId(row.get("seq", Long.class));
+        notification.setTenantId(row.get("tenant_id", String.class));
         notification.setCreated(row.get("created", LocalDateTime.class).toInstant(ZoneOffset.UTC));
         notification.setLink(row.get("link", String.class));
         return notification;

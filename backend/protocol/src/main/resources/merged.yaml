@@ -50335,6 +50335,15 @@ components:
           format: date-time
           readOnly: true
           description: When the server wrote the notification
+        id:
+          type: integer
+          format: int64
+          readOnly: true
+          description: Number of the notification, which grows with each writing
+        tenant_id:
+          type: string
+          readOnly: true
+          description: The organization the notification was written in, the one its link belongs to
         link:
           type: string
           maxLength: 500
