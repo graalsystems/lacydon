@@ -78,7 +78,8 @@ class TenantSecretsRotationContextTest extends FullContextTest {
             beans.registerSingleton("module-" + i, modules[i]);
         }
         return new TenantSecretsRotation(this.context.getBean(DatabaseClient.class), beans.getBeanProvider(TenantSecretStore.class),
-                beans.getBeanProvider(LeaderElection.class), beans.getBeanProvider(SealedValueOwner.class), false);
+                beans.getBeanProvider(LeaderElection.class), beans.getBeanProvider(SealedValueOwner.class),
+                beans.getBeanProvider(ServingKeysRotation.class), false);
     }
 
     static Tenant tenant() {

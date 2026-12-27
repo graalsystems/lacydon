@@ -58,6 +58,9 @@ class ServingContextTest extends FullContextTest {
     static final String PROJECT_A = "c7-project-a";
     static final String ENDPOINT = "l03-endpoint-a";
     static final String OTHER_ENDPOINT = "l03-endpoint-without-model";
+    /** A root being retired: the application keeps it beside its own. */
+    static final String PREVIOUS_ROOT = "previous-test-root-0123456789";
+    static final EndpointKeys PREVIOUS_KEYS = new EndpointKeys(PREVIOUS_ROOT);
     static final MediaType DATA_ENDPOINT = MediaType.parseMediaType("application/vnd.graal.systems.v1.endpoint+json");
     static final MediaType MODEL = MediaType.parseMediaType("application/vnd.graal.systems.v1.model+json");
     static final MediaType VERSION = MediaType.parseMediaType("application/vnd.graal.systems.v1.modelversion+json");
@@ -69,6 +72,7 @@ class ServingContextTest extends FullContextTest {
     @DynamicPropertySource
     static void serving(DynamicPropertyRegistry registry) {
         registry.add("graal.mlflow.url", MLFLOW::url);
+        registry.add("graal.secrets.previous-salt-keys", () -> PREVIOUS_ROOT);
         // The relay targets "the endpoint's Service in graal-run": here the fake guard, same URL template.
         registry.add("graal.serving.upstream", () -> GUARD.url() + "/%s/%s");
         registry.add("graal.api.internal-url", () -> "http://graal-api.graal.svc:8080");
@@ -88,6 +92,7 @@ class ServingContextTest extends FullContextTest {
     void seed() {
         FullContext.seedTwoTenants();
         GUARD.calls.clear();
+        GUARD.only = null;
         if (MLFLOW.registeredModel(TENANT_A + "." + modelId()) == null) {
             String[] run = runOf("serving");
             String root = run[0] + "/" + run[1] + "/artifacts/model";
@@ -276,10 +281,44 @@ class ServingContextTest extends FullContextTest {
         assertThat(entries).containsEntry("model.pkl", "poids").containsKey("MLmodel");
     }
 
+    @Test
+    @DisplayName("rotation: a pod deployed under the previous root still answers and downloads its model; a root in neither list is refused")
+    void rotationKeepsDeployedEndpoints() {
+        GUARD.only = "Bearer " + PREVIOUS_KEYS.derive(EndpointKeys.Purpose.SERVE, TENANT_A, ENDPOINT);
+        this.client.post().uri("/api/v1/projects/" + PROJECT_A + "/endpoints/" + ENDPOINT + "/proxy/infer")
+                .header("Authorization", "Bearer " + alice()).header("X-Tenant", TENANT_A)
+                .contentType(MediaType.APPLICATION_JSON).bodyValue("{\"dataframe_split\":{\"columns\":[\"x\"],\"data\":[[10]]}}").exchange()
+                .expectStatus().isOk();
+
+        String uri = "/serving/" + TENANT_A + "/" + ENDPOINT + "/model.zip";
+        this.client.get().uri(uri).header("X-Graal-Endpoint-Token", PREVIOUS_KEYS.derive(EndpointKeys.Purpose.MODEL, TENANT_A, ENDPOINT))
+                .exchange().expectStatus().isOk();
+        this.client.get().uri(uri).header("X-Graal-Endpoint-Token",
+                        new EndpointKeys("a-root-nobody-configured").derive(EndpointKeys.Purpose.MODEL, TENANT_A, ENDPOINT))
+                .exchange().expectStatus().isNotFound();
+    }
+
+    @Test
+    @DisplayName("rotation: GET /secrets-rotation is not complete while an endpoint cannot be shown to be off the previous root")
+    void rotationNamesTheEndpoints() {
+        JsonNode state = json(this.client.get().uri("/api/v1/secrets-rotation")
+                .header("Authorization", "Bearer " + FullContext.platformAdminToken())
+                .header("X-Tenant", graal.systems.core.SharedConstants.ADMIN_TENANT).exchange(), HttpStatus.OK);
+        // The test infrastructure has no reachable cluster.
+        assertThat(state.get("complete").asBoolean()).isFalse();
+        List<String> named = state.get("endpoints_on_previous_key").valueStream()
+                .map(e -> e.get("tenant_id").asString() + "/" + e.get("endpoint_id").asString()).toList();
+        assertThat(named).contains(TENANT_A + "/" + ENDPOINT).doesNotContain(TENANT_A + "/" + OTHER_ENDPOINT);
+        assertThat(state.toString())
+                .doesNotContain(PREVIOUS_ROOT, PREVIOUS_KEYS.derive(EndpointKeys.Purpose.SERVE, TENANT_A, ENDPOINT));
+    }
+
     /** The pod's Envoy guard, simulated: records each call (method, path, Authorization) and answers like MLServer. */
     static final class FakeGuard {
 
         final List<String> calls = new CopyOnWriteArrayList<>();
+        /** The one {@code Authorization} admitted, as a deployed pod; null: any. */
+        volatile String only;
         private final HttpServer server;
 
         FakeGuard() {
@@ -294,7 +333,10 @@ class ServingContextTest extends FullContextTest {
                 this.calls.add(exchange.getRequestMethod() + " " + path + " " + exchange.getRequestHeaders().getFirst("Authorization"));
                 int status = 200;
                 String answer;
-                if (path.endsWith("/v2/models/model")) {
+                if (this.only != null && !this.only.equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
+                    status = 401;
+                    answer = "unauthorized";
+                } else if (path.endsWith("/v2/models/model")) {
                     answer = "{\"name\":\"model\",\"platform\":\"mlflow\",\"inputs\":[{\"name\":\"x\",\"datatype\":\"FP64\",\"shape\":[-1,1]}]}";
                 } else if (body.contains("\"y\"")) {
                     status = 400;

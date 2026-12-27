@@ -27,8 +27,10 @@ import graal.systems.system.StandardErrorCodes;
 import graal.systems.system.adapter.EndpointSchedulerAdapter;
 import graal.systems.system.port.InfrastructureManagerInputPort;
 import graal.systems.system.port.InstanceTypeManagerInputPort;
+import io.fabric8.kubernetes.api.model.Container;
 import io.fabric8.kubernetes.api.model.ContainerStatus;
 import io.fabric8.kubernetes.api.model.Pod;
+import io.fabric8.kubernetes.api.model.PodSpec;
 import io.fabric8.kubernetes.api.model.apps.Deployment;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.netty.channel.ChannelOption;
@@ -55,11 +57,13 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /**
  * Model serving (F7.4, ADR 0063): an endpoint = one NetworkPolicy, one Deployment and one Service
@@ -107,6 +111,8 @@ public class KubernetesEndpointSchedulerAdapter implements EndpointSchedulerAdap
     static final String MODEL_NAME = "model";
     static final int GUARD_PORT = 8443;
     static final int MAX_REPLICAS = 10;
+    /** How many times the relay goes through the keys of the endpoint while the vault root rotates. */
+    static final int KEY_ROUNDS = 3;
 
     private final KubernetesClientFactory kubernetesClientFactory;
     private final FreemarkerRenderer freemarkerRenderer;
@@ -387,6 +393,7 @@ public class KubernetesEndpointSchedulerAdapter implements EndpointSchedulerAdap
     }
 
     private Mono<Long> scale(Tenant tenant, Endpoint endpoint, int replicas) {
+        Map<String, String> outdated = outdatedKeys(tenant, endpoint);
         return target(tenant, endpoint).flatMap(target -> this.kubernetesClientFactory.usingKubeClient(target, kubernetesClient -> {
                     String namespace = this.namespaceUtils.getRunNamespace(tenant, target);
                     // `replicas` by patch, not `scale()`: the deployments/scale subresource is not granted.
@@ -394,6 +401,7 @@ public class KubernetesEndpointSchedulerAdapter implements EndpointSchedulerAdap
                             .resources()
                             .map(d -> d.edit(deployment -> {
                                 deployment.getSpec().setReplicas(replicas);
+                                renewKeys(deployment, outdated);
                                 return deployment;
                             }))
                             // `.toList().size()`, NOT `.count()`: on a stream of known size, Stream.count() skips the
@@ -404,6 +412,80 @@ public class KubernetesEndpointSchedulerAdapter implements EndpointSchedulerAdap
                 .flatMap(count -> count == 0
                         ? Mono.error(StandardErrorCodes.ENDPOINT_NOT_FOUND.wrapAsException(endpoint.getId()))
                         : Mono.just(count));
+    }
+
+    /** Each credential a previous root derives for this endpoint, with the current one. Empty outside a rotation. */
+    private Map<String, String> outdatedKeys(Tenant tenant, Endpoint endpoint) {
+        Map<String, String> outdated = new LinkedHashMap<>();
+        if (this.endpointKeys.rotating()) {
+            for (EndpointKeys.Purpose purpose : EndpointKeys.Purpose.values()) {
+                String current = this.endpointKeys.derive(purpose, tenant.getId(), endpoint.getId());
+                this.endpointKeys.previous(purpose, tenant.getId(), endpoint.getId()).forEach(old -> outdated.put(old, current));
+            }
+        }
+        return outdated;
+    }
+
+    /**
+     * Replaces the outdated credentials in the pod template, and nothing else: the MODEL one in the environment of
+     * {@code fetch-model}, the SERVE one in the guard's configuration.
+     */
+    static void renewKeys(Deployment deployment, Map<String, String> outdated) {
+        PodSpec pod = deployment.getSpec().getTemplate().getSpec();
+        containers(pod).forEach(container -> {
+            container.getEnv().stream().filter(env -> env.getValue() != null && outdated.containsKey(env.getValue()))
+                    .forEach(env -> env.setValue(outdated.get(env.getValue())));
+            container.setArgs(container.getArgs().stream().map(arg -> {
+                for (Map.Entry<String, String> key : outdated.entrySet()) {
+                    arg = arg.replace(key.getKey(), key.getValue());
+                }
+                return arg;
+            }).toList());
+        });
+    }
+
+    private static boolean holds(PodSpec pod, Set<String> keys) {
+        return containers(pod).anyMatch(container ->
+                container.getEnv().stream().anyMatch(env -> env.getValue() != null && keys.contains(env.getValue()))
+                        || container.getArgs().stream().anyMatch(arg -> keys.stream().anyMatch(arg::contains)));
+    }
+
+    private static Stream<Container> containers(PodSpec pod) {
+        return Stream.concat(pod.getInitContainers().stream(), pod.getContainers().stream());
+    }
+
+    /**
+     * Read in the cluster, not remembered: the Deployment and the pods that may still answer say which root they
+     * were written with.
+     */
+    @Override
+    public Mono<Boolean> dependsOnPreviousRoot(Tenant tenant, Endpoint endpoint, boolean renew) {
+        Map<String, String> outdated = outdatedKeys(tenant, endpoint);
+        if (outdated.isEmpty()) {
+            return Mono.just(false);
+        }
+        return target(tenant, endpoint).flatMap(target -> this.kubernetesClientFactory.usingKubeClient(target, kubernetesClient -> {
+            String namespace = this.namespaceUtils.getRunNamespace(tenant, target);
+            var deployments = kubernetesClient.apps().deployments().inNamespace(namespace).withLabels(labels(tenant, endpoint));
+            if (renew) {
+                deployments.resources()
+                        .filter(d -> holds(d.get().getSpec().getTemplate().getSpec(), outdated.keySet()))
+                        .forEach(d -> d.edit(deployment -> {
+                            renewKeys(deployment, outdated);
+                            return deployment;
+                        }));
+            }
+            return deployments.list().getItems().stream()
+                    .anyMatch(d -> holds(d.getSpec().getTemplate().getSpec(), outdated.keySet()))
+                    || kubernetesClient.pods().inNamespace(namespace).withLabels(labels(tenant, endpoint)).list().getItems().stream()
+                    .anyMatch(p -> mayAnswer(p) && holds(p.getSpec(), outdated.keySet()));
+        }).subscribeOn(Schedulers.boundedElastic()));
+    }
+
+    /** Not a pod being deleted, nor one that ended: an evicted pod stays listed for a long time. */
+    private static boolean mayAnswer(Pod pod) {
+        String phase = pod.getStatus() == null ? null : pod.getStatus().getPhase();
+        return pod.getMetadata().getDeletionTimestamp() == null && !"Failed".equals(phase) && !"Succeeded".equals(phase);
     }
 
     @Override
@@ -747,7 +829,18 @@ public class KubernetesEndpointSchedulerAdapter implements EndpointSchedulerAdap
     }
 
     private Mono<JsonNode> send(Tenant tenant, Endpoint endpoint, String server, String url, JsonNode body) {
-        String key = this.endpointKeys.derive(EndpointKeys.Purpose.SERVE, tenant.getId(), endpoint.getId());
+        List<String> keys = new ArrayList<>();
+        keys.add(this.endpointKeys.derive(EndpointKeys.Purpose.SERVE, tenant.getId(), endpoint.getId()));
+        keys.addAll(this.endpointKeys.previous(EndpointKeys.Purpose.SERVE, tenant.getId(), endpoint.getId()));
+        // While the pods are replaced, old and new ones answer behind the same Service and nothing says which one takes
+        // a call: a second try may meet the other kind. Outside a rotation there is one key, tried once.
+        List<String> tries = keys.size() == 1 ? keys : Collections.nCopies(KEY_ROUNDS, keys).stream().flatMap(List::stream).toList();
+        return send(endpoint, server, url, body, tries);
+    }
+
+    /** A 401 is the guard's, before the model: the next key is tried. */
+    private Mono<JsonNode> send(Endpoint endpoint, String server, String url, JsonNode body, List<String> keys) {
+        String key = keys.getFirst();
         WebClient.RequestBodySpec spec = this.client.method(body == null ? org.springframework.http.HttpMethod.GET : org.springframework.http.HttpMethod.POST)
                 .uri(url)
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + key)
@@ -756,6 +849,9 @@ public class KubernetesEndpointSchedulerAdapter implements EndpointSchedulerAdap
                 : spec.contentType(MediaType.APPLICATION_JSON).bodyValue(this.json.writeValueAsString(body));
         return request.exchangeToMono(response -> response.bodyToMono(String.class).defaultIfEmpty("")
                         .flatMap(text -> {
+                            if (response.statusCode().value() == 401 && keys.size() > 1) {
+                                return send(endpoint, server, url, body, keys.subList(1, keys.size()));
+                            }
                             if (response.statusCode().is2xxSuccessful()) {
                                 return Mono.just(answer(server, text));
                             }

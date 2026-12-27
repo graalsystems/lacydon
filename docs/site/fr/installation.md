@@ -144,6 +144,18 @@ autre ne s'ouvre pas.
   racine après une rotation faite avec la version 0.2.2 ou antérieure, qui laissait plusieurs sortes
   de secrets sous elle, remettez-la dans `GRAAL_SECRETS_PREVIOUS_SALT_KEYS`, redémarrez, attendez
   `complete: true`, puis retirez-la de nouveau.
+- **Les points de service de modèles** tirent deux clés d'accès de la racine. Tant que l'ancienne racine est
+  listée, ceux déjà déployés continuent de répondre et leurs pods peuvent redémarrer. Après le redémarrage de
+  l'API, et à chaque `POST /secrets-rotation`, la plateforme réécrit leurs Deployments avec la nouvelle racine :
+  leurs pods sont remplacés, le cluster doit donc avoir la place pour les nouveaux.
+  `endpoints_on_previous_key`, dans `GET /secrets-rotation`, nomme les points de service (identifiants de
+  l'organisation et du point de service) qui ont encore besoin de l'ancienne racine, et `complete` reste à
+  `false` tant que la liste n'est pas vide, points de service arrêtés compris. Un point de service qui y reste a
+  des pods pas encore remplacés, ou un cluster que l'API n'atteint pas (le journal de l'API le dit) : corrigez
+  puis renvoyez `POST /secrets-rotation`, ou supprimez le point de service et recréez-le. Retirer l'ancienne
+  racine alors qu'il est listé l'empêche de répondre. Un point de service écrit sous une racine qui n'est pas listée
+  n'est pas signalé et ne répond pas : remettez cette racine dans `GRAAL_SECRETS_PREVIOUS_SALT_KEYS`, redémarrez,
+  attendez `complete: true`, puis retirez-la de nouveau.
 - À générer avant la première installation, par exemple
   `openssl rand -hex 16` (au moins 32 caractères), puis à sauvegarder comme vous sauvegardez une
   clé de chiffrement de base de données. **La perdre équivaut à perdre les secrets des projets.**

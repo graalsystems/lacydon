@@ -149,3 +149,30 @@ guard, relay), and no longer answer 501 `endpoints/<type>`. The rest of the deci
   graal token verified at the guard (the guard already knows how to remove the header).
 - Models that do not fit in MLServer (LLM, GPU): another runtime, under the same envelope (Deployment,
   Service, guard, relay).
+
+## Addendum of 2026-12-27: the derived credentials and the rotation of the root
+
+The two credentials of decision 3 were derived from the current root only and written once, when the endpoint was
+created. After the first step of a rotation ([ADR 0039](0039-the-tenant-vault-root-rotates-by-envelope.md)) the relay
+presented a key the guard of a running pod did not know (503 for the caller), and a pod that restarted could no
+longer download its model (404).
+
+- **While a previous root is listed** (`GRAAL_SECRETS_PREVIOUS_SALT_KEYS`), the model route accepts the MODEL
+  credential of that root too, and the relay, when the guard answers 401 to the current SERVE credential, tries those of
+  the previous roots. It goes through the list three times at most: while the pods are replaced, old and new ones answer
+  behind the same Service, and the next try may meet the other kind. No other answer is retried.
+- **The rotation pass writes the Deployments again** (`ServingKeysRotation`, at start-up by the leader and on
+  `POST /secrets-rotation`): only the two credentials change in the pod template, which replaces the pods. A change of
+  replicas does the same.
+- **`GET /secrets-rotation`** names in `endpoints_on_previous_key` the endpoints whose Deployment or running pods still
+  carry a credential of a previous root, and answers `complete: false` while there is one.
+
+Nothing is stored: the cluster is read, so endpoints created before this addendum are covered, as long as the root
+that wrote them is listed among the previous ones. With a root that is no longer listed, their credentials match
+nothing the platform can derive: they are not reported and the relay gets a 503. Put that root back in
+`GRAAL_SECRETS_PREVIOUS_SALT_KEYS`, restart, wait for `complete: true`, then remove it again. An endpoint whose
+cluster cannot be read is listed, since nothing shows that the old root can go. The price: while a previous root is
+listed, `GET` asks the cluster of each deployed endpoint (15 s at most each, eight at a time); with none listed the
+cluster is not asked. An infrastructure that does not answer is waited for once in a pass: its other endpoints are
+listed without asking it. A column or annotation recording the root was set aside: it says what was written, not which
+pods are still running.

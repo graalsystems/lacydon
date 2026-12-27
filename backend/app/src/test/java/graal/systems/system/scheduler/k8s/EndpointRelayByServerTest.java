@@ -81,10 +81,14 @@ class EndpointRelayByServerTest {
     }
 
     private KubernetesEndpointSchedulerAdapter adapter() {
+        return adapter(KEYS);
+    }
+
+    private KubernetesEndpointSchedulerAdapter adapter(EndpointKeys keys) {
         NamespaceUtils namespaces = new NamespaceUtils();
         namespaces.setRunNamespace("graal-run");
         return new KubernetesEndpointSchedulerAdapter(null, null, null, null, null, namespaces,
-                TestRuntimeImages.of(Map.of()), RunNetworkPolicies.defaults(), KEYS, "http://graal-api.graal.svc:8080",
+                TestRuntimeImages.of(Map.of()), RunNetworkPolicies.defaults(), keys, "http://graal-api.graal.svc:8080",
                 "http://127.0.0.1:" + this.guard.getAddress().getPort() + "/%s/%s", "graal-runner", Duration.ofSeconds(5));
     }
 
@@ -224,5 +228,56 @@ class EndpointRelayByServerTest {
         assertThatThrownBy(() -> infer("tensorflow", "{\"instances\":[1]}"))
                 .isInstanceOf(graal.systems.core.FeatureDisabledException.class).hasMessageContaining("endpoints/tensorflow");
         assertThat(this.calls).isEmpty();
+    }
+
+    private static final String CURRENT_ROOT = "current-root-0123456789";
+    private static final String OLD_ROOT = "previous-root-0123456789";
+
+    /** The adapter after the first step of a rotation: a new current root, the one of the pods as previous. */
+    private JsonNode inferWhileRotating(String type, String... previous) {
+        return adapter(new EndpointKeys(CURRENT_ROOT, List.of(previous)))
+                .infer(tenant(), new Project(), endpoint(type), this.json.readTree("{\"x\":1}")).block();
+    }
+
+    private static String bearer(String root) {
+        return "Bearer " + new EndpointKeys(root).derive(EndpointKeys.Purpose.SERVE, tenant().getId(), "e-mlflow");
+    }
+
+    private void guardKnowsOnly(String root) {
+        String admitted = bearer(root);
+        this.answer = call -> admitted.equals(call.authorization())
+                ? new Object[]{200, "{\"predictions\":[1]}"} : new Object[]{401, "unauthorized"};
+    }
+
+    @Test
+    @DisplayName("rotation: a pod that only knows the previous root answers, after one retry")
+    void previousRootIsTriedOnA401() {
+        guardKnowsOnly(OLD_ROOT);
+        assertThat(inferWhileRotating("mlflow", OLD_ROOT).at("/predictions/0").asInt()).isEqualTo(1);
+        assertThat(this.calls).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("rotation: while old and new pods answer in turn, a call that met the wrong one each time is tried again")
+    void oldAndNewPodsBehindOneService() {
+        // The pod that takes each call: an old one meets the current key, then a new one meets the previous key.
+        List<String> pods = List.of(OLD_ROOT, CURRENT_ROOT, CURRENT_ROOT);
+        this.answer = call -> bearer(pods.get(this.calls.size() - 1)).equals(call.authorization())
+                ? new Object[]{200, "{\"predictions\":[1]}"} : new Object[]{401, "unauthorized"};
+        assertThat(inferWhileRotating("mlflow", OLD_ROOT).at("/predictions/0").asInt()).isEqualTo(1);
+        assertThat(this.calls).hasSize(3);
+    }
+
+    @Test
+    @DisplayName("rotation: a pod under a root in neither list is a 503 after a few tries; another answer than 401 is not retried")
+    void unknownRootIsRefused() {
+        guardKnowsOnly("a-root-nobody-configured");
+        assertThatThrownBy(() -> inferWhileRotating("mlflow", OLD_ROOT)).isInstanceOf(ServiceUnavailableException.class);
+        assertThat(this.calls).hasSize(2 * KubernetesEndpointSchedulerAdapter.KEY_ROUNDS);
+
+        this.calls.clear();
+        this.answer = call -> new Object[]{500, "{}"};
+        assertThatThrownBy(() -> inferWhileRotating("mlflow", OLD_ROOT)).isInstanceOf(ServiceUnavailableException.class);
+        assertThat(this.calls).hasSize(1);
     }
 }

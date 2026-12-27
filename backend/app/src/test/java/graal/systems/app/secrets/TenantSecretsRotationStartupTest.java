@@ -39,7 +39,8 @@ class TenantSecretsRotationStartupTest {
             beans.registerSingleton("leader", election);
         }
         return new TenantSecretsRotation(mock(DatabaseClient.class), this.stores, beans.getBeanProvider(LeaderElection.class),
-                beans.getBeanProvider(SealedValueOwner.class), onStartup);
+                beans.getBeanProvider(SealedValueOwner.class),
+                beans.getBeanProvider(ServingKeysRotation.class), onStartup);
     }
 
     private LeaderElection election() {

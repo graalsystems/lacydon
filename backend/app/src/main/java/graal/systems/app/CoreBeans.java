@@ -68,8 +68,9 @@ public class CoreBeans {
 
     /** The derived identifiers of the serving endpoints (F7.4, ADR 0063), from the same root as the vault. */
     @Bean
-    public graal.systems.core.EndpointKeys endpointKeys(@Value("${graal.secrets.salt-key:}") String secret) {
-        return new graal.systems.core.EndpointKeys(secret);
+    public graal.systems.core.EndpointKeys endpointKeys(@Value("${graal.secrets.salt-key:}") String secret,
+                                                        @Value("${graal.secrets.previous-salt-keys:}") String previousSecrets) {
+        return new graal.systems.core.EndpointKeys(secret, graal.systems.vault.VaultConfiguration.previousRoots(previousSecrets));
     }
 
     /** The key of the workspaces (ADR 0028): signed session cookie, derived identifier of the tool. */

@@ -43,9 +43,13 @@ public class VaultConfiguration {
                                                @Value("${graal.secrets.previous-salt-keys:}") String previousSaltKeys) {
         // ADR 0039 (2026-10-10): the CURRENT root seals, the PREVIOUS ones (comma-separated)
         // only open what was sealed before, while the rotation goes back over each value.
-        java.util.List<String> previous = java.util.Arrays.stream(previousSaltKeys == null ? new String[0] : previousSaltKeys.split(","))
+        return new RoutingTenantSecretStore(new EncryptedMetadataTenantSecretStore(saltKey, previousRoots(previousSaltKeys)));
+    }
+
+    /** {@code GRAAL_SECRETS_PREVIOUS_SALT_KEYS}, comma-separated. */
+    public static java.util.List<String> previousRoots(String previousSaltKeys) {
+        return java.util.Arrays.stream(previousSaltKeys == null ? new String[0] : previousSaltKeys.split(","))
                 .map(String::trim).filter(v -> !v.isEmpty()).toList();
-        return new RoutingTenantSecretStore(new EncryptedMetadataTenantSecretStore(saltKey, previous));
     }
 
 }

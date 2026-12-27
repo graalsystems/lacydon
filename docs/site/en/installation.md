@@ -140,6 +140,17 @@ does not open.
   returns `complete: true`. If you removed an old root after a rotation made with version 0.2.2 or
   earlier, which left several kinds of secrets under it, put it back in
   `GRAAL_SECRETS_PREVIOUS_SALT_KEYS`, restart, wait for `complete: true`, then remove it again.
+- **Model serving endpoints** take two access keys from the root. While the old root is listed, endpoints already
+  deployed keep answering and their pods can restart. After the restart of the API, and on
+  `POST /secrets-rotation`, the platform writes their Deployments again with the new root: their pods are
+  replaced, so the cluster needs room for the new ones. `endpoints_on_previous_key` in
+  `GET /secrets-rotation` names the endpoints (organization and endpoint ids) that still need the old root, and
+  `complete` stays `false` while the list is not empty, stopped endpoints included. An endpoint that stays there
+  has pods not yet replaced, or a cluster the API cannot reach (the API log says which): fix that and send
+  `POST /secrets-rotation` again, or delete the endpoint and create it again. Removing the old root while it is
+  listed stops it from answering. An endpoint written under a root that is not listed is not reported and does not
+  answer: put that root back in `GRAAL_SECRETS_PREVIOUS_SALT_KEYS`, restart, wait for `complete: true`, then remove
+  it again.
 - Generate it before the first installation, e.g. `openssl rand -hex 16` (at least 32
   characters), then back it up the way you back up a database encryption key. **Losing it is losing
   the projects' secrets.**

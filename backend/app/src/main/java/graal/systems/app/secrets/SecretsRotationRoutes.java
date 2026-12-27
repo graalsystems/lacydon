@@ -56,6 +56,8 @@ public class SecretsRotationRoutes {
         body.put("values_by_key_id", report.valuesByKeyId());
         body.put("resealed", report.resealed());
         body.put("failed", report.failed());
+        body.put("endpoints_on_previous_key", report.endpointsOnPreviousKey().stream()
+                .map(e -> Map.of("tenant_id", e.tenantId(), "endpoint_id", e.endpointId())).toList());
         body.put("complete", report.complete());
         return body;
     }

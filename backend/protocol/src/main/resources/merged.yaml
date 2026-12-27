@@ -49936,9 +49936,22 @@ components:
           type: integer
           format: int64
           description: Values that could not be read (unknown root key, corrupted value), named in the logs
+        endpoints_on_previous_key:
+          type: array
+          description: >-
+            Serving endpoints that still need a previous root key, or could not be checked (empty when no previous key is
+            configured). POST writes their Deployments with the current key.
+          items:
+            type: object
+            properties:
+              tenant_id:
+                type: string
+              endpoint_id:
+                type: string
         complete:
           type: boolean
-          description: True when every sealed value is under the current root key
+          description: >-
+            True when every sealed value is under the current root key and no serving endpoint needs a previous one
     DomainTenant:
       type: object
       description: The tenant behind a custom domain (F9.11) — public fields only

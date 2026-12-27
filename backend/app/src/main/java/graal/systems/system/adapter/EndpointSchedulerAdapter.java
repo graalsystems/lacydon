@@ -35,6 +35,14 @@ public interface EndpointSchedulerAdapter {
         return Mono.error(new graal.systems.core.FeatureDisabledException("endpoints"));
     }
 
+    /**
+     * While the vault root rotates: whether the endpoint still needs a previous one. {@code renew}: write it with the
+     * current root first.
+     */
+    default Mono<Boolean> dependsOnPreviousRoot(Tenant tenant, Endpoint endpoint, boolean renew) {
+        return Mono.just(false);
+    }
+
     Mono<Endpoint> create(Tenant tenant, Project project, Endpoint endpoint);
 
     Mono<Void> start(Tenant tenant, Project project, Endpoint endpoint);

@@ -135,7 +135,7 @@ in `backend/ENV.md`.
 | `KEYCLOAK_FEDERATED_CLIENT_SECRET` | yes | secret of the federation client of the tenant realms |
 | `S3_ADMIN_ACCESS_KEY_ID`, `S3_ADMIN_SECRET_ACCESS_KEY` | yes | object storage administration account (creates the tenant buckets) |
 | `GRAAL_SECRETS_SALT_KEY` | yes — **change it only by rotation** | root key for the encryption of tenant secrets (≥ 32 characters). REPLACING it without a rotation makes everything sealed with it unreadable: generate it once, back it up outside the cluster, and change it only while keeping the old one in `GRAAL_SECRETS_PREVIOUS_SALT_KEYS` until the rotation is complete (ADR 0039) |
-| `GRAAL_SECRETS_PREVIOUS_SALT_KEYS` | no | PREVIOUS roots of `GRAAL_SECRETS_SALT_KEY`, comma-separated, for the duration of a rotation (ADR 0039, `enc:v2` format): removed once `GET /secrets-rotation` returns `complete: true`. Absent = no rotation in progress |
+| `GRAAL_SECRETS_PREVIOUS_SALT_KEYS` | no | PREVIOUS roots of `GRAAL_SECRETS_SALT_KEY`, comma-separated, for the duration of a rotation (ADR 0039, `enc:v2` format): removed once `GET /secrets-rotation` returns `complete: true`, which also waits for the serving endpoints: their Deployments are written again with the new root, so their pods are replaced, and `endpoints_on_previous_key` names those still on an old one (ADR 0063). Absent = no rotation in progress |
 | `ALTCHA_HMAC_KEY` | yes | key that signs the challenge a browser solves to open a support ticket without an account (≥ 32 characters) |
 | `WORKSPACE_SESSION_KEY` | no | session key of the workspaces (≥ 16 bytes, 32 recommended). Absent: opening a workspace answers 501 |
 | `KEYCLOAK_FEDERATED_CLIENT_ID` | no | id of the federation client |

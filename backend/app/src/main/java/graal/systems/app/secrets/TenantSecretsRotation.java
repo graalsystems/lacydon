@@ -83,6 +83,9 @@ import java.util.function.Function;
  * A new sealed column MUST have its line here ({@code SealedValuesAreRotatedTest} fails for a class that seals
  * without one). The add-on modules hand over theirs themselves ({@link SealedValueOwner}, ADR 0130).
  *
+ * <h2>Not sealed, but derived from the root</h2>
+ * The credentials written in the Deployments of the serving endpoints: {@link ServingKeysRotation}.
+ *
  * <h2>Safety</h2>
  * <ul>
  *   <li>Each write is CONDITIONAL ({@code where <column> = :old}): a concurrent
@@ -140,7 +143,8 @@ public class TenantSecretsRotation {
 
     /** The outcome of a pass (or of a state, without writing). */
     public record Report(String currentKeyId, List<String> knownKeyIds, Map<String, Long> valuesByKeyId,
-                         long resealed, long failed, boolean complete) {
+                         long resealed, long failed, List<ServingKeysRotation.Dependent> endpointsOnPreviousKey,
+                         boolean complete) {
     }
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -149,16 +153,19 @@ public class TenantSecretsRotation {
     private final ObjectProvider<TenantSecretStore> stores;
     private final ObjectProvider<LeaderElection> leaderElection;
     private final ObjectProvider<SealedValueOwner> modules;
+    private final ObjectProvider<ServingKeysRotation> endpoints;
     private final boolean onStartup;
     private final AtomicBoolean running = new AtomicBoolean();
 
     public TenantSecretsRotation(DatabaseClient databaseClient, ObjectProvider<TenantSecretStore> stores,
                                  ObjectProvider<LeaderElection> leaderElection, ObjectProvider<SealedValueOwner> modules,
+                                 ObjectProvider<ServingKeysRotation> endpoints,
                                  @Value("${graal.secrets.rotation.on-startup:true}") boolean onStartup) {
         this.databaseClient = databaseClient;
         this.stores = stores;
         this.leaderElection = leaderElection;
         this.modules = modules;
+        this.endpoints = endpoints;
         this.onStartup = onStartup;
     }
 
@@ -177,9 +184,10 @@ public class TenantSecretsRotation {
                 .flatMap(leader -> rotate())
                 .subscribe(
                         report -> {
-                            if (report.resealed() > 0 || report.failed() > 0) {
-                                log.info("Tenant vault: {} value(s) re-sealed under root {}, {} unreadable; remaining per root: {}",
-                                        report.resealed(), report.currentKeyId(), report.failed(), report.valuesByKeyId());
+                            if (report.resealed() > 0 || report.failed() > 0 || !report.endpointsOnPreviousKey().isEmpty()) {
+                                log.info("Tenant vault: {} value(s) re-sealed under root {}, {} unreadable; remaining per root: {};"
+                                                + " {} endpoint(s) still on a previous root", report.resealed(), report.currentKeyId(),
+                                        report.failed(), report.valuesByKeyId(), report.endpointsOnPreviousKey().size());
                             }
                         },
                         error -> log.error("Tenant vault rotation interrupted ({})", error.getClass().getSimpleName()));
@@ -201,7 +209,7 @@ public class TenantSecretsRotation {
     private Mono<Report> pass(boolean write) {
         TenantSecretStore store = this.stores.getIfAvailable();
         if (store == null) {
-            return Mono.just(new Report(null, List.of(), Map.of(), 0, 0, true));
+            return Mono.just(new Report(null, List.of(), Map.of(), 0, 0, List.of(), true));
         }
         Map<String, Long> byKid = new TreeMap<>();
         long[] resealed = {0};
@@ -213,12 +221,15 @@ public class TenantSecretsRotation {
                         "infrastructure-tenant-configuration:"),
                 Flux.fromIterable(LOCATIONS).concatMap(location -> location(store, location, write, byKid, resealed, failed)),
                 Flux.fromStream(this.modules::orderedStream).concatMap(module -> module(store, module, write, byKid, resealed, failed)));
-        return work.then(Mono.fromCallable(() -> {
+        ServingKeysRotation serving = this.endpoints.getIfAvailable();
+        Mono<List<ServingKeysRotation.Dependent>> dependents = serving == null ? Mono.just(List.of()) : serving.pass(write);
+        return work.then(dependents).map(onPreviousKey -> {
             String current = store instanceof graal.systems.vault.RoutingTenantSecretStore routing ? routing.currentKeyId() : null;
             List<String> known = new ArrayList<>(byKid.keySet());
-            boolean complete = current != null && byKid.keySet().stream().allMatch(current::equals) && failed[0] == 0;
-            return new Report(current, known, Map.copyOf(byKid), resealed[0], failed[0], complete);
-        }));
+            boolean complete = current != null && byKid.keySet().stream().allMatch(current::equals) && failed[0] == 0
+                    && onPreviousKey.isEmpty();
+            return new Report(current, known, Map.copyOf(byKid), resealed[0], failed[0], onPreviousKey, complete);
+        });
     }
 
     private Flux<Void> tenants(TenantSecretStore store, boolean write, Map<String, Long> byKid, long[] resealed, long[] failed) {
