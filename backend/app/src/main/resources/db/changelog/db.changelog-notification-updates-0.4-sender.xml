@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-notification-updates-0.4-sender.xml">
+
+    <!-- Who sent a notification through the API, `type:id` and the name to show. Null: the platform, and older rows. -->
+    <changeSet author="graal" id="updates-0.4-notification-1-sender">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="notification" columnName="sender"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="notification">
+            <column name="sender" type="VARCHAR(300)"/>
+            <column name="sender_name" type="VARCHAR(255)"/>
+        </addColumn>
+    </changeSet>
+
+</databaseChangeLog>

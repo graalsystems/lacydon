@@ -351,6 +351,19 @@ components:
           type: string
           readOnly: true
           description: The organization the notification was written in, the one its link belongs to
+        sender:
+          type: object
+          readOnly: true
+          description: Who sent the notification through the API, set by the server. Absent when the platform wrote it
+          properties:
+            type:
+              type: string
+              description: user or client
+            id:
+              type: string
+            name:
+              type: string
+              description: The user name, the name of the service identity, or the identifier
         link:
           type: string
           maxLength: 500

@@ -48,5 +48,6 @@
     <include file="db.changelog-notification-updates-0.1.xml" relativeToChangelogFile="true"/>
     <include file="db.changelog-notification-updates-0.2-inbox.xml" relativeToChangelogFile="true"/>
     <include file="db.changelog-notification-updates-0.3-link.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-notification-updates-0.4-sender.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>

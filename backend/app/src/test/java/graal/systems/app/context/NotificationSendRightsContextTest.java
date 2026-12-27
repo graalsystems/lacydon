@@ -54,6 +54,10 @@ class NotificationSendRightsContextTest extends FullContextTest {
         assignment("nt-reader", "0000-0000-0000-0007", "user", "project", "nt-project");
         assignment("nt-readers", "0000-0000-0000-0007", "group", "project", "nt-project");
         assignment("nt-agent", "0000-0000-0000-0004", "client", "project", "nt-project");
+        assignment("nt-named", "0000-0000-0000-0004", "client", "project", "nt-project");
+        FullContext.sql("insert into s_iam.identity(id, tenant_id, type, name, description, secret, created, updated, labels, metadata, locked) values "
+                + "('nt-named', '" + TENANT_A + "', 'internal', 'night import', 'test', 'test-secret', now(), now(), '{}', '{}', false) "
+                + "on conflict do nothing");
         // an assignment that outlived its account
         assignment("nt-gone", "0000-0000-0000-0007", "user", "project", "nt-project");
         FullContext.sql(
@@ -110,6 +114,11 @@ class NotificationSendRightsContextTest extends FullContextTest {
         return FullContext.userToken("nt-realm-a", "sub-" + user);
     }
 
+    private static String senders(String recipient, String subject) {
+        return FullContext.queryString("select string_agg(coalesce(sender || '=' || sender_name, 'platform'), ',' order by seq) "
+                + "from s_notification.notification where recipient = '" + recipient + "' and payload like '%" + subject + "%'");
+    }
+
     private static long stored(String recipient, String subject) {
         return Long.parseLong(FullContext.queryString("select count(*) from s_notification.notification where recipient = '" + recipient
                 + "' and payload like '%" + subject + "%'"));
@@ -154,6 +163,27 @@ class NotificationSendRightsContextTest extends FullContextTest {
     }
 
     @Test
+    @DisplayName("the person who reads it is told which account sent it, whatever the caller writes there")
+    void theSenderIsTheCaller() {
+        String subject = "signed-" + UUID.randomUUID();
+        assertThat(post(as("nt-owner"), "{\"to\":\"nt-reader\",\"subject\":\"" + subject + "\",\"body\":\"b\","
+                + "\"sender\":{\"type\":\"user\",\"id\":\"nt-admin\",\"name\":\"nt-admin\"},"
+                + "\"vars\":{\"project_id\":\"nt-project\"}}").getStatus().value()).isEqualTo(201);
+        assertThat(sendAbout("nt-project", FullContext.clientToken("nt-realm-a", "nt-agent"), "nt-reader", subject)
+                .getStatus().value()).isEqualTo(201);
+        assertThat(sendAbout("nt-project", FullContext.clientToken("nt-realm-a", "nt-named"), "nt-reader", subject)
+                .getStatus().value()).isEqualTo(201);
+        assertThat(senders("nt-reader", subject))
+                .isEqualTo("user:nt-owner=nt-owner,client:nt-agent=nt-agent,client:nt-named=night import");
+
+        String read = this.client.get().uri("/api/v1/notifications?size=100")
+                .header("X-Tenant", TENANT_A).header("Authorization", "Bearer " + as("nt-reader"))
+                .exchange().expectStatus().isOk().expectBody(String.class).returnResult().getResponseBody();
+        assertThat(read).contains(subject).contains("\"sender\":{\"type\":\"user\",\"id\":\"nt-owner\",\"name\":\"nt-owner\"}")
+                .doesNotContain("\"id\":\"nt-admin\"");
+    }
+
+    @Test
     @DisplayName("nobody else is told: one answer for who does not read the project and for who does not exist")
     void writerOfAProjectTellsNobodyElse() {
         String subject = "outside-" + UUID.randomUUID();
@@ -194,5 +224,6 @@ class NotificationSendRightsContextTest extends FullContextTest {
                 .startedJobRun(tenant, "nt-person", job, run)
                 .block(Duration.ofSeconds(20));
         assertThat(stored("nt-person", job.getName())).isOne();
+        assertThat(senders("nt-person", job.getName())).isEqualTo("platform");
     }
 }

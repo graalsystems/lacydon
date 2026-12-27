@@ -18,10 +18,11 @@ import reactor.core.publisher.Mono;
 public interface NotificationInboxAdapter {
 
     /**
-     * Puts {@code notification} in its recipient's inbox, keeps only the {@code keep}
-     * most recent there, and returns the sequence number assigned.
+     * Puts {@code notification} in its recipient's inbox and returns the sequence number assigned. Keeps there the
+     * {@code keep} most recent of the platform, and the {@code keep} most recent of the senders, each of which has
+     * {@code perSender} at most.
      */
-    Mono<Long> append(String tenantId, Notification notification, int keep);
+    Mono<Long> append(String tenantId, Notification notification, int keep, int perSender);
 
     /** The {@code limit} most recent of the recipient, from oldest to newest. */
     Flux<Notification> latest(String recipient, int limit);

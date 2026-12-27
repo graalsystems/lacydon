@@ -92,10 +92,11 @@ class GraalMigrationsChecksumsFromLiquibase5Test {
         // 2026-12-25, ADR 0139: lake_sql_query, the statements of the SQL endpoint for BI tools (1 changeset).
         // 2026-12-26: updates-1.19-trigger-baselined-all, what the baseline of a file trigger read (1 changeset).
         // 2026-12-27: notification-updates-0.3-link, the page a notification is about (1 changeset).
+        // 2026-12-27: notification-updates-0.4-sender, who sent a notification (1 changeset).
         // 2026-12-27: iam-updates-1.17-assignment-resource-index (1 changeset).
         // 2026-12-27: support-updates-0.3-acceptance, the acceptance of a sign-up ticket (1 changeset).
         // 2026-12-25: the identifiers of the deleted organizations (tenant-updates-0.2, iam-updates-1.15; 2 changesets).
-        assertThat(expected).hasSize(417);
+        assertThat(expected).hasSize(418);
 
         ReplicaTestDatabase db = ReplicaTestDatabase.create("migrations_checksums_from_5");
         migrate(db);

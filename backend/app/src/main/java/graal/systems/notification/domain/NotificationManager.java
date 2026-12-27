@@ -111,7 +111,7 @@ public class NotificationManager implements NotificationManagerInputPort {
             log.warn("Notification link dropped: not a path of the console");
             notification.setLink(null);
         }
-        return this.inbox.append(tenant.getId(), notification, INBOX_DEPTH)
+        return this.inbox.append(tenant.getId(), notification, INBOX_DEPTH, SENDER_DEPTH)
                 .flatMap(seq -> this.bus.publish(CHANNEL, seq + ":" + notification.getTo())
                         // The notification is in the inbox: a broken channel does not fail the send.
                         .onErrorResume(e -> {

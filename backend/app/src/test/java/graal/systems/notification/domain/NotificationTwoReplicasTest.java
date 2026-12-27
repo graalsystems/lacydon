@@ -11,6 +11,7 @@ import graal.systems.core.Tenant;
 import graal.systems.jdbc.cluster.PostgresReplicaBus;
 import graal.systems.jdbc.cluster.ReplicaTestDatabase;
 import graal.systems.notification.Notification;
+import graal.systems.notification.Sender;
 import graal.systems.notification.jdbc.R2dbcNotificationInboxAdapterImpl;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -118,6 +119,43 @@ class NotificationTwoReplicasTest {
             assertThat(n.getCreated()).isBetween(before, Instant.now().plusSeconds(2));
         });
         websocket.dispose();
+    }
+
+    @Test
+    @DisplayName("one sender pushes out neither the platform's notifications nor another sender's, and is named")
+    void aSenderPushesOutItsOwnOnly() {
+        send("erin", "run failed", null);
+        send("erin", "from carl", new Sender("client", "carl:1", "carl"));
+        for (int i = 1; i <= 120; i++) {
+            send("erin", "flood " + i, new Sender("user", "mallory", "mallory"));
+        }
+
+        List<Notification> kept = b.manager().findNotificationsByUser(tenant(), "erin", 100).collectList().block(Duration.ofSeconds(10));
+        assertThat(kept).extracting(Notification::getSubject).containsExactlyElementsOf(java.util.stream.Stream.concat(
+                java.util.stream.Stream.of("run failed", "from carl"),
+                java.util.stream.IntStream.rangeClosed(111, 120).mapToObj(i -> "flood " + i)).toList());
+        assertThat(kept.get(0).getSender()).isNull();
+        assertThat(kept.get(1).getSender()).isEqualTo(new Sender("client", "carl:1", "carl"));
+        assertThat(kept.get(2).getSender()).isEqualTo(new Sender("user", "mallory", "mallory"));
+    }
+
+    @Test
+    @DisplayName("many senders together do not push out what the platform wrote, and stay bounded")
+    void manySendersStayBounded() {
+        send("frank", "run failed", null);
+        for (int i = 0; i < 110; i++) {
+            send("frank", "m" + i, new Sender("client", "c" + i / 10, "c" + i / 10));
+        }
+        assertThat(db.newDatabaseClient().sql("select count(*) from s_notification.notification where recipient = 'frank'")
+                .map((row, meta) -> row.get(0, Long.class)).one().block(Duration.ofSeconds(10))).isEqualTo(101);
+        assertThat(db.newDatabaseClient().sql("select count(*) from s_notification.notification where recipient = 'frank' and sender is null")
+                .map((row, meta) -> row.get(0, Long.class)).one().block(Duration.ofSeconds(10))).isOne();
+    }
+
+    private static void send(String to, String subject, Sender sender) {
+        Notification notification = notification(to, subject);
+        notification.setSender(sender);
+        a.manager().sendNotification(tenant(), notification).block(Duration.ofSeconds(10));
     }
 
     @Test

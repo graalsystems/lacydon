@@ -43,6 +43,11 @@ public class Notification implements Serializable {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private Instant created;
 
+    /** Who sent it through the API; {@code null} when the platform did. Set by the server: a caller's value is ignored. */
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Sender sender;
+
     /** The page of the console it is about, as a path inside the organization: {@code /projects/…}. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private String link;

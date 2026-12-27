@@ -16,16 +16,22 @@ import graal.systems.core.InternalAuthentication;
 import graal.systems.core.SharedErrorCodes;
 import graal.systems.notification.Notification;
 import graal.systems.notification.StandardErrorCodes;
+import graal.systems.notification.Sender;
+import graal.systems.notification.adapter.IdentityRepositoryAdapter;
 import graal.systems.notification.adapter.UserRepositoryAdapter;
 import graal.systems.notification.port.NotificationManagerInputPort;
 import graal.systems.security.rbac.AbstractRbacService;
+import graal.systems.security.rbac.CallerIdentity;
 import graal.systems.security.rbac.CommonActions;
 import graal.systems.security.rbac.RbacService;
 import graal.systems.security.rbac.Scope;
 import graal.systems.core.InternalException;
+import graal.systems.core.Identity;
 import graal.systems.core.Tenant;
+import graal.systems.core.User;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
@@ -53,6 +59,7 @@ public class NotificationHandler {
     private final NotificationManagerInputPort notificationManagerInputPort;
     private final RbacService rbacService;
     private final UserRepositoryAdapter userRepositoryAdapter;
+    private final IdentityRepositoryAdapter identityRepositoryAdapter;
 
     /**
      * A notification is a text put in somebody's console. {@code /tenant/admin} sends one to any person of the tenant.
@@ -71,8 +78,38 @@ public class NotificationHandler {
                                 // `then` INSIDE the flatMap: an absent body stays without a response, as before.
                                 .flatMap(notification -> (administrator ? personOfTheTenant(tenant, notification.getTo())
                                         : personOfTheProject(tenant, notification))
-                                        .then(Mono.defer(() -> this.notificationManagerInputPort.sendNotification(tenant, notification)))
+                                        .then(Mono.defer(() -> signed(tenant, notification)))
+                                        .flatMap(signed -> this.notificationManagerInputPort.sendNotification(tenant, signed))
                                         .then(ServerResponse.status(HttpStatus.CREATED).build()))));
+    }
+
+    /** The recipient is told which account wrote; without a sender, a notification is the platform's own. */
+    private Mono<Notification> signed(Tenant tenant, Notification notification) {
+        return this.rbacService.callerIdentity()
+                .switchIfEmpty(Mono.error(() -> SharedErrorCodes.G_UNAUTHORIZED.wrapAsException()))
+                .flatMap(caller -> {
+                    notification.setSender(null);
+                    if (caller.platform()) {
+                        return Mono.just(notification);
+                    }
+                    if (caller.id() == null) {
+                        return Mono.error(SharedErrorCodes.G_UNAUTHORIZED.wrapAsException());
+                    }
+                    return nameOf(tenant, caller).defaultIfEmpty(caller.id()).map(name -> {
+                        notification.setSender(new Sender(caller.type(), caller.id(), name));
+                        return notification;
+                    });
+                });
+    }
+
+    /** The user name rather than the first and last names, which people may change themselves. */
+    private Mono<String> nameOf(Tenant tenant, CallerIdentity caller) {
+        Mono<String> name = AbstractRbacService.PRINCIPAL_TYPE_USER.equals(caller.type())
+                ? this.userRepositoryAdapter.findUserById(tenant, caller.id()).mapNotNull(User::getUsername)
+                : this.identityRepositoryAdapter.findIdentityById(tenant, caller.id()).mapNotNull(Identity::getName);
+        // An application or a platform administrator is not in these lists: the identifier names them.
+        return name.filter(StringUtils::isNotBlank)
+                .onErrorResume(InternalException.class, e -> Mono.empty());
     }
 
     private static <T> Mono<T> refused() {

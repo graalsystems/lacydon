@@ -18,8 +18,17 @@ import reactor.core.publisher.Mono;
 
 public interface NotificationManagerInputPort {
 
-    /** The number of notifications kept per recipient, hence the most a read can ask for. */
+    /**
+     * The number of notifications kept per recipient, hence the most a read can ask for. Those the platform wrote and
+     * those people and applications sent are counted apart: the second never push out the first.
+     */
     int INBOX_DEPTH = 100;
+
+    /**
+     * Of those sent through the API, how many one sender keeps in one inbox: it neither pushes out the others' nor
+     * fills what a read returns by default.
+     */
+    int SENDER_DEPTH = 10;
 
     /** What a read returns when it does not say how many. */
     int DEFAULT_SIZE = 20;

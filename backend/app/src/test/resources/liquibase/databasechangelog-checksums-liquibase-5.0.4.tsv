@@ -157,6 +157,7 @@ s_notification	init-verification-1-table	Vincent DEVILLERS	db/changelog/db.chang
 s_notification	updates-0.2-notification-1-table	graal	db/changelog/db.changelog-notification-updates-0.2-inbox.xml	9:e5ea6346ad857727147523341c1c57a6	EXECUTED
 s_notification	updates-0.2-notification-2-index-1	graal	db/changelog/db.changelog-notification-updates-0.2-inbox.xml	9:61ea92edf0abe871243b4f79d774a596	EXECUTED
 s_notification	updates-0.3-notification-1-link	graal	db/changelog/db.changelog-notification-updates-0.3-link.xml	9:91c3b2e61cff38f408cae27fd6c6fa29	EXECUTED
+s_notification	updates-0.4-notification-1-sender	graal	db/changelog/db.changelog-notification-updates-0.4-sender.xml	9:b1cf3095e6907456f7e06b36f706a05e	EXECUTED
 s_support	init-ticket-1-table	Vincent DEVILLERS	db/changelog/db.changelog-support-init.xml	9:607614e799c7f8c4a76441cdec8c5ab3	EXECUTED
 s_support	support-updates-0.2-carte-purge	graal	db/changelog/db.changelog-support-updates-0.2-carte.xml	9:b08d49c1aade1741ad1b12d08ffc5014	EXECUTED
 s_support	support-updates-0.3-acceptance	graal	db/changelog/db.changelog-support-updates-0.3-acceptance.xml	9:e17e8dbfccbae03bbea624b22b7477c3	EXECUTED

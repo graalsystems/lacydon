@@ -39,7 +39,7 @@ class NotificationManagerTest {
         final AtomicLong seq = new AtomicLong();
 
         @Override
-        public Mono<Long> append(String tenantId, Notification notification, int keep) {
+        public Mono<Long> append(String tenantId, Notification notification, int keep, int perSender) {
             long id = this.seq.incrementAndGet();
             this.rows.add(new Row(id, notification));
             List<Row> mine = this.rows.stream().filter(r -> r.notification().getTo().equals(notification.getTo())).toList();
