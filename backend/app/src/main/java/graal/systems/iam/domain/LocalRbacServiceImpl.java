@@ -75,6 +75,23 @@ public class LocalRbacServiceImpl extends AbstractRbacService {
     }
 
     @Override
+    protected Flux<String> permissionsThroughGroups(Tenant tenant, String userId, String resourceType, String resourceId) {
+        return this.roleRepositoryAdapter.findPermissionsForGroupsOfUser(tenant, userId, resourceType, resourceId);
+    }
+
+    @Override
+    protected Flux<ResourceGrant> grantsThroughGroups(Tenant tenant, String userId, String resourceType) {
+        return this.roleRepositoryAdapter.findGrantsForGroupsOfUser(tenant, userId, resourceType);
+    }
+
+    @Override
+    protected Mono<Boolean> grantedThroughGroups(Tenant tenant, Scope scope, String userId) {
+        return permissionsThroughGroups(tenant, userId, scope.getType(), scope.getId())
+                .collectList()
+                .map(permissions -> checkPermissions(scope.getPermission(), permissions));
+    }
+
+    @Override
     protected Flux<String> groupsOf(Tenant tenant, String userId) {
         return this.roleRepositoryAdapter.findGroupIdsForUser(tenant, userId);
     }

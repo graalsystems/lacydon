@@ -543,6 +543,90 @@ public class R2DbcRoleRepositoryAdapterImpl implements RoleRepositoryAdapter {
                 .all();
     }
 
+    @Transactional(readOnly = true)
+    @Override
+    public Flux<String> findPermissionsForGroupsOfUser(Tenant tenant, String userId, String resourceType, String resourceId) {
+        return this.databaseClient
+                .sql("""
+                        select distinct a.permission as res
+                        from s_iam.active_role_assignment as ra
+                        join s_iam.permission as a on a.role_id = ra.role_id
+                        where ra.tenant_id = :tenant_id
+                        and ra.principal_type = 'group'
+                        and ra.principal_id in (
+                            select gm.group_id from s_iam.group_member as gm
+                            where gm.tenant_id = :tenant_id and gm.user_id = :user_id)
+                        and (
+                            (ra.resource_type = :resource_type and ra.resource_id = :resource_id)
+                            or
+                            (ra.resource_type = 'tenant' and ra.resource_id = :tenant_id)
+                        )
+                        and a.permission is not null
+                        """)
+                .bind("tenant_id", tenant.getId())
+                .bind("user_id", userId)
+                .bind("resource_type", resourceType)
+                .bind("resource_id", resourceId)
+                .map(r -> r.get("res", String.class))
+                .all();
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public Flux<ResourceGrant> findGrantsForGroupsOfUser(Tenant tenant, String userId, String resourceType) {
+        return this.databaseClient
+                .sql("""
+                        select distinct ra.resource_type, ra.resource_id, a.permission
+                        from s_iam.active_role_assignment as ra
+                        join s_iam.permission as a on a.role_id = ra.role_id
+                        where ra.tenant_id = :tenant_id
+                        and ra.principal_type = 'group'
+                        and ra.principal_id in (
+                            select gm.group_id from s_iam.group_member as gm
+                            where gm.tenant_id = :tenant_id and gm.user_id = :user_id)
+                        and (
+                            ra.resource_type = :resource_type
+                            or
+                            (ra.resource_type = 'tenant' and ra.resource_id = :tenant_id)
+                        )
+                        and a.permission is not null
+                        """)
+                .bind("tenant_id", tenant.getId())
+                .bind("user_id", userId)
+                .bind("resource_type", resourceType)
+                .map((row, meta) -> new ResourceGrant(row.get("resource_type", String.class), row.get("resource_id", String.class),
+                        row.get("permission", String.class)))
+                .all();
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public Mono<Boolean> hasAssignmentOnType(Tenant tenant, String userId, String resourceType) {
+        return this.databaseClient
+                .sql("""
+                        select exists (
+                            select 1
+                            from s_iam.active_role_assignment as ra
+                            join s_iam.role as r on r.id = ra.role_id
+                            where ra.tenant_id = :tenant_id
+                            and (
+                                (ra.principal_type = 'user' and ra.principal_id = :user_id)
+                                or
+                                (ra.principal_type = 'group' and ra.principal_id in (
+                                    select gm.group_id from s_iam.group_member as gm
+                                    where gm.tenant_id = :tenant_id and gm.user_id = :user_id))
+                            )
+                            and ra.resource_type = :resource_type
+                            and ra.resource_id is not null
+                        ) as res
+                        """)
+                .bind("tenant_id", tenant.getId())
+                .bind("user_id", userId)
+                .bind("resource_type", resourceType)
+                .map(r -> r.get("res", Boolean.class))
+                .one();
+    }
+
     /**
      * R2.1 (review of 2026-09-28): the groups of a user, so that
      * {@code AbstractRbacService} also evaluates {@code principal_type = 'group'} assignments.

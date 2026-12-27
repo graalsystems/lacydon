@@ -84,6 +84,26 @@ public interface RoleRepositoryAdapter {
         return Flux.empty();
     }
 
+    /**
+     * What all the groups of a user give on a resource, in one read: the same conditions as
+     * {@link #findPermissionsForPrincipalAndResource} on each of them.
+     */
+    default Flux<String> findPermissionsForGroupsOfUser(Tenant tenant, String userId, String resourceType,
+                                                        String resourceId) {
+        return Flux.empty();
+    }
+
+    /** What all the groups of a user give on one type, in one read: {@link #findGrantsForPrincipal} on each of them. */
+    default Flux<graal.systems.security.rbac.ResourceGrant> findGrantsForGroupsOfUser(Tenant tenant, String userId,
+                                                                                      String resourceType) {
+        return Flux.empty();
+    }
+
+    /** True if the user, or one of their groups, holds any role on a resource of this type. */
+    default Mono<Boolean> hasAssignmentOnType(Tenant tenant, String userId, String resourceType) {
+        return Mono.just(false);
+    }
+
     /** R2.1: the groups the user is a member of ({@code s_iam.group_member}). */
     default Flux<String> findGroupIdsForUser(Tenant tenant, String userId) {
         return Flux.empty();

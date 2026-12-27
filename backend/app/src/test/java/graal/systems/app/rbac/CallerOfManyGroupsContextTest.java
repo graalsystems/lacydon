@@ -29,6 +29,7 @@ class CallerOfManyGroupsContextTest extends FullContextTest {
 
     private static final String TENANT = FullContext.TENANT_A;
     private static final int GROUPS = 300;
+    private static final int JOBS = 50;
 
     @BeforeEach
     void seed() {
@@ -47,12 +48,17 @@ class CallerOfManyGroupsContextTest extends FullContextTest {
                 "insert into s_system.job(id, identity_id, scope, tenant_id, project_id, created, description, max_retries, metadata, labels, "
                         + "name, notifications, libraries, secrets, options, parameters, schedule, timeout_seconds, updated, owner, is_continuous) values "
                         + "('mg-job', '" + FullContext.IDENTITY_A + "', 'user', '" + TENANT + "', 'c7-project-a', now(), 'j', 0, '{}', '{}', "
-                        + "'mg-job', '{}', '[]', '[]', '{\"type\":\"bash\"}', '[]', null, 0, now(), 'c7-user-a', false)");
+                        + "'mg-job', '{}', '[]', '[]', '{\"type\":\"bash\"}', '[]', null, 0, now(), 'c7-user-a', false)",
+                "insert into s_system.job(id, identity_id, scope, tenant_id, project_id, created, description, max_retries, metadata, labels, "
+                        + "name, notifications, libraries, secrets, options, parameters, schedule, timeout_seconds, updated, owner, is_continuous) "
+                        + "select 'mg-job-' || i, identity_id, scope, tenant_id, project_id, created, description, max_retries, metadata, labels, "
+                        + "'mg-job-' || i, notifications, libraries, secrets, options, parameters, schedule, timeout_seconds, updated, owner, is_continuous "
+                        + "from s_system.job, generate_series(2, " + JOBS + ") i where id = 'mg-job'");
     }
 
     @AfterEach
     void clean() {
-        FullContext.sql("delete from s_system.job where id = 'mg-job'",
+        FullContext.sql("delete from s_system.job where id like 'mg-job%'",
                 "delete from s_iam.role_assignment where id = 'mg-ra'",
                 "delete from s_iam.group_member where user_id = 'mg-user'",
                 "delete from s_iam.\"group\" where id like 'mg-group-%'",
@@ -60,15 +66,20 @@ class CallerOfManyGroupsContextTest extends FullContextTest {
     }
 
     @Test
-    @Timeout(60)
-    @DisplayName("the list of jobs answers a person of 300 groups, with what one of these groups gives")
+    @Timeout(300)
+    @DisplayName("a list of 50 jobs answers a person of 300 groups in a normal time, with what one group gives")
     void theListOfJobsAnswers() {
-        EntityExchangeResult<String> jobs = this.client.get().uri("/api/v1/jobs").accept(MediaType.ALL)
+        long start = System.nanoTime();
+        EntityExchangeResult<String> jobs = this.client.mutate().responseTimeout(Duration.ofSeconds(280)).build()
+                .get().uri("/api/v1/jobs?size=" + JOBS).accept(MediaType.ALL)
                 .header("X-Tenant", TENANT)
                 .header("Authorization", "Bearer " + FullContext.userToken(FullContext.REALM_A, "sub-mg-user"))
                 .exchange().expectBody(String.class).returnResult();
         assertThat(jobs.getStatus().value()).as(jobs.getResponseBody()).isEqualTo(200);
-        assertThat(jobs.getResponseBody()).contains("\"mg-job\"");
+        Duration took = Duration.ofNanos(System.nanoTime() - start);
+        assertThat(jobs.getResponseBody()).contains("\"mg-job\"", "\"mg-job-" + JOBS + "\"");
+        // Generous for a loaded machine: one statement per group and per check takes far longer.
+        assertThat(took).isLessThan(Duration.ofSeconds(15));
     }
 
     @Test

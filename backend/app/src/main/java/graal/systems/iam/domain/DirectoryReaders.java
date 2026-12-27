@@ -10,11 +10,8 @@ package graal.systems.iam.domain;
  */
 
 import graal.systems.core.AuthenticationType;
-import graal.systems.core.Group;
 import graal.systems.core.InternalAuthentication;
-import graal.systems.core.RoleAndAssignment;
 import graal.systems.core.Tenant;
-import graal.systems.core.User;
 import graal.systems.iam.adapter.RoleRepositoryAdapter;
 import graal.systems.security.rbac.CommonActions;
 import graal.systems.security.rbac.RbacService;
@@ -24,11 +21,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.stereotype.Component;
-import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.util.List;
-import java.util.Objects;
 
 /**
  * Who reads the tenant's directory ({@code GET /users}, {@code GET /groups}) — ADR 0121 §5.
@@ -40,10 +35,8 @@ import java.util.Objects;
  * tenant
  * (jobs, secrets, warehouses…). No other permission changes: records stay anonymized as for a member.</p>
  *
- * <p>The candidate projects are those where the user holds an assignment, directly or through one of their
- * groups;
- * the permission is then checked by RBAC on each one (the role must really carry {@code /project/grant}: a
- * Project Contributor opens nothing).</p>
+ * <p>RBAC says on which projects the person holds it, their groups included (the role must really carry
+ * {@code /project/grant}: a Project Contributor opens nothing).</p>
  */
 @Component
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
@@ -66,26 +59,11 @@ public class DirectoryReaders {
                 .filter(InternalAuthentication.class::isInstance)
                 .cast(InternalAuthentication.class)
                 .filter(a -> AuthenticationType.USER.equals(a.getType()) && a.getUser() != null && a.getUser().getId() != null)
-                .flatMap(a -> candidateProjects(tenant, a.getUser())
-                        .concatMap(project -> this.rbacService.hasPermission(tenant,
-                                Scope.of(CommonActions.PROJECT, project, CommonActions.PROJECT_GRANT)))
-                        .any(Boolean::booleanValue))
+                .flatMap(a -> this.rbacService.grantedResources(tenant, CommonActions.PROJECT, CommonActions.PROJECT_GRANT)
+                        // A right on the whole tenant counts here once the person has a role on some project.
+                        .flatMap(granted -> granted.all()
+                                ? this.roleRepositoryAdapter.hasAssignmentOnType(tenant, a.getUser().getId(), CommonActions.PROJECT)
+                                : Mono.just(!granted.ids().isEmpty())))
                 .defaultIfEmpty(false);
-    }
-
-    private Flux<String> candidateProjects(Tenant tenant, User user) {
-        Flux<RoleAndAssignment> direct = this.roleRepositoryAdapter.findRolesAssignedForUser(tenant, user);
-        Flux<RoleAndAssignment> byGroups = this.roleRepositoryAdapter.findGroupIdsForUser(tenant, user.getId())
-                .concatMap(groupId -> {
-                    Group group = new Group();
-                    group.setId(groupId);
-                    return this.roleRepositoryAdapter.findRolesAssignedForGroup(tenant, group);
-                });
-        return Flux.concat(direct, byGroups)
-                .map(RoleAndAssignment::getAssignment)
-                .filter(Objects::nonNull)
-                .filter(assignment -> CommonActions.PROJECT.equals(assignment.getResourceType()) && assignment.getResourceId() != null)
-                .map(assignment -> assignment.getResourceId())
-                .distinct();
     }
 }

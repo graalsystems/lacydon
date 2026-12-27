@@ -88,6 +88,28 @@ public abstract class AbstractRbacService implements RbacService {
         return Flux.empty();
     }
 
+    /**
+     * What the groups of a user give on a resource, as {@link #assignedPermissions}. Asked group by group here;
+     * {@code LocalRbacServiceImpl} reads all the groups in one statement.
+     */
+    protected Flux<String> permissionsThroughGroups(Tenant tenant, String userId, String resourceType, String resourceId) {
+        return groupsReadInFull(tenant, userId)
+                .concatMap(groupId -> assignedPermissions(tenant, PRINCIPAL_TYPE_GROUP, groupId, resourceType, resourceId));
+    }
+
+    /** What the groups of a user give on one type, as {@link #grantsOf}; same rule. */
+    protected Flux<ResourceGrant> grantsThroughGroups(Tenant tenant, String userId, String resourceType) {
+        return groupsReadInFull(tenant, userId)
+                .concatMap(groupId -> grantsOf(tenant, PRINCIPAL_TYPE_GROUP, groupId, resourceType));
+    }
+
+    /** True if a group of the user gives {@code scope.permission}; same rule. */
+    protected Mono<Boolean> grantedThroughGroups(Tenant tenant, Scope scope, String userId) {
+        return groupsReadInFull(tenant, userId)
+                .concatMap(groupId -> hasPermission(tenant, scope, PRINCIPAL_TYPE_GROUP, groupId))
+                .any(granted -> granted);
+    }
+
     @Override
     public Flux<String> effectivePermissions(Tenant tenant, String principalType, String principalId,
                                              String resourceType, String resourceId) {
@@ -95,8 +117,7 @@ public abstract class AbstractRbacService implements RbacService {
         if (!PRINCIPAL_TYPE_USER.equals(principalType)) {
             return own.distinct();
         }
-        return own.concatWith(groupsReadInFull(tenant, principalId)
-                        .concatMap(groupId -> assignedPermissions(tenant, PRINCIPAL_TYPE_GROUP, groupId, resourceType, resourceId)))
+        return own.concatWith(permissionsThroughGroups(tenant, principalId, resourceType, resourceId))
                 .distinct();
     }
 
@@ -301,9 +322,7 @@ public abstract class AbstractRbacService implements RbacService {
                                     .flatMap(direct -> direct || !PRINCIPAL_TYPE_USER.equals(principalType)
                                             ? Mono.just(direct)
                                             // R2.1: an assignment to the GROUP applies to its members.
-                                            : groupsReadInFull(tenant, principalId)
-                                                    .concatMap(groupId -> this.hasPermission(tenant, scope, PRINCIPAL_TYPE_GROUP, groupId))
-                                                    .any(granted -> granted))
+                                            : grantedThroughGroups(tenant, scope, principalId))
                                     .doOnNext(b -> {
                                 if (log.isTraceEnabled()) {
                                     if (b) {
@@ -341,7 +360,7 @@ public abstract class AbstractRbacService implements RbacService {
                                                    String principalType, String principalId) {
         Flux<ResourceGrant> own = grantsOf(tenant, principalType, principalId, resourceType);
         Flux<ResourceGrant> inherited = PRINCIPAL_TYPE_USER.equals(principalType)
-                ? groupsReadInFull(tenant, principalId).concatMap(group -> grantsOf(tenant, PRINCIPAL_TYPE_GROUP, group, resourceType))
+                ? grantsThroughGroups(tenant, principalId, resourceType)
                 : Flux.empty();
         return own.concatWith(inherited)
                 .filter(grant -> checkPermissions(permission, List.of(grant.permission())))
