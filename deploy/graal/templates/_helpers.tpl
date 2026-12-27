@@ -439,20 +439,24 @@ against 3 s warm — act 5 of the demo came out red.
 {{/*
 S3 credentials of the MLflow server: an account DEDICATED to the artifacts bucket, read from the
 vault (Infisical /app) under the names of `mlflow.artifacts.accessKeyKey` / `secretKeyKey`,
-and set under the names boto3 reads. No `optional`: without them, not a single artifact gets
-written; the `preflight-secrets` guard of the MLflow pod names them when it stops.
+and set under the names boto3 reads. Required by the server: without them, not a single artifact
+gets written. `optional` for the `preflight-secrets` guard of its pod: otherwise the kubelet holds
+the pod before the guard runs, and nothing names the missing key.
+
+  {{ include "graal.mlflowS3Env" (dict "ctx" . "optional" true) }}
 */}}
 {{- define "graal.mlflowS3Env" -}}
-- name: AWS_ACCESS_KEY_ID
+{{- $names := dict "AWS_ACCESS_KEY_ID" .ctx.Values.mlflow.artifacts.accessKeyKey "AWS_SECRET_ACCESS_KEY" .ctx.Values.mlflow.artifacts.secretKeyKey -}}
+{{- range $name, $key := $names }}
+- name: {{ $name }}
   valueFrom:
     secretKeyRef:
-      name: {{ include "graal.appSecretsName" . }}
-      key: {{ .Values.mlflow.artifacts.accessKeyKey }}
-- name: AWS_SECRET_ACCESS_KEY
-  valueFrom:
-    secretKeyRef:
-      name: {{ include "graal.appSecretsName" . }}
-      key: {{ .Values.mlflow.artifacts.secretKeyKey }}
+      name: {{ include "graal.appSecretsName" $.ctx }}
+      key: {{ $key }}
+      {{- if $.optional }}
+      optional: true
+      {{- end }}
+{{- end }}
 {{- end -}}
 
 {{/*

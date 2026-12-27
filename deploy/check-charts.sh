@@ -1058,6 +1058,9 @@ for d in yaml.safe_load_all(sys.stdin):
         given = [e["name"] for e in c.get("env") or []]
         if sorted(given) != sorted(keys):
             sys.exit(f"{pod}: the guard checks {sorted(keys)} and receives {sorted(given)}")
+        held = [e["name"] for e in c["env"] if not e["valueFrom"]["secretKeyRef"].get("optional")]
+        if held:
+            sys.exit(f"{pod}: a Secret without {held} keeps the guard from running, and nothing names them")
         def run(env):
             r = subprocess.run(["/bin/sh", "-c", script], env={"PATH": "/usr/bin:/bin", **env}, capture_output=True, text=True)
             if "value-of-" in r.stdout + r.stderr:

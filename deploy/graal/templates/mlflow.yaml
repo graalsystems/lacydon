@@ -82,7 +82,7 @@ spec:
               fi
               echo "preflight: MLflow S3 credentials present."
           env:
-            {{- include "graal.mlflowS3Env" . | nindent 12 }}
+            {{- include "graal.mlflowS3Env" (dict "ctx" . "optional" true) | trim | nindent 12 }}
           resources:
             requests: { cpu: 10m, memory: 16Mi }
             limits: { cpu: 100m, memory: 64Mi }
@@ -122,7 +122,7 @@ spec:
             - name: AWS_DEFAULT_REGION
               value: {{ . | quote }}
             {{- end }}
-            {{- include "graal.mlflowS3Env" . | nindent 12 }}
+            {{- include "graal.mlflowS3Env" (dict "ctx" .) | trim | nindent 12 }}
             - name: MLFLOW_PORT
               value: {{ .Values.mlflow.port | quote }}
             # Concurrency bounded on the container LIMIT, not on the node's cores.
