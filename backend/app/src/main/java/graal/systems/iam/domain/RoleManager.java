@@ -476,19 +476,45 @@ public class RoleManager implements RoleManagerInputPort {
     @Transactional(readOnly = true)
     @Override
     public Flux<RoleAndAssignment> findRolesAssignedForUser(Tenant tenant, User user) {
-        return this.roleRepositoryAdapter.findRolesAssignedForUser(tenant, user);
+        return ifOwnOrAdministrator(tenant, isSelf("user", user.getId()),
+                this.roleRepositoryAdapter.findRolesAssignedForUser(tenant, user));
     }
 
     @Transactional(readOnly = true)
     @Override
     public Flux<RoleAndAssignment> findRolesAssignedForIdentity(Tenant tenant, Identity identity) {
-        return this.roleRepositoryAdapter.findRolesAssignedForIdentity(tenant, identity);
+        return ifOwnOrAdministrator(tenant, isSelf(AbstractRbacService.PRINCIPAL_TYPE_CLIENT, identity.getId()),
+                this.roleRepositoryAdapter.findRolesAssignedForIdentity(tenant, identity));
     }
 
     @Transactional(readOnly = true)
     @Override
     public Flux<RoleAndAssignment> findRolesAssignedForGroup(Tenant tenant, Group group) {
-        return this.roleRepositoryAdapter.findRolesAssignedForGroup(tenant, group);
+        return ifOwnOrAdministrator(tenant, isMemberOf(tenant, group),
+                this.roleRepositoryAdapter.findRolesAssignedForGroup(tenant, group));
+    }
+
+    /**
+     * What a principal holds is told to that principal (what a group holds, to its members) and to /tenant/admin: to
+     * be allowed to read the record of an account is not to be told its rights. Whoever may share a resource reads who
+     * holds what on it with GET /assignments. A refusal, not a shorter list: nobody could tell it from a full one.
+     */
+    private Flux<RoleAndAssignment> ifOwnOrAdministrator(Tenant tenant, Mono<Boolean> own, Flux<RoleAndAssignment> held) {
+        return own.flatMapMany(mine -> mine ? held
+                : this.rbacService.doIfPermission(tenant, CommonActions.TENANT, tenant.getId(), CommonActions.TENANT_ADMIN, held));
+    }
+
+    /** Is the caller a user who belongs to the group? */
+    private Mono<Boolean> isMemberOf(Tenant tenant, Group group) {
+        return ReactiveSecurityContextHolder.getContext()
+                .map(SecurityContext::getAuthentication)
+                .filter(a -> a instanceof InternalAuthentication internal && AuthenticationType.USER.equals(internal.getType())
+                        && internal.getUser() != null && internal.getUser().getId() != null)
+                .flatMap(a -> this.roleRepositoryAdapter.findGroupIdsForUser(tenant, ((InternalAuthentication) a).getUser().getId())
+                        // Read in full: the cursor is closed before the roles are read on the same connection.
+                        .collectList()
+                        .map(groups -> groups.contains(group.getId())))
+                .defaultIfEmpty(false);
     }
 
     @Transactional(readOnly = true)

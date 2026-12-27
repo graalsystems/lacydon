@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * {@code GET /permissions}: one reads one's own permissions; those of another principal are read by whoever may see the
  * assignments of the resource ({@code /tenant/admin} or {@code /<type>/grant}, the rule of {@code GET /assignments}).
+ * {@code GET /users|groups|identities/{id}/roles}: one's own, those of one's groups, or {@code /tenant/admin}.
  */
 class PrincipalPermissionsReadContextTest extends FullContextTest {
 
@@ -36,6 +37,23 @@ class PrincipalPermissionsReadContextTest extends FullContextTest {
         user("pp-owner", "0000-0000-0000-0004", "project", "pp-project");
         user("pp-reader", "0000-0000-0000-0007", "project", "pp-project");
         user("pp-nobody", null, null, null);
+        // Tenant Member reads the record of every account, group and identity of the tenant.
+        user("pp-member", "0000-0000-0000-0003", "tenant", TENANT);
+        user("pp-grouped", "0000-0000-0000-0003", "tenant", TENANT);
+        FullContext.sql(
+                "insert into s_iam.\"group\"(id, tenant_id, name, created, updated, locked) values "
+                        + "('pp-group', '" + TENANT + "', 'pp-group', now(), now(), false) on conflict do nothing",
+                "insert into s_iam.group_member(tenant_id, group_id, user_id, created) values "
+                        + "('" + TENANT + "', 'pp-group', 'pp-grouped', now()) on conflict do nothing",
+                "insert into s_iam.identity(id, tenant_id, type, name, description, secret, created, updated, labels, metadata, locked) values "
+                        + "('pp-robot', '" + TENANT + "', 'internal', 'robot', 'r', 'x', now(), now(), '{}', '{}', false), "
+                        + "('pp-other-robot', '" + TENANT + "', 'internal', 'other robot', 'r', 'x', now(), now(), '{}', '{}', false) "
+                        + "on conflict do nothing",
+                "insert into s_iam.role_assignment(id, tenant_id, role_id, principal_id, principal_type, resource_id, resource_type, created, updated) values "
+                        + "('ra-pp-group', '" + TENANT + "', '0000-0000-0000-0007', 'pp-group', 'group', 'pp-project', 'project', now(), now()), "
+                        + "('ra-pp-robot', '" + TENANT + "', '0000-0000-0000-0003', 'pp-robot', 'client', '" + TENANT + "', 'tenant', now(), now()), "
+                        + "('ra-pp-other-robot', '" + TENANT + "', '0000-0000-0000-0007', 'pp-other-robot', 'client', 'pp-project', 'project', now(), now()) "
+                        + "on conflict do nothing");
     }
 
     private static void user(String id, String role, String type, String resource) {
@@ -90,5 +108,48 @@ class PrincipalPermissionsReadContextTest extends FullContextTest {
         String machine = FullContext.clientToken(REALM, "pp-robot");
         assertThat(read(machine, "client", "pp-robot", "tenant", TENANT).getStatus().value()).isEqualTo(200);
         assertThat(read(machine, "user", "pp-admin", "tenant", TENANT).getStatus().value()).isEqualTo(403);
+    }
+
+    private EntityExchangeResult<String> read(String token, String path) {
+        return this.client.get().uri("/api/v1" + path).accept(MediaType.ALL)
+                .header("X-Tenant", TENANT).header("Authorization", "Bearer " + token)
+                .exchange().expectBody(String.class).returnResult();
+    }
+
+    private void refused(String token, String path) {
+        EntityExchangeResult<String> response = read(token, path);
+        assertThat(response.getStatus().value()).as("%s: %s", path, response.getResponseBody()).isEqualTo(403);
+    }
+
+    private void tells(String token, String path, String assignment) {
+        EntityExchangeResult<String> response = read(token, path);
+        assertThat(response.getStatus().value()).as("%s: %s", path, response.getResponseBody()).isEqualTo(200);
+        assertThat(response.getResponseBody()).as(path).contains("\"" + assignment + "\"");
+    }
+
+    @Test
+    @DisplayName("whoever reads the record of an account, a group or an identity is not told its roles")
+    void theRolesOfOthersAreRefused() {
+        for (String[] principal : new String[][]{{"/users/pp-owner", "ra-pp-owner"}, {"/groups/pp-group", "ra-pp-group"},
+                {"/identities/pp-other-robot", "ra-pp-other-robot"}}) {
+            assertThat(read(as("pp-member"), principal[0]).getStatus().value()).as(principal[0]).isEqualTo(200);
+            refused(as("pp-member"), principal[0] + "/roles");
+            tells(as("pp-admin"), principal[0] + "/roles", principal[1]);
+        }
+        // whoever may share the project is told of it by resource, not by account
+        refused(as("pp-owner"), "/users/pp-reader/roles");
+    }
+
+    @Test
+    @DisplayName("one reads one's own roles, and those of one's groups")
+    void ownRoles() {
+        tells(as("pp-member"), "/users/pp-member/roles", "ra-pp-member");
+        tells(as("pp-reader"), "/me/roles", "ra-pp-reader");
+        assertThat(read(as("pp-nobody"), "/me/roles").getStatus().value()).isEqualTo(200);
+        tells(as("pp-grouped"), "/groups/pp-group/roles", "ra-pp-group");
+        String machine = FullContext.clientToken(REALM, "pp-robot");
+        tells(machine, "/identities/pp-robot/roles", "ra-pp-robot");
+        refused(machine, "/identities/pp-other-robot/roles");
+        refused(machine, "/users/pp-owner/roles");
     }
 }
