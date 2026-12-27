@@ -206,9 +206,6 @@ public enum StandardErrorCodes {
     BUCKET_INVALID("BUCKET_INVALID", "Bucket invalid: %s"),
     BUCKET_STORAGE_REFUSED("BUCKET_STORAGE_REFUSED", "The storage service refused the request: %s"),
     EXPERIMENT_RUN_NOT_FOUND("EXPERIMENT_RUN_NOT_FOUND", "Experiment run %s doesn't exist"),
-    IMAGE_NOT_FOUND("IMAGE_NOT_FOUND", "Image %s doesn't exist"),
-    IMAGE_PROTECTED_OR_NOT_FOUND("IMAGE_PROTECTED", "Image %s is not accessible. Verify your credentials and the name of the image"),
-    IMAGE_INVALID_CREDENTIALS("IMAGE_INVALID_CREDENTIALS", "Verify your credentials"),
     // feat/social (2026-10-06): activities, comments, reactions, follows.
     RESOURCE_NOT_FOUND("RESOURCE_NOT_FOUND", "The %s %s doesn't exist"),
     ACTIVITY_NOT_FOUND("ACTIVITY_NOT_FOUND", "Activity %s doesn't exist"),

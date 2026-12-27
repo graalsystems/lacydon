@@ -6826,15 +6826,6 @@
       ]
     },
     {
-      "type": "graal.systems.system.scheduler.k8s.ImageCheckingRunEnricher",
-      "methods": [
-        {
-          "name": "init",
-          "parameterTypes": []
-        }
-      ]
-    },
-    {
       "type": "graal.systems.system.scheduler.k8s.KafkaMirrorSources"
     },
     {

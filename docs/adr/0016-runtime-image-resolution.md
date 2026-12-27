@@ -80,8 +80,8 @@ tags (`python:3.11`, `spark-py:3.5.9`, `toolbox:3.21`, `jupyter:2026-09-21`,
 - The **provenance** of the images on the platform (Harbor `graal-runtime`, infra PR #704);
 - the images of **workspaces** (`jupyter`, `code-server`) and of Argo **workflows**:
   same principles, to be wired when their adapters are taken up again (S7/S8);
-- checking that an image exists before the run (`ImageCheckingRunEnricher` only looks at
-  `DockerOptions`): on k3d, an absent image shows as `ErrImagePull` on the pod, not at the API.
+- checking that an image exists before the run: on k3d, an absent image shows as `ErrImagePull` on the
+  pod, not at the API.
 
 ## Update of 2026-09-28 — GPU variants
 
