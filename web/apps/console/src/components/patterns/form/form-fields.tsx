@@ -364,11 +364,21 @@ function FileImport({
   );
 }
 
+/** `base64`, `openssl` or `xxd` cut one long value in lines of equal width: those breaks mean nothing. */
+function isOneValueCut(lines: string[]): boolean {
+  const width = lines[0]?.length ?? 0;
+  return (
+    width >= 60 &&
+    lines.every((line, index) => (index < lines.length - 1 ? line.length === width : line.length <= width)) &&
+    /^[A-Za-z0-9+/]+={0,2}$/u.test(lines.join(''))
+  );
+}
+
 /** Line ends of any system become `\n`; one line copied with its line end stays one line. */
 function secretText(content: string): string {
   const unix = content.replace(/\r\n?/gu, '\n');
-  const trimmed = unix.replace(/\n+$/u, '');
-  return trimmed.includes('\n') ? unix : trimmed;
+  const lines = unix.replace(/\n+$/u, '').split('\n');
+  return lines.length === 1 || isOneValueCut(lines) ? lines.join('') : unix;
 }
 
 /**
@@ -447,6 +457,9 @@ function MultilineSecretControl({
           aria-describedby={[common['aria-describedby'], linesId].filter(Boolean).join(' ')}
           autoComplete="off"
           autoCapitalize="off"
+          // As a password field does.
+          onCopy={(event) => event.preventDefault()}
+          onCut={(event) => event.preventDefault()}
           className="field-sizing-fixed h-32 resize-y font-mono text-xs [-webkit-text-security:disc] md:text-xs"
         />
       ) : (

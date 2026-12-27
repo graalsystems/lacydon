@@ -77,6 +77,8 @@ describe('secret field of several lines', () => {
     expect(document.activeElement).toBe(area);
     expect(area.value).toBe(PEM);
     expect(area.className).toContain('[-webkit-text-security:disc]');
+    expect(fireEvent.copy(area)).toBe(false);
+    expect(fireEvent.cut(area)).toBe(false);
     expect(area.getAttribute('autocomplete')).toBe('off');
     expect(area.getAttribute('spellcheck')).toBe('false');
     expect(screen.getByText('4 lines')).toBeTruthy();
@@ -92,6 +94,29 @@ describe('secret field of several lines', () => {
     expect(control().value).toBe('dummy-value');
     expect(clearText()).not.toContain('dummy-value');
     expect(await sent(onCreate)).toBe('dummy-value');
+  });
+
+  it.each([
+    ['base64', 76, 'x'.repeat(170) + '=='],
+    ['openssl', 64, 'x'.repeat(128)],
+    ['xxd', 60, 'f'.repeat(64)],
+  ])('takes a value that %s cut in lines as the one line it is', async (_, width, whole) => {
+    const { onCreate } = mount();
+    paste(`${whole.match(new RegExp(`.{1,${width}}`, 'gu'))?.join('\n')}\n`);
+    expect(control().tagName).toBe('INPUT');
+    expect(await sent(onCreate)).toBe(whole);
+  });
+
+  it.each([
+    ['short lines', 'xxxxxxxx\nxxxxxxxx'],
+    ['lines of unequal width', `${'x'.repeat(76)}\n${'x'.repeat(70)}\nxx`],
+    ['a last line longer than the others', `${'x'.repeat(64)}\n${'x'.repeat(70)}`],
+    ['words', `${'word '.repeat(13)}\nend`],
+  ])('keeps the line breaks of %s', async (_, several) => {
+    const { onCreate } = mount();
+    paste(several);
+    expect(control().tagName).toBe('TEXTAREA');
+    expect(await sent(onCreate)).toBe(several);
   });
 
   it('leaves a paste without line break, and typing, to the browser', async () => {
