@@ -507,23 +507,12 @@ public class TriggerManager implements TriggerManagerInputPort {
                                 .thenReturn(new TriggerEvent(trigger.getId(), eventKey, tenantId, TriggerEvent.FIRED, runId, null, now));
                     })
                     .onErrorResume(e -> {
-                        String detail = launchFailure(e);
+                        String detail = LaunchFailures.message(e);
                         log.warn("trigger {}: {} without a run", trigger.getId(), eventKey, e);
                         return this.triggers.markEvent(trigger.getId(), eventKey, TriggerEvent.FAILED, null, detail, this.instantFactory.now())
                                 .thenReturn(new TriggerEvent(trigger.getId(), eventKey, tenantId, TriggerEvent.FAILED, null, detail, now));
                     });
         });
-    }
-
-    /**
-     * What the owner of the trigger reads of a failed launch: the message of an error the API wrote. Any other one may
-     * carry an internal address or a piece of SQL: it stays in the log, under the trigger and the event.
-     */
-    private static String launchFailure(Throwable error) {
-        if (error instanceof InternalException || error instanceof graal.systems.core.FeatureDisabledException) {
-            return StringUtils.abbreviate(error.getMessage(), 500);
-        }
-        return "The launch failed for a reason internal to the platform";
     }
 
     @Override

@@ -288,6 +288,7 @@ class WorkflowEngineTaskTypesTest {
         tick(engine);
         assertThat(jobsLances()).isEmpty();
         assertThat(this.store.runs.get("wr-root")).isEqualTo("failed");
+        assertThat(runStep("wr-root", "verif").error()).contains(jobId + " is not the managed job of this script step");
         assertThat(user.getScope()).isEqualTo("user");
     }
 

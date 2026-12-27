@@ -15,6 +15,7 @@ import graal.systems.jdbc.cluster.ReplicaBus;
 import graal.systems.system.ApprovalTask;
 import graal.systems.system.ConditionTask;
 import graal.systems.system.WaitTask;
+import graal.systems.system.domain.LaunchFailures;
 import graal.systems.system.domain.WorkflowTemplate;
 import graal.systems.system.scheduler.planning.steps.StepCall;
 import graal.systems.system.scheduler.planning.steps.StepExecutor;
@@ -609,7 +610,10 @@ public class WorkflowEngine implements SmartLifecycle {
                                 return Mono.defer(() -> started ? executor.poll(call) : executor.start(call));
                             })
                             .timeout(callTimeout)
-                            .onErrorResume(e -> Mono.just(new StepResult.Failed(reason(e), null)))
+                            .onErrorResume(e -> {
+                                log.warn("workflow run {}: step '{}' attempt {} failed", step.workflowRunId(), step.taskName(), step.attempt(), e);
+                                return Mono.just(new StepResult.Failed(reason(e), null));
+                            })
                             .flatMap(result -> apply(tenant, workflow, task, step, state, result, this.instantFactory.now()));
                 })
                 .doFinally(signal -> {
@@ -635,8 +639,12 @@ public class WorkflowEngine implements SmartLifecycle {
         if (e instanceof java.net.http.HttpTimeoutException) {
             return "timeout: the destination did not answer in time";
         }
-        String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
-        return message.length() > 2000 ? message.substring(0, 2000) : message;
+        // What the step refused itself, or what the network said of the destination the step names.
+        if (e instanceof IllegalArgumentException || e instanceof java.io.IOException) {
+            String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            return message.length() > 2000 ? message.substring(0, 2000) : message;
+        }
+        return LaunchFailures.message(e);
     }
 
     /** What a call decided: end (success, failure, skip) or wait, with its state and its next poll. */
@@ -1198,7 +1206,7 @@ public class WorkflowEngine implements SmartLifecycle {
                         // Last guardrail before a launch as system: the job is still that of the workflow's
                         // project. The launcher's permissions were checked at launch (checkTasks).
                         .filter(job -> job.getProjectId() != null && job.getProjectId().equals(run.getProjectId()))
-                        .switchIfEmpty(Mono.error(() -> new IllegalStateException("job " + jobId + " outside project " + run.getProjectId())))
+                        .switchIfEmpty(Mono.error(() -> new LaunchFailures.Refusal("job " + jobId + " outside project " + run.getProjectId())))
                         .flatMap(job -> this.jobManager.createRunForJob(tenant, jobId, stepRun(run, task, instance.name(), attempt, parameters)))
                         .flatMap(created -> this.steps.markRunning(run.getId(), instance.name(), attempt, created.getId(), this.instantFactory.now())
                                 .then(event(tenant, new RunningWorkflowRun(tenant.getId(), workflow.getId(), run.getId(), null, null), "step",
@@ -1215,10 +1223,10 @@ public class WorkflowEngine implements SmartLifecycle {
     }
 
     private Mono<Void> failLaunch(WorkflowRun run, String name, int attempt, Throwable e) {
-        log.warn("workflow run {}: step '{}' attempt {} not launched: {}", run.getId(), name, attempt, e.toString());
+        log.warn("workflow run {}: step '{}' attempt {} not launched", run.getId(), name, attempt, e);
         countStep("launch_failed");
         return this.steps.markFinished(run.getId(), name, attempt, WorkflowRunStep.FAILED,
-                String.valueOf(e.getMessage()), this.instantFactory.now());
+                LaunchFailures.message(e), this.instantFactory.now());
     }
 
     /** The parent workflows of a run (read from its metadata), from the highest to the closest. */
@@ -1243,13 +1251,13 @@ public class WorkflowEngine implements SmartLifecycle {
                         // Same guardrails as a job: the sub-workflow belongs to the run's project; never a cycle,
                         // never deeper than MAX_NESTING. The launcher's permissions are checked at launch.
                         .filter(sub -> sub.getProjectId() != null && sub.getProjectId().equals(run.getProjectId()))
-                        .switchIfEmpty(Mono.error(() -> new IllegalStateException("workflow " + task.getRef() + " outside project " + run.getProjectId())))
+                        .switchIfEmpty(Mono.error(() -> new LaunchFailures.Refusal("workflow " + task.getRef() + " outside project " + run.getProjectId())))
                         .flatMap(sub -> {
                             if (chain.contains(sub.getId())) {
-                                return Mono.error(new IllegalStateException("cycle: " + String.join(" -> ", chain) + " -> " + sub.getId()));
+                                return Mono.error(new LaunchFailures.Refusal("cycle: " + String.join(" -> ", chain) + " -> " + sub.getId()));
                             }
                             if (chain.size() > WorkflowDag.MAX_NESTING) {
-                                return Mono.error(new IllegalStateException("sub-workflows nested more than " + WorkflowDag.MAX_NESTING + " levels deep"));
+                                return Mono.error(new LaunchFailures.Refusal("sub-workflows nested more than " + WorkflowDag.MAX_NESTING + " levels deep"));
                             }
                             WorkflowDag.of(sub); // an invalid graph fails here, not in the child run
                             WorkflowRun child = childRun(run, sub, task, instance.name(), attempt, chain, parameters, this.instantFactory.now());

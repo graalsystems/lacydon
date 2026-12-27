@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package graal.systems.system.scheduler.planning;
 
+import graal.systems.core.InternalException;
 import graal.systems.core.Tenant;
 import graal.systems.jdbc.cluster.LeaderElection;
 import graal.systems.jdbc.cluster.LocalReplicaBus;
@@ -10,6 +11,7 @@ import graal.systems.system.JobRun;
 import graal.systems.system.JobTask;
 import graal.systems.system.RunAttempt;
 import graal.systems.system.RunningWorkflowRun;
+import graal.systems.system.StandardErrorCodes;
 import graal.systems.system.Workflow;
 import graal.systems.system.WorkflowRun;
 import graal.systems.system.WorkflowRunStep;
@@ -37,6 +39,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import static graal.systems.system.domain.WorkflowDagTest.job;
 import static graal.systems.system.domain.WorkflowDagTest.workflow;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 
@@ -322,6 +325,28 @@ class WorkflowEngineTest {
         tick(engine);
         assertThat(jobsLances()).isEmpty();
         assertThat(this.store.runs.get("wr-1")).isEqualTo("failed");
+    }
+
+    @Test
+    @DisplayName("a step that could not start says why when the API wrote the reason, and hides any other failure")
+    void launchFailureMessage() {
+        given(workflow(job("raw"), job("silent"), job("refused"), job("elsewhere")));
+        InternalException refusal = StandardErrorCodes.MISSING_PARAMETER.wrapAsException("infrastructure_id");
+        Mockito.when(this.jobs.createRunForJob(any(), Mockito.eq("job-raw"), any()))
+                .thenReturn(Mono.error(new IllegalStateException("Connection refused: db.internal/10.0.0.7:5432")));
+        Mockito.when(this.jobs.createRunForJob(any(), Mockito.eq("job-silent"), any()))
+                .thenReturn(Mono.error(new NullPointerException()));
+        Mockito.when(this.jobs.createRunForJob(any(), Mockito.eq("job-refused"), any())).thenReturn(Mono.error(refusal));
+
+        tick(engine());
+
+        assertThat(this.store.steps.values())
+                .extracting(WorkflowRunStep::taskName, WorkflowRunStep::error)
+                .containsExactlyInAnyOrder(
+                        tuple("raw", "The launch failed for a reason internal to the platform"),
+                        tuple("silent", "The launch failed for a reason internal to the platform"),
+                        tuple("refused", refusal.getMessage()),
+                        tuple("elsewhere", "job job-elsewhere outside project project-1"));
     }
 
     @Test

@@ -30,6 +30,9 @@ import graal.systems.system.scheduler.planning.steps.StepResult;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mockito;
 import reactor.core.publisher.Mono;
 
@@ -41,6 +44,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 
 import static graal.systems.system.domain.WorkflowDagTest.job;
 import static graal.systems.system.domain.WorkflowDagTest.workflow;
@@ -174,6 +178,8 @@ class WorkflowEngineStepsTest {
     /** The fake executor of the http steps: its responses, in the order of the calls. */
     private final java.util.Deque<StepResult> answers = new java.util.concurrent.ConcurrentLinkedDeque<>();
     private final List<StepCall> calls = new CopyOnWriteArrayList<>();
+    /** What its next call throws instead of answering. */
+    private final AtomicReference<Throwable> thrown = new AtomicReference<>();
 
     private WorkflowEngine engine() {
         WorkflowEngine engine = new WorkflowEngine(this.store, this.workflows, this.tenants, this.jobs, this.events, LeaderElection.ALWAYS,
@@ -189,6 +195,10 @@ class WorkflowEngineStepsTest {
             @Override
             public Mono<StepResult> start(StepCall call) {
                 WorkflowEngineStepsTest.this.calls.add(call);
+                Throwable failure = WorkflowEngineStepsTest.this.thrown.getAndSet(null);
+                if (failure != null) {
+                    return Mono.error(failure);
+                }
                 StepResult next = WorkflowEngineStepsTest.this.answers.poll();
                 return next == null ? Mono.just(new StepResult.Done(Map.of("path", String.valueOf(call.render(((HttpTask) call.task()).getPath()))), null))
                         : Mono.just(next);
@@ -314,6 +324,34 @@ class WorkflowEngineStepsTest {
         assertThat(this.calls.get(1).state()).containsEntry("ticket", "T-1").containsEntry("started", true);
         tick(engine);
         assertThat(this.store.runs.get(run)).isEqualTo("complete");
+    }
+
+    @ParameterizedTest(name = "{0} -> {1}")
+    @MethodSource
+    @DisplayName("a call that throws: the step shows a refusal or what the network said, never the internals of the platform")
+    void aCallThatThrows(Throwable failure, String shown) {
+        declare("wf-1", workflow(http("check", "/status")));
+        String run = start("wf-1");
+        this.thrown.set(failure);
+
+        tick(engine());
+
+        assertThat(runStep(run, "check").status()).isEqualTo(WorkflowRunStep.FAILED);
+        assertThat(runStep(run, "check").error()).isEqualTo(shown);
+    }
+
+    static Stream<Arguments> aCallThatThrows() {
+        String internal = "The launch failed for a reason internal to the platform";
+        return Stream.of(
+                Arguments.of(new IllegalStateException("connection to 10.0.0.7:5432 refused"), internal),
+                Arguments.of(new org.springframework.dao.DataIntegrityViolationException("insert into s_system.workflow_run_step"), internal),
+                Arguments.of(new NullPointerException("Cannot invoke \"graal.systems.system.Job.getId()\""), internal),
+                Arguments.of(new IllegalArgumentException("destination refused: host is not allowed"), "destination refused: host is not allowed"),
+                Arguments.of(new java.net.UnknownHostException("api.example.org"), "api.example.org"),
+                Arguments.of(new java.io.EOFException(), "EOFException"),
+                Arguments.of(new java.net.ConnectException("10.0.0.7:443"), "unreachable: ConnectException"),
+                Arguments.of(new graal.systems.core.FeatureDisabledException("connections"),
+                        new graal.systems.core.FeatureDisabledException("connections").getMessage()));
     }
 
     @Test

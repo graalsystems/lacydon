@@ -125,7 +125,8 @@ public class LowCodePreviewManager implements LowCodePreviewManagerInputPort {
                                                 // The launch refused (permission, quota, secret, validation): the preview says so
                                                 // AND the caller receives the explicit error.
                                                 preview.setStatus("failed");
-                                                preview.setError(e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+                                                preview.setError(LaunchFailures.message(e));
+                                                log.warn("preview {} of job {} not launched", preview.getId(), jobId, e);
                                                 preview.setUpdated(this.instantFactory.now());
                                                 return this.repository.update(tenant, preview).then(Mono.error(e));
                                             });

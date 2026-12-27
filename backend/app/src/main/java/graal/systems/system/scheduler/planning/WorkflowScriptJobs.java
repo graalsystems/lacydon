@@ -11,6 +11,7 @@ import graal.systems.system.ScriptTask;
 import graal.systems.system.Task;
 import graal.systems.system.Workflow;
 import graal.systems.system.adapter.JobRepositoryAdapter;
+import graal.systems.system.domain.LaunchFailures;
 import lombok.extern.slf4j.Slf4j;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -129,7 +130,7 @@ final class WorkflowScriptJobs {
         // does not happen — but we do not launch as system what we did not write ourselves.
         if (!SCOPE.equals(existing.getScope()) || existing.getProjectId() == null
                 || !existing.getProjectId().equals(wanted.getProjectId())) {
-            return Mono.error(new IllegalStateException("job " + existing.getId() + " is not the managed job of this script step"));
+            return Mono.error(new LaunchFailures.Refusal("job " + existing.getId() + " is not the managed job of this script step"));
         }
         existing.setName(wanted.getName());
         existing.setDescription(wanted.getDescription());
