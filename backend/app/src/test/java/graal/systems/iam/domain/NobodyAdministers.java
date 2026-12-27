@@ -10,7 +10,6 @@ package graal.systems.iam.domain;
  */
 
 import graal.systems.core.Tenant;
-import graal.systems.iam.adapter.RoleRepositoryAdapter;
 import graal.systems.security.rbac.RbacService;
 import graal.systems.security.rbac.Scope;
 import org.mockito.Mockito;
@@ -28,8 +27,7 @@ final class NobodyAdministers {
 
     static TenantAdministrators of(RbacService rbac) {
         Mockito.when(rbac.hasPermission(any(Tenant.class), any(Scope.class), anyString(), anyString())).thenReturn(Mono.just(false));
-        RoleRepositoryAdapter roles = Mockito.mock(RoleRepositoryAdapter.class);
-        Mockito.when(roles.findGroupIdsForUser(any(), anyString())).thenReturn(Flux.empty());
-        return new TenantAdministrators(rbac, roles);
+        Mockito.when(rbac.groupsOfUser(any(), anyString())).thenReturn(Flux.empty());
+        return new TenantAdministrators(rbac);
     }
 }

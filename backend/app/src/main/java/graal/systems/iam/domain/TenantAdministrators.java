@@ -12,7 +12,6 @@ package graal.systems.iam.domain;
 import graal.systems.core.ForbiddenException;
 import graal.systems.core.Tenant;
 import graal.systems.iam.StandardErrorCodes;
-import graal.systems.iam.adapter.RoleRepositoryAdapter;
 import graal.systems.security.rbac.AbstractRbacService;
 import graal.systems.security.rbac.CommonActions;
 import graal.systems.security.rbac.RbacService;
@@ -20,7 +19,6 @@ import graal.systems.security.rbac.Scope;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
-import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /**
@@ -33,21 +31,20 @@ import reactor.core.publisher.Mono;
 public class TenantAdministrators {
 
     private final RbacService rbacService;
-    private final RoleRepositoryAdapter roleRepositoryAdapter;
 
     /** {@code action} on this user, refused if they administer the tenant (directly or by a group) and not the caller. */
     public <T> Mono<T> protectUser(Tenant tenant, String userId, Mono<T> action) {
         Mono<Boolean> administers = holds(tenant, AbstractRbacService.PRINCIPAL_TYPE_USER, userId)
                 .flatMap(direct -> direct ? Mono.just(true)
-                        : Flux.defer(() -> this.roleRepositoryAdapter.findGroupIdsForUser(tenant, userId))
+                        : this.rbacService.groupsOfUser(tenant, userId)
                         .concatMap(group -> holds(tenant, AbstractRbacService.PRINCIPAL_TYPE_GROUP, group))
                         .any(held -> held));
         return protect(tenant, administers, action);
     }
 
-    /** The same for a service identity, whose assignments are those of its client. */
-    public <T> Mono<T> protectIdentity(Tenant tenant, String identityId, Mono<T> action) {
-        return protect(tenant, holds(tenant, AbstractRbacService.PRINCIPAL_TYPE_CLIENT, identityId), action);
+    /** The same for a service identity or an application, whose assignments are those of its client. */
+    public <T> Mono<T> protectClient(Tenant tenant, String clientId, Mono<T> action) {
+        return protect(tenant, holds(tenant, AbstractRbacService.PRINCIPAL_TYPE_CLIENT, clientId), action);
     }
 
     /** The same for the membership and the deletion of a group: whoever joins it administers the tenant. */

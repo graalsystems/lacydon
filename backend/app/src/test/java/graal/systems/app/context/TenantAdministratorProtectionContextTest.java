@@ -16,6 +16,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.EntityExchangeResult;
 
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -30,6 +31,7 @@ class TenantAdministratorProtectionContextTest extends FullContextTest {
     static final String REALM = "ad-realm";
     static final MediaType USER = MediaType.parseMediaType("application/vnd.graal.systems.v1.user+json");
     static final MediaType IDENTITY = MediaType.parseMediaType("application/vnd.graal.systems.v1.identity+json");
+    static final MediaType APPLICATION = MediaType.parseMediaType("application/vnd.graal.systems.v1.application+json");
     static final MediaType PATCH = MediaType.parseMediaType("application/json-patch+json");
     static final String REFUSAL = "PRINCIPAL_ADMINISTERS_TENANT";
 
@@ -56,6 +58,15 @@ class TenantAdministratorProtectionContextTest extends FullContextTest {
         identity("robot-admin");
         assign("robot-admin", "0000-0000-0000-0001", "client");
         identity("robot");
+        application("tool-admin");
+        assign("tool-admin", "0000-0000-0000-0001", "client");
+        application("tool");
+        user("janitor");
+        FullContext.sql("insert into s_iam.role(id, tenant_id, name, type, created, updated) values ('" + id("janitors") + "', '" + TENANT
+                        + "', '" + id("janitors") + "', 'custom', now(), now())",
+                "insert into s_iam.permission(id, role_id, permission) values ('" + id("janitors") + "', '" + id("janitors")
+                        + "', '/application/*')");
+        assign("janitor", id("janitors"), "user");
     }
 
     private String id(String name) {
@@ -64,7 +75,7 @@ class TenantAdministratorProtectionContextTest extends FullContextTest {
 
     private void user(String name) {
         FullContext.sql("insert into s_iam.\"user\"(id, tenant_id, remote_user_id, username, password, email, locked, created, updated) "
-                + "values ('" + id(name) + "', '" + TENANT + "', " + (name.equals("privileged") || name.equals("admin")
+                + "values ('" + id(name) + "', '" + TENANT + "', " + (Set.of("privileged", "admin", "janitor").contains(name)
                 ? "'sub-" + id(name) + "'" : "''") + ", '" + id(name) + "', '***************', '" + id(name)
                 + "@graal.test', false, now(), now())");
     }
@@ -73,6 +84,12 @@ class TenantAdministratorProtectionContextTest extends FullContextTest {
         FullContext.sql("insert into s_iam.identity(id, tenant_id, type, name, description, secret, created, updated, labels, "
                 + "metadata, locked) values ('" + id(name) + "', '" + TENANT + "', 'internal', '" + id(name)
                 + "', 'd', 'x', now(), now(), '{}', '{}', false)");
+    }
+
+    private void application(String name) {
+        FullContext.sql("insert into s_iam.application(id, tenant_id, user_id, remote_application_id, name, description, created, "
+                + "updated) values ('" + id(name) + "', '" + TENANT + "', '" + id("person") + "', '" + id(name) + "', '" + id(name)
+                + "', 'd', now(), now())");
     }
 
     private void assign(String principal, String role, String type) {
@@ -122,6 +139,18 @@ class TenantAdministratorProtectionContextTest extends FullContextTest {
         refused(call("privileged", HttpMethod.POST, "/identities/" + id("robot-admin") + "/secret", IDENTITY, null));
         refused(call("privileged", HttpMethod.DELETE, "/identities/" + id("robot-admin"), IDENTITY, null));
         assertThat(column("identity", "robot-admin", "description")).isEqualTo("d");
+    }
+
+    @Test
+    @DisplayName("who may delete applications does not delete one that administers the organization")
+    void applicationsAreProtected() {
+        refused(call("janitor", HttpMethod.DELETE, "/applications/" + id("tool-admin"), APPLICATION, null));
+        assertThat(column("application", "tool-admin", "description")).isEqualTo("d");
+        // the identity server of this test answers nothing: what matters is that no right is missing
+        assertThat(call("janitor", HttpMethod.DELETE, "/applications/" + id("tool"), APPLICATION, null).getStatus().value())
+                .isNotEqualTo(403);
+        assertThat(call("admin", HttpMethod.DELETE, "/applications/" + id("tool-admin"), APPLICATION, null).getStatus().value())
+                .isNotEqualTo(403);
     }
 
     @Test

@@ -147,7 +147,7 @@ public class IdentityManager implements IdentityManagerInputPort {
     public Mono<Identity> updateIdentity(Tenant tenant, Identity oldIdentity, Identity newIdentity) {
         // A PATCH goes through a JSON round trip of the OPENED identity: reseal before writing.
         return this.rbacService.doIfPermission(tenant, CommonActions.IDENTITY, oldIdentity.getId(), CommonActions.IDENTITY_EDIT,
-                this.administrators.protectIdentity(tenant, oldIdentity.getId(), Mono.defer(() -> this.localIdentityRepositoryAdapter
+                this.administrators.protectClient(tenant, oldIdentity.getId(), Mono.defer(() -> this.localIdentityRepositoryAdapter
                         .updateIdentity(tenant, sealed(tenant, newIdentity)).map(i -> open(tenant, i))))
         );
     }
@@ -177,7 +177,7 @@ public class IdentityManager implements IdentityManagerInputPort {
     public Mono<Identity> rotateIdentitySecret(Tenant tenant, String id) {
         return this.localIdentityRepositoryAdapter.findIdentityById(tenant, id)
                 .flatMap(identity -> this.rbacService.doIfPermission(tenant, CommonActions.IDENTITY, identity.getId(), CommonActions.IDENTITY_EDIT,
-                        this.administrators.protectIdentity(tenant, identity.getId(),
+                        this.administrators.protectClient(tenant, identity.getId(),
                                 Mono.defer(() -> this.remoteIdentityRegistryAdapter.regenerateSecret(tenant, identity)
                                         .flatMap(plaintext -> {
                                             identity.setSecret(plaintext);
@@ -235,7 +235,7 @@ public class IdentityManager implements IdentityManagerInputPort {
         // a job's identity (its Keycloak client included). /identity/delete on the identity.
         return this.localIdentityRepositoryAdapter.findIdentityById(tenant, id)
                 .flatMap(identity -> this.rbacService.doIfPermission(tenant, CommonActions.IDENTITY, identity.getId(), CommonActions.IDENTITY_DELETE,
-                        this.administrators.protectIdentity(tenant, identity.getId(), Mono.defer(() -> {
+                        this.administrators.protectClient(tenant, identity.getId(), Mono.defer(() -> {
                             if (identity.isLocked()) {
                                 return Mono.error(StandardErrorCodes.IDENTITY_LOCKED.wrapAsException(id));
                             }

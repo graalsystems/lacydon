@@ -40,6 +40,7 @@ public class ApplicationManager implements ApplicationManagerInputPort {
     private final LocalApplicationRepositoryAdapter localApplicationRepositoryAdapter;
     private final RemoteApplicationRegistryAdapter remoteApplicationRegistryAdapter;
     private final RbacService rbacService;
+    private final TenantAdministrators administrators;
 
     // SEC-10 (2026-10-06): no read reads back the Keycloak client secret any more. Every GET /applications
     // (list, by id, by name, by remote id) called `enrichApplicationFromRemoteData`, which fetched
@@ -148,7 +149,8 @@ public class ApplicationManager implements ApplicationManagerInputPort {
                                     .then(Mono.defer(() -> this.rbacService.forgetResource(tenant, CommonActions.APPLICATION, application.getId())))
                                     .thenReturn(application));
                             return owner ? delete
-                                    : this.rbacService.doIfPermission(tenant, CommonActions.APPLICATION, application.getId(), CommonActions.APPLICATION_DELETE, delete);
+                                    : this.rbacService.doIfPermission(tenant, CommonActions.APPLICATION, application.getId(), CommonActions.APPLICATION_DELETE,
+                                    this.administrators.protectClient(tenant, application.getId(), delete));
                         }));
     }
 }

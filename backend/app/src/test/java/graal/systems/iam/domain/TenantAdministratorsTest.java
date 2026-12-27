@@ -11,7 +11,6 @@ package graal.systems.iam.domain;
 
 import graal.systems.core.ForbiddenException;
 import graal.systems.core.Tenant;
-import graal.systems.iam.adapter.RoleRepositoryAdapter;
 import graal.systems.security.rbac.RbacService;
 import graal.systems.security.rbac.Scope;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,15 +28,14 @@ import static org.mockito.ArgumentMatchers.eq;
 class TenantAdministratorsTest {
 
     private final RbacService rbac = Mockito.mock(RbacService.class);
-    private final RoleRepositoryAdapter roles = Mockito.mock(RoleRepositoryAdapter.class);
-    private final TenantAdministrators administrators = new TenantAdministrators(this.rbac, this.roles);
+    private final TenantAdministrators administrators = new TenantAdministrators(this.rbac);
     private final Tenant tenant = new Tenant();
 
     @BeforeEach
     void setUp() {
         this.tenant.setId("t");
         Mockito.when(this.rbac.hasPermission(any(Tenant.class), any(Scope.class), anyString(), anyString())).thenReturn(Mono.just(false));
-        Mockito.when(this.roles.findGroupIdsForUser(any(), anyString())).thenReturn(Flux.empty());
+        Mockito.when(this.rbac.groupsOfUser(any(), anyString())).thenReturn(Flux.empty());
         caller(false);
     }
 
@@ -61,21 +59,21 @@ class TenantAdministratorsTest {
     @DisplayName("an ordinary account is anybody's who holds the permission on it")
     void ordinaryAccounts() {
         passes(this.administrators.protectUser(this.tenant, "u", Mono.just("done")));
-        passes(this.administrators.protectIdentity(this.tenant, "i", Mono.just("done")));
+        passes(this.administrators.protectClient(this.tenant, "i", Mono.just("done")));
     }
 
     @Test
     @DisplayName("an administrator, directly or by a group, and an administering identity: /tenant/admin only")
     void administrators() {
         holds("user", "direct");
-        Mockito.when(this.roles.findGroupIdsForUser(this.tenant, "member")).thenReturn(Flux.just("g"));
+        Mockito.when(this.rbac.groupsOfUser(this.tenant, "member")).thenReturn(Flux.just("g"));
         holds("group", "g");
         holds("client", "i");
         refused(this.administrators.protectUser(this.tenant, "direct", Mono.just("done")));
         refused(this.administrators.protectUser(this.tenant, "member", Mono.just("done")));
-        refused(this.administrators.protectIdentity(this.tenant, "i", Mono.just("done")));
+        refused(this.administrators.protectClient(this.tenant, "i", Mono.just("done")));
         caller(true);
         passes(this.administrators.protectUser(this.tenant, "member", Mono.just("done")));
-        passes(this.administrators.protectIdentity(this.tenant, "i", Mono.just("done")));
+        passes(this.administrators.protectClient(this.tenant, "i", Mono.just("done")));
     }
 }
