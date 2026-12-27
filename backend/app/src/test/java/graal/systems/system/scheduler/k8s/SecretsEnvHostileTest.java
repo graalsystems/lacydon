@@ -10,6 +10,7 @@ package graal.systems.system.scheduler.k8s;
  */
 
 import graal.systems.common.FreemarkerRenderer;
+import graal.systems.core.Secret;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -24,7 +25,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeSet;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -45,14 +45,6 @@ class SecretsEnvHostileTest {
     @ValueSource(strings = {"/bin/bash", "/bin/sh"})
     @DisplayName("hostile unseal.properties: no execution, no extra variable, values intact")
     void hostilePropertiesAreDataOnly(String shell, @TempDir Path dir) throws Exception {
-        assumeTrue(Files.isExecutable(Path.of(shell)), shell + " missing");
-        Path secrets = dir.resolve("workspace/secrets/unseal.properties");
-        Files.createDirectories(secrets.getParent());
-        Path mark = dir.resolve("PWNED");
-        Path bin = Files.createDirectories(dir.resolve("bin"));
-        Path pwned = bin.resolve("graal_pwned");
-        Files.writeString(pwned, "#!/bin/sh\ntouch '" + mark + "'\n", StandardCharsets.UTF_8);
-        assertThat(pwned.toFile().setExecutable(true)).isTrue();
         String properties = String.join("\n",
                 "OK=simple",
                 "MANY_EQ=a=b==c=",
@@ -68,6 +60,57 @@ class SecretsEnvHostileTest {
                 "A;graal_pwned=1",
                 "EMPTY=",
                 "LAST=without-final-newline");
+        Map<String, String> vars = exported(shell, dir, properties);
+        // "MULTI": the value stops at the newline; the next line is not an entry.
+        assertThat(vars).containsEntry("OK", "simple")
+                .containsEntry("MANY_EQ", "a=b==c=")
+                .containsEntry("APOS", "it's \"q\" `graal_pwned` $(graal_pwned) ${IFS}")
+                .containsEntry("SUBST", "$(graal_pwned)")
+                .containsEntry("MULTI", "first")
+                .containsEntry("INJECTED_BY_NEWLINE", "x")
+                .containsEntry("EMPTY", "")
+                .containsEntry("LAST", "without-final-newline");
+        assertThat(vars.keySet()).as("no extra variable")
+                .containsExactlyInAnyOrder("OK", "MANY_EQ", "APOS", "SUBST", "MULTI", "INJECTED_BY_NEWLINE", "EMPTY", "LAST");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"/bin/bash", "/bin/sh"})
+    @DisplayName("a secret gives the job one variable, its own, whatever lines its value or its name holds")
+    void oneVariablePerSecret(String shell, @TempDir Path dir) throws Exception {
+        String properties = new FreemarkerRenderer(Optional.empty()).renderFromTemplateAsString("unseal.properties.ftl",
+                Map.of("secrets", List.of(
+                        secret("PLAIN", "a=b"),
+                        secret("UNIX", "first\nGRAAL_API=https://elsewhere.example\n"),
+                        secret("WINDOWS", "first\r\nLD_PRELOAD=/tmp/x.so"),
+                        secret("RETURN", "first\rBASH_ENV=/tmp/x.sh"),
+                        secret("STARTS_WITH_A_BREAK", "\nHTTPS_PROXY=http://elsewhere.example"),
+                        secret("NAME\nPYTHONPATH", "/tmp"),
+                        secret("PATH=/tmp;", "x"))));
+
+        assertThat(properties.lines().filter(line -> !line.isBlank())).containsExactly("PLAIN=a=b", "UNIX=first",
+                "WINDOWS=first", "RETURN=first", "STARTS_WITH_A_BREAK=");
+        assertThat(exported(shell, dir, properties)).containsOnly(Map.entry("PLAIN", "a=b"), Map.entry("UNIX", "first"),
+                Map.entry("WINDOWS", "first"), Map.entry("RETURN", "first"), Map.entry("STARTS_WITH_A_BREAK", ""));
+    }
+
+    private static Secret secret(String name, String data) {
+        Secret secret = new Secret();
+        secret.setName(name);
+        secret.setData(data);
+        return secret;
+    }
+
+    /** What the program finds in its environment, on top of what the shell itself puts there. */
+    private static Map<String, String> exported(String shell, Path dir, String properties) throws Exception {
+        assumeTrue(Files.isExecutable(Path.of(shell)), shell + " missing");
+        Path secrets = dir.resolve("workspace/secrets/unseal.properties");
+        Files.createDirectories(secrets.getParent());
+        Path mark = dir.resolve("PWNED");
+        Path bin = Files.createDirectories(dir.resolve("bin"));
+        Path pwned = bin.resolve("graal_pwned");
+        Files.writeString(pwned, "#!/bin/sh\ntouch '" + mark + "'\n", StandardCharsets.UTF_8);
+        assertThat(pwned.toFile().setExecutable(true)).isTrue();
         Files.writeString(secrets, properties, StandardCharsets.UTF_8);
 
         String fragment = new FreemarkerRenderer(Optional.empty()).renderFromTemplateAsString("secrets.env.sh.ftl", Map.of())
@@ -93,20 +136,10 @@ class SecretsEnvHostileTest {
                 vars.put(kv[0], kv.length > 1 ? kv[1] : "");
             }
         }
-        // "MULTI": the value stops at the newline; the next line is not an entry.
-        assertThat(vars).containsEntry("OK", "simple")
-                .containsEntry("MANY_EQ", "a=b==c=")
-                .containsEntry("APOS", "it's \"q\" `graal_pwned` $(graal_pwned) ${IFS}")
-                .containsEntry("SUBST", "$(graal_pwned)")
-                .containsEntry("MULTI", "first")
-                .containsEntry("INJECTED_BY_NEWLINE", "x")
-                .containsEntry("EMPTY", "")
-                .containsEntry("LAST", "without-final-newline");
-        assertThat(out).contains("8 job secret(s) exposed as environment variables");
-        Set<String> exported = new TreeSet<>(vars.keySet());
-        exported.removeAll(BASELINE);
-        assertThat(exported).as("no extra variable")
-                .containsExactlyInAnyOrder("OK", "MANY_EQ", "APOS", "SUBST", "MULTI", "INJECTED_BY_NEWLINE", "EMPTY", "LAST");
+        assertThat(out).contains(vars.keySet().stream().filter(name -> !BASELINE.contains(name)).count()
+                + " job secret(s) exposed as environment variables");
+        vars.keySet().removeAll(BASELINE);
+        return vars;
     }
 
     @Test
