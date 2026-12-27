@@ -56,7 +56,7 @@ FROM eclipse-temurin:17.0.21.1_2-jre-noble@sha256:115348f555cbf3025f5e4815e94253
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         tini=0.19.0-1 \
-        curl=8.5.0-2ubuntu10.16 \
+        curl=8.5.0-2ubuntu10.17 \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd -g 10001 graal \
     && useradd -u 10001 -g graal -d /home/graal -m -s /bin/bash graal \
