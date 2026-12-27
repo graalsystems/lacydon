@@ -706,7 +706,9 @@ api:
     # 2026-10-19: SHA + digest, no more readable tag (pushed by hand, never by CI). python = the reference proven on dev;
     # spark and toolbox = CI 8e9a0703 (dev's spark-py 75ba9f89 was NOT signed). All signed.
     python: "graal-runtime/python:4d78676a085a7cfe06d957b50fdc01c3efe34b4d@sha256:9a73a6e71f236e96f0fb9f748658990f529f507bfd091af1ef4a537883d3a645"
-    spark: "graal-runtime/spark-py:8864f5e8cd56a7dea2b34747c83e47944d8e3e82@sha256:cb3fcc189df95f657dd90d581cfde5dd75759ca4169d577bca7fa79b9a8e144a"
+    # 2026-12-27: Iceberg 1.12.0, runtime-spark-py-wnpxq: SIGNED, CRITICAL 0 outside the dated exceptions.
+    # Rollback: 8864f5e8cd56a7dea2b34747c83e47944d8e3e82@sha256:cb3fcc189df95f657dd90d581cfde5dd75759ca4169d577bca7fa79b9a8e144a
+    spark: "graal-runtime/spark-py:78afcc9ef61aa6882c31f8bad4860326be6e1980@sha256:0699e72c681b5de353b328f75b7d9c911777b9ad4452acf734c12149d5b57aaf"
     bash: "graal-runtime/toolbox:3aecb8113749aa8dd839cd6a2f573968cfe82daa@sha256:7dc7845a1ba4b508028ec29eb7ae65e4451c9ce2c13c402f0e378209b666b364"
     toolbox: "graal-runtime/toolbox:3aecb8113749aa8dd839cd6a2f573968cfe82daa@sha256:7dc7845a1ba4b508028ec29eb7ae65e4451c9ce2c13c402f0e378209b666b364"
     # 2026-10-16: the images rebuilt on 2026-10-15 (33c100ea, hadoop 31fc96ab, lowcode 8e9a0703 —
@@ -751,9 +753,11 @@ api:
     dask: "graal-runtime/dask:ab8303118a63f4181aa8336a609fee0a955ddc07@sha256:4a0c7d844f456082ba83e19dc21f2979f10cbb422779f626625c597625247795"
     ray: "graal-runtime/ray:4d78676a085a7cfe06d957b50fdc01c3efe34b4d@sha256:4d1c3e3e57073054dfe8f511f626d4bb9b72854027a95522f489b28ca074fae4"
     # Notebook job (ADR 0042 §4): the jupyter image (nbclient, nbconvert, mlflow), SHA published by CI.
-    notebook: "graal-runtime/jupyter:c3086b437ecb3b371549d30f4e851a2c3131b9c6@sha256:d675b5e174b9ff0df5baeac227a3ea676b48660f1e26f957663c158503f246bc"
+    # 2026-12-27: orjson left out, runtime-jupyter-r4qw6: SIGNED, CRITICAL 0 outside the dated exceptions.
+    # Rollback: c3086b437ecb3b371549d30f4e851a2c3131b9c6@sha256:d675b5e174b9ff0df5baeac227a3ea676b48660f1e26f957663c158503f246bc
+    notebook: "graal-runtime/jupyter:78afcc9ef61aa6882c31f8bad4860326be6e1980@sha256:20fa82d477180ceb82e072d6bb3d556bf46492de7311025170b8f40f790b5187"
     # Interactive sessions (ADR 0042 §5): the kernel in the jupyter image, by digest (`kernel` space).
-    kernel: "graal-runtime/jupyter:c3086b437ecb3b371549d30f4e851a2c3131b9c6@sha256:d675b5e174b9ff0df5baeac227a3ea676b48660f1e26f957663c158503f246bc"
+    kernel: "graal-runtime/jupyter:78afcc9ef61aa6882c31f8bad4860326be6e1980@sha256:20fa82d477180ceb82e072d6bb3d556bf46492de7311025170b8f40f790b5187"
     # The catalog images (run-orchestrator.md §3.27) that runtime-images/
     # builds without a type wiring them yet: EMPTY, hence not emitted, and the
     # type answers 501. Filling one in ALSO requires its line in application.yml
@@ -769,7 +773,9 @@ api:
     xgboost-gpu: ""
     # flink: wired since ADR 0044 (local mode, `graal.runtime.images.flink`), SHA published by
     # CI (rebuilt on 2026-10-15 at SHA 33c100ea, signed).
-    flink: "graal-runtime/flink:8864f5e8cd56a7dea2b34747c83e47944d8e3e82@sha256:70040f3e82a6f74b900b062a045dd2dfd9062e0877b3dca80712c9fcb748db0b"
+    # 2026-12-27: Iceberg 1.12.0, runtime-flink-8ww44: SIGNED, CRITICAL 0.
+    # Rollback: 8864f5e8cd56a7dea2b34747c83e47944d8e3e82@sha256:70040f3e82a6f74b900b062a045dd2dfd9062e0877b3dca80712c9fcb748db0b
+    flink: "graal-runtime/flink:78afcc9ef61aa6882c31f8bad4860326be6e1980@sha256:b500e5c4b03b759833ada470794e653e0484fe4be8b6ddff8451220492e553b7"
     # flink-beam (2026-11-09, §3.22): the TaskManagers of a PYTHON `beam` job on FlinkRunner (the JobManager stays
     # on flink). SAME SHA as beam-python, the driver (same Python, same pip lock). Empty = 501 runtime-image/flink-beam.
     flink-beam: "graal-runtime/flink-beam:8864f5e8cd56a7dea2b34747c83e47944d8e3e82@sha256:9ad0c887220aa403c286207beccf65b03a0503384a2f306b463cb095d52d09b8"
@@ -812,7 +818,9 @@ api:
     python-ml: ""
     # MANAGED streams (debts 53 and 57, KubernetesStreamSchedulerAdapter): kafka = one KRaft node, pulsar =
     # standalone (the same key serves the `pulsar` job type). Published and signed by CI, by digest.
-    kafka: "graal-runtime/kafka:8864f5e8cd56a7dea2b34747c83e47944d8e3e82@sha256:fe9be56efe4d3a62d0ae10e5129e5fc1ff22db2e714b45188c2301371f01f93f"
+    # 2026-12-27: Kafka 4.3.2, runtime-kafka-gq7r5: SIGNED, CRITICAL 0.
+    # Rollback: 8864f5e8cd56a7dea2b34747c83e47944d8e3e82@sha256:fe9be56efe4d3a62d0ae10e5129e5fc1ff22db2e714b45188c2301371f01f93f
+    kafka: "graal-runtime/kafka:78afcc9ef61aa6882c31f8bad4860326be6e1980@sha256:e04034d9adc6eec0f1c6f51d9a5cdd67f8f5a6e76315cd0e3c158e436d57e120"
     # 2026-11-08: pulsar 4d78676a -> 1a6f1612 (#694: brotli-libs 1.2.1-r0, CVE-2026-111497), signed, CRITICAL 0 without
     # exception. Rollback: graal-runtime/pulsar:4d78676a085a7cfe06d957b50fdc01c3efe34b4d@sha256:45056e2461bd9fcb34d4f86f4cafe57abe07dfaca5326e4e989c9a54417ca9b9
     pulsar: "graal-runtime/pulsar:8864f5e8cd56a7dea2b34747c83e47944d8e3e82@sha256:f4611407c989d568a3185a326a6cdde29b4e1f2b444e46ce2c7aaa9aad5a3519"
@@ -1683,8 +1691,10 @@ trino:
     # `sha256:ba3a0900…`, SIGNED=true, verified by `cosign verify --key deploy/cosign.pub`
     # (cosign v3) on 2026-10-05. Upgrade Trino: runtime-images/README.md, section "trino".
     repository: graal-runtime/trino
-    tag: "8864f5e8cd56a7dea2b34747c83e47944d8e3e82"
-    digest: "sha256:1cc0fbedc3f88a135f3823c633feeec74bc04e8f8eed87e2a69f5dc50f4b527e"
+    # 2026-12-27: httpclient5 5.6.4, kafka-clients 4.3.2, `clickhouse` plugin removed; runtime-trino-t7mng: SIGNED, CRITICAL 0.
+    # Rollback: 8864f5e8cd56a7dea2b34747c83e47944d8e3e82@sha256:1cc0fbedc3f88a135f3823c633feeec74bc04e8f8eed87e2a69f5dc50f4b527e
+    tag: "78afcc9ef61aa6882c31f8bad4860326be6e1980"
+    digest: "sha256:b2e1deecbd49cdc7465fa5ba2823a190ba23f527e8a76369ebafbef2b66b99be"
     pullPolicy: IfNotPresent
   # The image runs as `trino` (uid 1000); PSA restricted admits it as is.
   runAsUser: 1000
