@@ -223,10 +223,19 @@ class SubscriptionPaymentMethodTest {
     }
 
     @Test
-    @DisplayName("an already sealed password is not resealed")
-    void anAlreadySealedPasswordIsKept() {
+    @DisplayName("a new request: sealed even when what was typed looks like a sealed value; a PATCH keeps the stored seal")
+    void whatIsTypedIsNeverTakenForASeal() {
         String sealed = graal.systems.support.SubscriptionTicketSecrets.sealPassword(this.secrets, "deja");
-        this.manager.createTicket(Optional.empty(), subscriptionWithPassword(sealed), true).block();
+        for (String typed : java.util.List.of(sealed, "enc:v2:typed")) {
+            this.passwordsWritten.clear();
+            this.manager.createTicket(Optional.empty(), subscriptionWithPassword(typed), true).block();
+            assertThat(graal.systems.support.SubscriptionTicketSecrets.openPassword(this.secrets, this.passwordsWritten.get(0))).isEqualTo(typed);
+        }
+        this.passwordsWritten.clear();
+        graal.systems.core.Tenant admin = new graal.systems.core.Tenant();
+        admin.setId("graal-admin");
+        Ticket stored = subscriptionWithPassword(sealed);
+        this.manager.updateTicket(admin, stored, stored).block();
         assertThat(this.passwordsWritten).containsExactly(sealed);
     }
 

@@ -38,7 +38,7 @@ class SealedValuesAreRotatedTest {
 
     /** A call that seals: on the vault, or on one of the helpers that wrap it. */
     private static final Pattern SEALS = Pattern.compile(
-            "(?:\\.|::)(?:seal|sealInto|sealPassword|sealInDatabase|sealCredentials|sealExternal)\\b(?=\\s*[(,)])");
+            "(?:\\.|::)(?:seal|sealInto|sealPassword|sealNewPassword|sealInDatabase|sealCredentials|sealExternal)\\b(?=\\s*[(,)])");
 
     private static final String TENANT_METADATA = "s_tenant.tenant.metadata";
     private static final String APPROVAL = "s_ai.agent_approval.body_sealed";

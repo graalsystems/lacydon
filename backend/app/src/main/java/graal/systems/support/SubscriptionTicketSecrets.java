@@ -56,7 +56,14 @@ public final class SubscriptionTicketSecrets {
         return tenant;
     }
 
-    /** Seals in place a password still in clear; true if it had to seal. Never logged. */
+    /** Seals in place the password of a new request, whatever it looks like: nothing typed is taken for a sealed value. */
+    public static void sealNewPassword(TenantSecretStore secrets, Contact contact) {
+        if (contact != null && contact.getPassword() != null) {
+            contact.setPassword(sealPassword(secrets, contact.getPassword()));
+        }
+    }
+
+    /** Seals in place the password of a stored ticket if it is still in clear; true if it had to seal. Never logged. */
     public static boolean sealPassword(TenantSecretStore secrets, Contact contact) {
         if (contact == null || contact.getPassword() == null || secrets.isSealed(contact.getPassword())) {
             return false;

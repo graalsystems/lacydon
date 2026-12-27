@@ -125,7 +125,7 @@ public class TicketManager implements TicketManagerInputPort {
             if (ticket.getDetails() instanceof SubscriptionDetails d) {
                 // The future administrator's password is sealed BEFORE any write (ADR 0015): the
                 // persisted ticket never carries it in clear (SubscriptionTicketSecrets).
-                mono = mono.doOnNext(t -> graal.systems.support.SubscriptionTicketSecrets.sealPassword(this.secrets, d.getContact()));
+                mono = mono.doOnNext(t -> graal.systems.support.SubscriptionTicketSecrets.sealNewPassword(this.secrets, d.getContact()));
                 mono = mono.flatMap(t -> getOrChangePaymentMethod(d, evidence, now)
                         .map(p -> {
                             d.setPaymentMethod(p);
