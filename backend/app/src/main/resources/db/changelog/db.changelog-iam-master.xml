@@ -73,5 +73,6 @@
     <include file="db.changelog-iam-updates-1.14-workflows-projet.xml" relativeToChangelogFile="true"/>
     <include file="db.changelog-iam-updates-1.15-assignment-expiry.xml" relativeToChangelogFile="true"/>
     <include file="db.changelog-iam-updates-1.16-personal-tokens.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-iam-updates-1.17-assignment-resource-index.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>

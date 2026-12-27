@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-iam-updates-1.17-assignment-resource-index.xml">
+
+    <!-- A check asks for the roles on one resource, for all the groups of a person at once. Without this index
+         that read goes through every assignment of the tenant. -->
+    <changeSet author="graal" id="updates-1.17-role_assignment-resource-index">
+        <createIndex tableName="role_assignment" indexName="idx_role_assignment_resource">
+            <column name="tenant_id"/>
+            <column name="resource_type"/>
+            <column name="resource_id"/>
+        </createIndex>
+    </changeSet>
+
+</databaseChangeLog>
