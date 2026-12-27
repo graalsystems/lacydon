@@ -554,24 +554,31 @@ public class YarnApplications implements graal.systems.system.port.YarnBridgeCli
                 .next()
                 .switchIfEmpty(Mono.error(() -> new YarnError(404, "application " + applicationId + " unknown")))
                 .flatMap(run -> asIdentity(caller, this.jobs.findJobByJobId(caller.tenant(), run.getJobId())
-                        .flatMap(job -> {
-                            JobRun killed = new JobRun();
-                            killed.setId(run.getId());
-                            killed.setJobId(run.getJobId());
-                            killed.setProjectId(run.getProjectId());
-                            killed.setInfrastructureId(run.getInfrastructureId());
-                            killed.setDeviceId(run.getDeviceId());
-                            killed.setName(run.getName());
-                            killed.setDescription(run.getDescription());
-                            killed.setOwner(run.getOwner());
-                            killed.setCreated(run.getCreated());
-                            killed.setUpdated(run.getUpdated());
-                            killed.setMetadata(run.getMetadata());
-                            killed.setParameters(run.getParameters());
-                            killed.setStatus("killed");
-                            return this.jobs.updateRun(caller.tenant(), job, run, killed);
-                        })))
+                        .flatMap(job -> this.jobs.updateRun(caller.tenant(), job, run, killed(run)))))
                 .map(r -> Map.<String, Object>of("application_id", applicationId, "state", "killed")));
+    }
+
+    /** The run as it is, its status aside: with anything else changed, {@code /run/cancel} is not enough. */
+    static JobRun killed(JobRun run) {
+        JobRun killed = new JobRun();
+        killed.setId(run.getId());
+        killed.setJobId(run.getJobId());
+        killed.setProjectId(run.getProjectId());
+        killed.setInfrastructureId(run.getInfrastructureId());
+        killed.setDeviceId(run.getDeviceId());
+        killed.setName(run.getName());
+        killed.setDescription(run.getDescription());
+        killed.setOwner(run.getOwner());
+        killed.setContinuous(run.isContinuous());
+        killed.setCreated(run.getCreated());
+        killed.setUpdated(run.getUpdated());
+        killed.setMetadata(run.getMetadata());
+        killed.setParameters(run.getParameters());
+        killed.setInstanceType(run.getInstanceType());
+        killed.setExternalRef(run.getExternalRef());
+        killed.setDelivery(run.getDelivery());
+        killed.setStatus("killed");
+        return killed;
     }
 
     /**
