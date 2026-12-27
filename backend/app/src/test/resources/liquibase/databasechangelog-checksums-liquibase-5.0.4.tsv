@@ -158,6 +158,7 @@ s_notification	updates-0.2-notification-2-index-1	graal	db/changelog/db.changelo
 s_notification	updates-0.3-notification-1-link	graal	db/changelog/db.changelog-notification-updates-0.3-link.xml	9:91c3b2e61cff38f408cae27fd6c6fa29	EXECUTED
 s_support	init-ticket-1-table	Vincent DEVILLERS	db/changelog/db.changelog-support-init.xml	9:607614e799c7f8c4a76441cdec8c5ab3	EXECUTED
 s_support	support-updates-0.2-carte-purge	graal	db/changelog/db.changelog-support-updates-0.2-carte.xml	9:b08d49c1aade1741ad1b12d08ffc5014	EXECUTED
+s_support	support-updates-0.3-acceptance	graal	db/changelog/db.changelog-support-updates-0.3-acceptance.xml	9:e17e8dbfccbae03bbea624b22b7477c3	EXECUTED
 s_system	2026-10-21-workflow-max-active-runs-1-column	graal	db/changelog/db.changelog-job-updates-2026-10-21-workflow-max-active-runs.xml	9:fcbd6f5b40926c10e121873a936a6d99	EXECUTED
 s_system	2026-10-24-infrastructure-trusted-1-column	graal	db/changelog/db.changelog-job-updates-2026-10-24-infrastructure-trusted.xml	9:382aba6ad0de29c24e024327d7741549	EXECUTED
 s_system	2026-10-26-run-started-at-1-column	graal	db/changelog/db.changelog-job-updates-2026-10-26-run-started-at.xml	9:6cdd7d692866f835831ac594078d48b0	EXECUTED

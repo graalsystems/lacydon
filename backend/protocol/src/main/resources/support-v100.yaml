@@ -437,6 +437,12 @@ paths:
             application/vnd.graal.systems.v1.error+json:
               schema:
                 $ref: "common-v100.yaml#/components/schemas/Error"
+        409:
+          description: "Conflict: nothing is created. The ticket is not open, an acceptance is under way, or the organization of an earlier acceptance still exists (code TICKET_NOT_ACCEPTABLE)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
         201:
           description: Created
 

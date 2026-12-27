@@ -18,6 +18,8 @@ import graal.systems.core.User;
 import graal.systems.iam.adapter.RemoteUserRegistryAdapter;
 import graal.systems.notification.Message;
 import graal.systems.notification.domain.MessageManager;
+import graal.systems.support.Ticket;
+import graal.systems.support.adapter.TicketRepositoryAdapter;
 import graal.systems.tenant.adapter.TenantIdentityAdapter;
 import graal.systems.tenant.adapter.kubernetes.MinioTenantPlatformAdapter;
 import org.junit.jupiter.api.AfterEach;
@@ -26,18 +28,28 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.EntityExchangeResult;
+import org.springframework.web.reactive.function.client.WebClient;
+import reactor.core.Disposable;
 import reactor.core.publisher.Mono;
+import reactor.core.publisher.Sinks;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
@@ -58,6 +70,12 @@ class SignupTicketContextTest extends FullContextTest {
     private static final String PHONE = "+33 1 99 00 41 27";
 
     private final String company = "signup-" + UUID.randomUUID().toString().substring(0, 8);
+
+    @LocalServerPort
+    int port;
+
+    @Autowired
+    TicketRepositoryAdapter tickets;
 
     @MockitoBean
     TenantIdentityAdapter identity;
@@ -103,9 +121,13 @@ class SignupTicketContextTest extends FullContextTest {
     }
 
     private EntityExchangeResult<String> post(String uri, MediaType type, String body) {
+        return post(FullContext.ADMIN_TENANT, uri, type, body);
+    }
+
+    private EntityExchangeResult<String> post(String organization, String uri, MediaType type, String body) {
         return this.client.mutate().responseTimeout(Duration.ofMinutes(2)).build()
                 .post().uri(uri)
-                .header("X-Tenant", FullContext.ADMIN_TENANT)
+                .header("X-Tenant", organization)
                 .header("Authorization", "Bearer " + FullContext.platformAdminToken())
                 .contentType(type).accept(type)
                 .bodyValue(body)
@@ -291,5 +313,170 @@ class SignupTicketContextTest extends FullContextTest {
         patch(sepa, "{\"op\":\"remove\",\"path\":\"/details/payment_method/metadata\"}");
         assertThat(stored(sepa, "payment_method,metadata,sepa_sealed_iban")).isEqualTo(seal);
         rotationReadsEverything();
+    }
+
+    /** The creation of the first user, held until the test lets it go. */
+    private static final class Held {
+        final CountDownLatch reached = new CountDownLatch(1);
+        final CountDownLatch cancelled = new CountDownLatch(1);
+        final Sinks.One<Boolean> release = Sinks.one();
+
+        void release() {
+            this.release.tryEmitValue(true);
+        }
+    }
+
+    private Held holdUserCreation() {
+        Held held = new Held();
+        when(this.accounts.createUser(any(), any())).thenAnswer(call -> {
+            User user = call.getArgument(1);
+            user.setRemoteUserId("remote-" + this.company);
+            held.reached.countDown();
+            return held.release.asMono().map(go -> user).doOnCancel(held.cancelled::countDown);
+        });
+        return held;
+    }
+
+    private void leftByAnEarlierAcceptance(String ticketId, String organization) {
+        FullContext.sql("update s_support.ticket set accepting_since = now() at time zone 'utc' - interval '16 minutes', organization_id = '"
+                + organization + "' where id = '" + ticketId + "'");
+    }
+
+    private long welcomeMails() {
+        ArgumentCaptor<Message> sent = ArgumentCaptor.forClass(Message.class);
+        verify(this.messages, atLeastOnce()).sendMessage(any(), sent.capture(), any(Optional.class));
+        return sent.getAllValues().stream().filter(m -> "template:welcome".equals(m.getBody())).count();
+    }
+
+    private void refused(EntityExchangeResult<String> answer, String why) {
+        assertThat(answer.getStatus().value()).as(answer.getResponseBody()).isEqualTo(409);
+        assertThat(answer.getResponseBody()).contains("TICKET_NOT_ACCEPTABLE").contains(why);
+    }
+
+    @Test
+    @DisplayName("accepted twice: the second is refused, one organization and one mail; the claim is not shown")
+    void acceptedTwice() {
+        accountsAreCreated();
+        String ticket = openTicket();
+        assertThat(accept(ticket).getStatus().value()).isEqualTo(201);
+
+        refused(accept(ticket), "it is not open");
+
+        assertThat(organizations()).isEqualTo("1");
+        assertThat(welcomeMails()).isEqualTo(1);
+        String shown = this.client.get().uri("/api/v1/tickets/" + ticket)
+                .header("X-Tenant", FullContext.ADMIN_TENANT)
+                .header("Authorization", "Bearer " + FullContext.platformAdminToken())
+                .accept(TICKET)
+                .exchange().expectStatus().isOk().expectBody(String.class).returnResult().getResponseBody();
+        assertThat(shown).contains(this.company).doesNotContain("accepting", "organization_id", "organizationId");
+    }
+
+    @Test
+    @DisplayName("two acceptances at the same moment make one organization")
+    void twoAtOnce() throws Exception {
+        Held held = holdUserCreation();
+        String ticket = openTicket();
+        CompletableFuture<EntityExchangeResult<String>> first = CompletableFuture.supplyAsync(() -> accept(ticket));
+        assertThat(held.reached.await(1, TimeUnit.MINUTES)).isTrue();
+        CompletableFuture<EntityExchangeResult<String>> second = CompletableFuture.supplyAsync(() -> accept(ticket));
+        try {
+            // Held too if it creates an organization of its own: then it does not answer.
+            refused(second.get(30, TimeUnit.SECONDS), "an acceptance is under way");
+        } finally {
+            held.release();
+        }
+
+        assertThat(first.get(1, TimeUnit.MINUTES).getStatus().value()).isEqualTo(201);
+        assertThat(organizations()).isEqualTo("1");
+    }
+
+    @Test
+    @DisplayName("of two that read the ticket before either took it, one only takes it")
+    void oneClaim() {
+        Ticket ticket = new Ticket();
+        ticket.setId(openTicket());
+        ticket.setTenantId(FullContext.ADMIN_TENANT);
+        Instant now = Instant.now();
+        Instant abandonedBefore = now.minus(Duration.ofMinutes(15));
+
+        assertThat(this.tickets.claimAcceptance(ticket, null, "first", now, abandonedBefore).block()).isTrue();
+        assertThat(this.tickets.claimAcceptance(ticket, null, "second", now, abandonedBefore).block()).isFalse();
+    }
+
+    @Test
+    @DisplayName("a caller that hangs up does not stop an acceptance that has begun")
+    void callerHangsUp() throws Exception {
+        Held held = holdUserCreation();
+        String ticket = openTicket();
+        Disposable call = WebClient.create("http://localhost:" + this.port).post()
+                .uri("/api/v1/tickets/" + ticket + "/actions")
+                .header("X-Tenant", FullContext.ADMIN_TENANT)
+                .header("Authorization", "Bearer " + FullContext.platformAdminToken())
+                .contentType(ACTION).accept(ACTION)
+                .bodyValue("{\"type\":\"accept\"}")
+                .retrieve().toBodilessEntity().subscribe();
+        assertThat(held.reached.await(1, TimeUnit.MINUTES)).isTrue();
+
+        call.dispose();
+
+        assertThat(held.cancelled.await(5, TimeUnit.SECONDS)).as("the creation of the user is not cancelled").isFalse();
+        held.release();
+        await().atMost(Duration.ofMinutes(1)).untilAsserted(() -> assertThat(status(ticket)).isEqualToIgnoringCase("closed"));
+        assertThat(organizations()).isEqualTo("1");
+    }
+
+    @Test
+    @DisplayName("after an interrupted acceptance, the organization it left is named and never removed")
+    void interruptedWithItsOrganization() {
+        accountsAreCreated();
+        String ticket = openTicket();
+        leftByAnEarlierAcceptance(ticket, FullContext.TENANT_A);
+
+        refused(accept(ticket), FullContext.TENANT_A);
+
+        assertThat(organizations()).isEqualTo("0");
+        assertThat(count("s_tenant.tenant where id = '" + FullContext.TENANT_A + "'")).isEqualTo("1");
+    }
+
+    @Test
+    @DisplayName("after an interrupted acceptance that left no organization, the ticket is accepted")
+    void interruptedWithoutOrganization() {
+        accountsAreCreated();
+        String ticket = openTicket();
+        leftByAnEarlierAcceptance(ticket, UUID.randomUUID().toString());
+
+        assertThat(accept(ticket).getStatus().value()).isEqualTo(201);
+        assertThat(organizations()).isEqualTo("1");
+    }
+
+    @Test
+    @DisplayName("an organization that could not be removed after a failure is named at the next try")
+    void removalFails() {
+        when(this.accounts.createUser(any(), any())).thenReturn(Mono.error(
+                graal.systems.iam.StandardErrorCodes.USER_CREATION_FAILED.wrapAsException("admin")));
+        when(this.identity.deleteTenant(any())).thenReturn(Mono.error(new IllegalStateException("unreachable")));
+        String ticket = openTicket();
+        assertThat(accept(ticket).getResponseBody()).contains("USER_CREATION_FAILED");
+        String left = FullContext.queryString("select id from s_tenant.tenant where name = '" + this.company + "'");
+
+        refused(accept(ticket), left);
+
+        assertThat(organizations()).isEqualTo("1");
+    }
+
+    @Test
+    @DisplayName("a request filed under another organization than the platform's is accepted and closed")
+    void filedUnderAnotherOrganization() {
+        accountsAreCreated();
+        String ticket = openTicket();
+        FullContext.sql("update s_support.ticket set tenant_id = '" + FullContext.TENANT_A + "' where id = '" + ticket + "'");
+
+        EntityExchangeResult<String> answer = post(FullContext.TENANT_A, "/api/v1/tickets/" + ticket + "/actions", ACTION,
+                "{\"type\":\"accept\"}");
+
+        assertThat(answer.getStatus().value()).as(answer.getResponseBody()).isEqualTo(201);
+        assertThat(status(ticket)).isEqualToIgnoringCase("closed");
+        assertThat(organizations()).isEqualTo("1");
     }
 }

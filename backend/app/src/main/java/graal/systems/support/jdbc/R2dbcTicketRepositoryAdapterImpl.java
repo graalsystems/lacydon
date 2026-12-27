@@ -130,6 +130,47 @@ public class R2dbcTicketRepositoryAdapterImpl implements TicketRepositoryAdapter
                 ;
     }
 
+    @Override
+    public Mono<Acceptance> findAcceptance(Ticket ticket) {
+        return this.databaseClient
+                .sql("select accepting_since, organization_id from s_support.ticket where id = :id and tenant_id = :tenant_id")
+                .bind("id", ticket.getId())
+                .bind("tenant_id", ticket.getTenantId())
+                .map((row, meta) -> new Acceptance(row.get("accepting_since", Instant.class), row.get("organization_id", String.class)))
+                .one();
+    }
+
+    @Override
+    public Mono<Boolean> claimAcceptance(Ticket ticket, String previousOrganizationId, String organizationId, Instant now,
+                                         Instant abandonedBefore) {
+        String sql = """
+                update s_support.ticket set accepting_since = :now, organization_id = :organization_id
+                where id = :id and tenant_id = :tenant_id and status = :status
+                and (accepting_since is null or accepting_since < :abandoned_before)
+                """ + (previousOrganizationId == null ? "and organization_id is null" : "and organization_id = :previous");
+        DatabaseClient.GenericExecuteSpec spec = this.databaseClient
+                .sql(sql)
+                .bind("now", now)
+                .bind("organization_id", organizationId)
+                .bind("id", ticket.getId())
+                .bind("tenant_id", ticket.getTenantId())
+                .bind("status", TicketStatus.OPEN.name())
+                .bind("abandoned_before", abandonedBefore);
+        if (previousOrganizationId != null) {
+            spec = spec.bind("previous", previousOrganizationId);
+        }
+        return spec.fetch().rowsUpdated().map(rows -> rows > 0);
+    }
+
+    @Override
+    public Mono<Void> releaseAcceptance(Ticket ticket, String organizationId) {
+        return this.databaseClient
+                .sql("update s_support.ticket set accepting_since = null where id = :id and organization_id = :organization_id")
+                .bind("id", ticket.getId())
+                .bind("organization_id", organizationId)
+                .then();
+    }
+
     @Transactional(readOnly = true)
     @Override
     public Flux<Ticket> findTickets(Tenant tenant) {

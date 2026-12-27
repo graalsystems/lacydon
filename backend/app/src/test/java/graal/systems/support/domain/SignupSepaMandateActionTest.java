@@ -20,10 +20,12 @@ import graal.systems.support.Action;
 import graal.systems.support.SignatureEvidence;
 import graal.systems.support.SubscriptionDetails;
 import graal.systems.support.Ticket;
+import graal.systems.support.TicketStatus;
 import graal.systems.support.adapter.MessageSenderAdapter;
 import graal.systems.support.adapter.PaymentMethodAdapter;
 import graal.systems.support.adapter.RoleAssignmentRepositoryAdapter;
 import graal.systems.support.adapter.TenantBillingAdapter;
+import graal.systems.support.adapter.TicketRepositoryAdapter;
 import graal.systems.support.adapter.UserRepositoryAdapter;
 import graal.systems.support.port.TenantManagerInputPort;
 import graal.systems.support.port.TicketManagerInputPort;
@@ -67,6 +69,12 @@ class SignupSepaMandateActionTest {
         UserRepositoryAdapter users = this.users;
         MessageSenderAdapter messages = Mockito.mock(MessageSenderAdapter.class);
         RoleAssignmentRepositoryAdapter assignments = Mockito.mock(RoleAssignmentRepositoryAdapter.class);
+        TicketRepositoryAdapter repository = Mockito.mock(TicketRepositoryAdapter.class);
+        Mockito.when(repository.findAcceptance(ArgumentMatchers.any()))
+                .thenReturn(Mono.just(new TicketRepositoryAdapter.Acceptance(null, null)));
+        Mockito.when(repository.claimAcceptance(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any(),
+                ArgumentMatchers.any(), ArgumentMatchers.any())).thenReturn(Mono.just(true));
+        Mockito.when(repository.releaseAcceptance(ArgumentMatchers.any(), ArgumentMatchers.any())).thenReturn(Mono.empty());
         Mockito.when(this.tenants.createTenant(ArgumentMatchers.any())).thenReturn(Mono.just(this.created));
         Mockito.when(this.tenants.deleteTenant(ArgumentMatchers.any())).thenReturn(Mono.empty());
         Tenant admin = new Tenant();
@@ -87,7 +95,7 @@ class SignupSepaMandateActionTest {
         Mockito.when(messages.sendWelcomeMail(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any())).thenReturn(Mono.empty());
         Mockito.when(this.paymentMethods.declareSepaMandate(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any())).thenReturn(Mono.empty());
         this.manager = new ActionManager(this.tenants, this.tickets, this.billing, this.paymentMethods,
-                users, messages, assignments, this.secrets);
+                users, messages, assignments, this.secrets, repository, java.time.Instant::now);
     }
 
     private static Ticket ticket(PaymentMethod paymentMethod) {
@@ -99,6 +107,8 @@ class SignupSepaMandateActionTest {
         details.setPaymentMethod(paymentMethod);
         Ticket ticket = new Ticket();
         ticket.setId("t-1");
+        ticket.setTenantId("graal-admin");
+        ticket.setStatus(TicketStatus.OPEN);
         ticket.setDetails(details);
         return ticket;
     }

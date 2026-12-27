@@ -47,5 +47,6 @@
     <include file="db.changelog-support-init.xml" relativeToChangelogFile="true"/>
     <include file="db.changelog-support-updates-0.1.xml" relativeToChangelogFile="true"/>
     <include file="db.changelog-support-updates-0.2-carte.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-support-updates-0.3-acceptance.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>
