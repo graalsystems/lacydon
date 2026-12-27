@@ -68,7 +68,7 @@ public class R2dbcTicketRepositoryAdapterImpl implements TicketRepositoryAdapter
     @Transactional(readOnly = false)
     @Override
     public Mono<Ticket> createTicket(Optional<Tenant> tenant, Ticket ticket) {
-        log.info("Storing new ticket {}", ticket);
+        log.info("Storing new ticket {}", ticket.getId());
         return this.databaseClient
                 .sql("""
                         insert into s_support.ticket (

@@ -298,11 +298,11 @@ public class UserManager implements UserManagerInputPort {
 
     @Override
     public Mono<User> createUser(Tenant tenant, User user) {
-        log.info("Create user {}/{} for tenant {}/{}", user.getUsername(), user.getEmail(), tenant.getName(), tenant.getId());
         Instant now = this.instantFactory.now();
         user.setUpdated(now);
         user.setCreated(now);
         user.setId(UUID.randomUUID().toString());
+        log.info("Create user {}/{} for tenant {}/{}", user.getUsername(), user.getId(), tenant.getName(), tenant.getId());
         // TODO Transaction
 
         // Audit of 2026-10-03: no permission was checked. /user/create on the tenant.

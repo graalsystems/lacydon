@@ -223,7 +223,7 @@ public class NotificationBridges {
             @Override
             public Mono<Void> sendWelcomeMail(Tenant tenant, String firstname, String email) {
                 return Mono.defer(() -> sendMessage(tenant.getId(), () -> {
-                    log.info("Send welcome message to {}", email);
+                    log.info("Send the welcome message of tenant {}", tenant.getId());
                     return mail("welcome", "Welcome on GraalSystems!", email,
                             Map.of("tenant", tenant.getId(), "firstname", firstname));
                 }, Optional.empty()));

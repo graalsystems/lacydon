@@ -47,6 +47,7 @@ public class User implements Serializable, Persistable<String> {
     /**
      * A password
      */
+    @lombok.ToString.Exclude
     private String password;
     /**
      * the idp user id

@@ -183,7 +183,7 @@ public class BillingBridges {
                     Subscription subscription = new Subscription();
                     subscription.setCompany(BridgeCopies.copy(details.getCompany()));
                     subscription.setContact(BridgeCopies.copy(details.getContact()));
-                    log.info("Create subscription {}", subscription);
+                    log.info("Create subscription for tenant {}", t.getId());
                     return this.subscriptions.createSubscription(t, subscription);
                 })
                 .then());

@@ -71,7 +71,7 @@ public class ActionManager implements ActionManagerInputPort {
         tenant.setSku("local");
         tenant.setEmail(e.getContact().getEmail());
 
-        log.debug("Create tenant {} for subscription", tenant);
+        log.debug("Create tenant for subscription of ticket {}", ticket.getId());
         return this.tenantManagerInputPort.createTenant(tenant)
                 .flatMap(t -> {
                     // Create admin user for tenant
@@ -112,7 +112,7 @@ public class ActionManager implements ActionManagerInputPort {
     private Mono<Void> sendWelcomeMail(SubscriptionDetails e, Tenant t) {
         return this.messageSenderAdapter.sendWelcomeMail(t, e.getContact().getFirstName(), e.getContact().getEmail())
                 .onErrorResume((error) -> {
-                    log.warn("Can not send welcome mail to {} ({}/{})", e.getContact().getEmail(), t.getName(), t.getId(), error);
+                    log.warn("Can not send the welcome message of tenant {}", t.getId(), error);
                     return Mono.just(t).then();
                 });
     }
@@ -128,7 +128,7 @@ public class ActionManager implements ActionManagerInputPort {
     }
 
     private Mono<Void> createPaymentMethod(Tenant tenant, SubscriptionDetails e) {
-        log.debug("Create method payment {} for tenant {}", e.getPaymentMethod(), tenant);
+        log.debug("Create payment method for tenant {}", tenant.getId());
         if (e.getPaymentMethod() != null && e.getPaymentMethod().getDetails() instanceof graal.systems.core.SepaDetails) {
             // Mandate declared at signup: the IBAN sealed in the ticket is opened for the single call to billing.
             return Mono.defer(() -> {
@@ -142,7 +142,7 @@ public class ActionManager implements ActionManagerInputPort {
     }
 
     private Mono<Void> createTenantAdminRoleAssignment(Tenant tenant, User user) {
-        log.debug("Create admin permissions for user {} for subscription", user);
+        log.debug("Create admin permissions for user {} of tenant {}", user.getId(), tenant.getId());
         return this.roleAssignmentRepositoryAdapter.createTenantAdminRoleAssignment(tenant, user);
     }
 
@@ -161,7 +161,7 @@ public class ActionManager implements ActionManagerInputPort {
         user.setEmail(details.getContact().getEmail());
         user.setFirstname(details.getContact().getFirstName());
         user.setLastname(details.getContact().getLastName());
-        log.debug("Create admin user {} for tenant", user);
+        log.debug("Create admin user for tenant {}", tenant.getId());
 
         // The seal leaves the ticket HERE, at assembly, hence before closeTicket (assembled further down, under
         // Mono.defer) writes the closed ticket: the closed ticket no longer carries any password.
