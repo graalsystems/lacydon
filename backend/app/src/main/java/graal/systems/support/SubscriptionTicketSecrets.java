@@ -16,7 +16,10 @@ import graal.systems.core.SharedConstants;
 import graal.systems.core.Tenant;
 import graal.systems.core.adapter.TenantSecretStore;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 /**
  * What a subscription request ({@code POST /tickets}, often anonymous) keeps as SECRET in its ticket
@@ -60,6 +63,47 @@ public final class SubscriptionTicketSecrets {
     public static void sealNewPassword(TenantSecretStore secrets, Contact contact) {
         if (contact != null && contact.getPassword() != null) {
             contact.setPassword(sealPassword(secrets, contact.getPassword()));
+        }
+    }
+
+    /**
+     * Prepares the rewrite of a stored ticket. What differs from the stored one is text typed by the caller, so a changed
+     * password is sealed even if it looks sealed already; the keys the platform writes stay those of the stored ticket.
+     * {@code updated} may be the details of {@code stored} itself.
+     */
+    public static void sealUpdate(TenantSecretStore secrets, Ticket stored, SubscriptionDetails updated) {
+        SubscriptionDetails before = stored.getDetails() instanceof SubscriptionDetails d ? d : null;
+        Contact contact = updated.getContact();
+        if (contact != null) {
+            String kept = before == null || before.getContact() == null ? null : before.getContact().getPassword();
+            if (Objects.equals(contact.getPassword(), kept)) {
+                // Still in clear on a ticket from before sealing.
+                sealPassword(secrets, contact);
+            } else {
+                sealNewPassword(secrets, contact);
+            }
+        }
+        keepInternalKeys(before == null ? null : before.getPaymentMethod(), updated.getPaymentMethod());
+    }
+
+    /** The keys the platform writes are taken from {@code stored}, never from the caller; {@code null} = a new request. */
+    public static void keepInternalKeys(PaymentMethod stored, PaymentMethod updated) {
+        if (updated == null) {
+            return;
+        }
+        Map<String, Object> kept = new HashMap<>();
+        if (stored != null && stored.getMetadata() != null) {
+            kept.putAll(stored.getMetadata().any());
+            kept.keySet().retainAll(INTERNAL_KEYS);
+        }
+        if (updated.getMetadata() != null) {
+            updated.getMetadata().any().keySet().removeAll(INTERNAL_KEYS);
+        }
+        if (!kept.isEmpty()) {
+            if (updated.getMetadata() == null) {
+                updated.setMetadata(new Metadata());
+            }
+            kept.forEach(updated.getMetadata()::set);
         }
     }
 

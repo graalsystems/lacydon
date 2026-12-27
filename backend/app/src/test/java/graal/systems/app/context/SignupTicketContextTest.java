@@ -113,11 +113,15 @@ class SignupTicketContextTest extends FullContextTest {
     }
 
     private String openTicket() {
+        return openTicket("{\"details\":{\"type\":\"trial\"}}");
+    }
+
+    private String openTicket(String paymentMethod) {
         EntityExchangeResult<String> created = post("/api/v1/tickets", TICKET, "{\"title\":\"" + this.company
                 + "\",\"description\":\"Sign-up\",\"details\":{\"type\":\"subscription\",\"support_plan\":\"basic\","
                 + "\"company\":{\"name\":\"" + this.company + "\"},"
                 + "\"contact\":{\"first_name\":\"Claire\",\"last_name\":\"Martin\",\"email\":\"claire@graal.test\",\"password\":\"not-a-real-one\",\"phone\":\"" + PHONE + "\"},"
-                + "\"payment_method\":{\"details\":{\"type\":\"trial\"}}}}");
+                + "\"payment_method\":" + paymentMethod + "}}");
         assertThat(created.getStatus().value()).as(created.getResponseBody()).isEqualTo(201);
         return FullContext.queryString("select id from s_support.ticket where title = '" + this.company + "'");
     }
@@ -214,5 +218,78 @@ class SignupTicketContextTest extends FullContextTest {
                 .anyMatch(line -> line.contains("Create admin user"))
                 .anyMatch(line -> line.contains("Can not send the welcome message"))
                 .noneMatch(line -> List.of("not-a-real-one", "enc:v", "Martin", "claire@graal.test", PHONE).stream().anyMatch(line::contains));
+    }
+
+    private static final String LOOKS_SEALED = "enc:v2:00000000:AAAA:AAAA";
+
+    private void patch(String ticketId, String operation) {
+        EntityExchangeResult<String> answer = this.client.mutate().responseTimeout(Duration.ofMinutes(2)).build()
+                .patch().uri("/api/v1/tickets/" + ticketId)
+                .header("X-Tenant", FullContext.ADMIN_TENANT)
+                .header("Authorization", "Bearer " + FullContext.platformAdminToken())
+                .contentType(MediaType.parseMediaType("application/json-patch+json;charset=UTF-8")).accept(TICKET)
+                .bodyValue("[" + operation + "]")
+                .exchange().expectBody(String.class).returnResult();
+        assertThat(answer.getStatus().value()).as(answer.getResponseBody()).isEqualTo(200);
+    }
+
+    private String stored(String ticketId, String path) {
+        return FullContext.queryString("select details::jsonb #>> '{" + path + "}' from s_support.ticket where id = '" + ticketId + "'");
+    }
+
+    private void rotationReadsEverything() {
+        EntityExchangeResult<String> report = post("/api/v1/secrets-rotation", MediaType.APPLICATION_JSON, "{}");
+        assertThat(report.getStatus().value()).as(report.getResponseBody()).isEqualTo(200);
+        assertThat(report.getResponseBody()).contains("\"failed\":0");
+    }
+
+    @Test
+    @DisplayName("a request cannot store the keys the platform writes in a payment method")
+    void platformKeysOfANewRequest() {
+        String ticket = openTicket("{\"details\":{\"type\":\"trial\"},\"metadata\":{\"sepa_sealed_iban\":\"" + LOOKS_SEALED
+                + "\",\"sepa_signed_ip\":\"192.0.2.1\",\"sepa_signed_user_agent\":\"x\",\"note\":\"mine\"}}");
+
+        assertThat(stored(ticket, "payment_method,metadata")).contains("mine").doesNotContain("sepa_");
+        rotationReadsEverything();
+    }
+
+    @Test
+    @DisplayName("a changed password is typed text, even when it looks sealed")
+    void changedPasswordThatLooksSealed() {
+        java.util.concurrent.atomic.AtomicReference<String> received = new java.util.concurrent.atomic.AtomicReference<>();
+        when(this.accounts.createUser(any(), any())).thenAnswer(call -> {
+            User user = call.getArgument(1);
+            received.set(user.getPassword());
+            user.setRemoteUserId("remote-" + this.company);
+            return Mono.just(user);
+        });
+        String ticket = openTicket();
+
+        patch(ticket, "{\"op\":\"replace\",\"path\":\"/details/contact/password\",\"value\":\"" + LOOKS_SEALED + "\"}");
+
+        assertThat(stored(ticket, "contact,password")).startsWith("enc:v2:").isNotEqualTo(LOOKS_SEALED);
+        rotationReadsEverything();
+        assertThat(accept(ticket).getStatus().value()).isEqualTo(201);
+        assertThat(received.get()).isEqualTo(LOOKS_SEALED);
+    }
+
+    @Test
+    @DisplayName("a change of the request keeps the platform keys of the stored one, and adds none")
+    void platformKeysOfAChange() {
+        String trial = openTicket();
+        patch(trial, "{\"op\":\"add\",\"path\":\"/details/payment_method/metadata\",\"value\":{\"sepa_sealed_iban\":\"" + LOOKS_SEALED + "\"}}");
+        assertThat(stored(trial, "payment_method,metadata,sepa_sealed_iban")).isNull();
+        FullContext.sql("delete from s_support.ticket where id = '" + trial + "'");
+
+        String sepa = openTicket("{\"details\":{\"type\":\"sepa\",\"holder_name\":\"Claire Martin\",\"iban\":\"FR7630006000011234567890189\"}}");
+        String seal = stored(sepa, "payment_method,metadata,sepa_sealed_iban");
+        assertThat(seal).startsWith("enc:v2:");
+
+        patch(sepa, "{\"op\":\"replace\",\"path\":\"/details/payment_method/metadata\",\"value\":{\"sepa_sealed_iban\":\""
+                + LOOKS_SEALED + "\"}}");
+        assertThat(stored(sepa, "payment_method,metadata,sepa_sealed_iban")).isEqualTo(seal);
+        patch(sepa, "{\"op\":\"remove\",\"path\":\"/details/payment_method/metadata\"}");
+        assertThat(stored(sepa, "payment_method,metadata,sepa_sealed_iban")).isEqualTo(seal);
+        rotationReadsEverything();
     }
 }

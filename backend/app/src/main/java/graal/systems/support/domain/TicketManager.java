@@ -156,7 +156,7 @@ public class TicketManager implements TicketManagerInputPort {
      * The means of payment of a subscription request, as the ticket keeps it until the tenant is
      * created ({@link ActionManager}), with the MANUAL payment provider (ADR 0036):
      * <ul>
-     *   <li>trial and bank transfer ({@code in_person}): kept as is, they carry nothing sensitive;</li>
+     *   <li>trial and bank transfer ({@code in_person}): kept, without the metadata keys the platform writes itself;</li>
      *   <li>SEPA direct debit: declared mandate, IBAN checked then sealed, proof of consent kept
      *       ({@link SignupSepaMandate}); billing draws the RUM and signs the mandate at tenant creation,
      *       then the seal leaves the ticket before its closure is written. As long as the ticket is
@@ -194,6 +194,7 @@ public class TicketManager implements TicketManagerInputPort {
     }
 
     private Mono<PaymentMethod> keepPaymentMethod(SubscriptionDetails e) {
+        graal.systems.support.SubscriptionTicketSecrets.keepInternalKeys(null, e.getPaymentMethod());
         return Mono.just(e.getPaymentMethod());
     }
 
@@ -204,7 +205,7 @@ public class TicketManager implements TicketManagerInputPort {
             newTicket.setUpdated(now);
             // A PATCH that sets a clear password does not write it in clear either.
             if (newTicket.getDetails() instanceof SubscriptionDetails d) {
-                graal.systems.support.SubscriptionTicketSecrets.sealPassword(this.secrets, d.getContact());
+                graal.systems.support.SubscriptionTicketSecrets.sealUpdate(this.secrets, oldTicket, d);
             }
             return this.ticketRepositoryAdapter.updateTicket(tenant, newTicket);
         }));
