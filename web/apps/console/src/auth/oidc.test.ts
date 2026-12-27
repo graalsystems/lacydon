@@ -1,8 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
+import { User } from 'oidc-client-ts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetRuntimeEnv } from '@/lib/env';
 import { authProvider } from './auth-service';
 import { oidcSettings, resetUserManagers, userManagerFor } from './oidc';
+
+describe('session of a signed-in person', () => {
+  beforeEach(() => {
+    resetUserManagers();
+    window.__GRAAL_ENV__ = { oidcBaseUrl: 'http://localhost:8089', oidcClientId: 'graal-ui' };
+    resetRuntimeEnv();
+  });
+
+  it('takes their id from the `sub` of the token', async () => {
+    const expiresAt = Math.floor(Date.now() / 1000) + 300;
+    vi.spyOn(userManagerFor('energie-demo'), 'getUser').mockResolvedValue(
+      new User({
+        access_token: 'token',
+        token_type: 'Bearer',
+        profile: { sub: 'b7c1', iss: 'http://localhost:8089', aud: 'graal-ui', exp: expiresAt, iat: 0 },
+        expires_at: expiresAt,
+      }),
+    );
+    const session = await authProvider().restore('energie-demo', 'energie-demo');
+    expect(session?.user.id).toBe('b7c1');
+  });
+});
 
 describe('configuration OIDC', () => {
   beforeEach(() => {

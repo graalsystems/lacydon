@@ -159,12 +159,11 @@ export function ConsoleShell({
   const now = new Date();
   const notificationsFeed = useQuery(notificationsQuery(tenantId));
   const identities = useQuery(identitiesQuery(tenantId));
-  const { seen, markAllRead: markFeedRead } = useSeenNotifications();
   const feed = notificationsFeed.data ?? [];
-  const notifications: AppNotification[] = toAppNotifications(feed, seen, now);
+  const { readUpTo, markAllRead } = useSeenNotifications(feed);
+  const notifications: AppNotification[] = toAppNotifications(feed, now, readUpTo);
   const agents = toAgentConnections(identities.data ?? [], feed, now);
   const agentEvents = toAgentEvents(feed, now);
-  const markAllRead = () => markFeedRead(feed);
 
   // F9.11: the tenant's white label (name, logo, primary color); without it, graal.
   const branding = useBranding(tenantId);

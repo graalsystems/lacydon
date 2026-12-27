@@ -78,7 +78,7 @@ function sessionFromUser(tenantId: string, realm: string, user: User): Session {
   return {
     tenantId,
     realm,
-    user: { name, email, initials: initialsOf(name, tenantId) },
+    user: { id: profile.sub, name, email, initials: initialsOf(name, tenantId) },
     accessToken: user.access_token,
     expiresAt: user.expires_at ?? 0,
   };

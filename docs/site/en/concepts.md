@@ -99,7 +99,8 @@ tenant still exists.
 | **Workspace**    | A Jupyter, VS Code, RStudio, Zeppelin, Superset, Metabase or Grafana started on demand, in the execution namespace, under the same constraints as a job. |
 
 The console shows when each notification was written, and the one about a job or workflow run opens that run. The last 100 are
-kept for each person.
+kept for each person. Each one opens in the organization it was written in. “Mark all as read” covers all that was written up
+to the most recent one shown, in every organization, in the browser where you click it.
 
 ## The word that comes up most: `501`
 

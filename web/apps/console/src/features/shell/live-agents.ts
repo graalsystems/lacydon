@@ -38,7 +38,7 @@ export function consolePath(link: unknown): string | undefined {
   return path.split('/').some((segment) => /^(\.|%2e){1,2}$/iu.test(segment)) ? undefined : link;
 }
 
-/** Stable key of a notification (the backend gives none): used for "already seen" tracking. */
+/** What two messages that look alike differ by: the first time the console saw one is kept under it. */
 export function notificationKey(notification: ContractNotification): string {
   const at = str(notification.created) ?? str(notification.vars?.['at']) ?? '';
   return [notification.subject ?? '', notification.body ?? '', at].join('|');
@@ -58,17 +58,29 @@ function observedAt(notification: ContractNotification, key: string, now: Date):
   return iso;
 }
 
+const idOf = (notification: ContractNotification): number | undefined =>
+  Number.isSafeInteger(notification.id) ? notification.id : undefined;
+
+/**
+ * The identity of a row: the `id` of the server, which stays when older rows leave the inbox. An API
+ * being updated may not send it yet: then the place in the list and the text stand in.
+ */
+const rowId = (notification: ContractNotification, index: number): string =>
+  idOf(notification)?.toString() ?? `${index}:${notificationKey(notification)}`;
+
 export function toAppNotifications(
   notifications: readonly ContractNotification[],
-  seen: ReadonlySet<string>,
   now: Date,
+  readUpTo?: number,
 ): AppNotification[] {
   return [...notifications]
     .map((notification, index) => {
       const key = notificationKey(notification);
       const link = consolePath(notification.link);
+      const id = idOf(notification);
+      const tenantId = str(notification.tenant_id);
       return {
-        id: `${index}:${key}`,
+        id: rowId(notification, index),
         // The MCP server signs its notifications with `vars.actor_kind: 'agent'` (notify.ts) and keeps
         // `icon` for the result: without this case, the "Agent" badge never lit up (demo, act 7).
         kind: asKind(
@@ -78,8 +90,9 @@ export function toAppNotifications(
         title: notification.subject ?? '',
         detail: notification.body ?? '',
         at: observedAt(notification, key, now),
-        unread: !seen.has(key),
+        unread: !(id !== undefined && readUpTo !== undefined && id <= readUpTo),
         ...(link ? { link } : {}),
+        ...(tenantId ? { tenantId } : {}),
       };
     })
     .reverse();
@@ -129,7 +142,7 @@ export function toAgentEvents(notifications: readonly ContractNotification[], no
     const tool = asTool(notification.vars?.['tool']);
     if (!actor || !tool) return;
     events.push({
-      id: `${index}:${notificationKey(notification)}`,
+      id: rowId(notification, index),
       agent: actor,
       tool,
       target: str(notification.vars?.['target']) ?? notification.subject ?? '',
@@ -139,33 +152,43 @@ export function toAgentEvents(notifications: readonly ContractNotification[], no
   return events.reverse();
 }
 
-// --- "already seen" tracking: per tab, like the session ----------------------------------------
+// --- what was read -----------------------------------------------------------------------------
 
-const SEEN_KEY = 'graal.notifications.seen';
-
-export function loadSeen(): Set<string> {
-  try {
-    const raw = window.sessionStorage.getItem(SEEN_KEY);
-    const parsed: unknown = raw ? JSON.parse(raw) : [];
-    return new Set(
-      Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : [],
-    );
-  } catch {
-    return new Set();
-  }
-}
+// "Mark all as read" keeps one number: the highest `id` read. The ids grow with each writing, so no
+// clock plays a part. It is kept per inbox, whatever the organization on screen. No text is stored.
 
 /**
- * Emitted after each `saveSeen`: the bell of the top bar and the "Activity" page (lot L5)
- * mark "read" together, without knowing each other (`useSeenNotifications`).
+ * Emitted after each mark: the bell of the top bar and the "Activity" page (lot L5) follow each
+ * other without knowing each other (`useSeenNotifications`).
  */
-export const SEEN_EVENT = 'graal:notifications-seen';
+export const READ_EVENT = 'graal:notifications-read';
 
-export function saveSeen(seen: ReadonlySet<string>): void {
+export const readUpToKey = (inbox: string): string => `graal.notifications.readUpTo/${inbox}`;
+
+/** The marks the storage refused: they hold until the page is reloaded. */
+const unsaved = new Map<string, number>();
+
+export function loadReadUpTo(key: string): number | undefined {
+  let stored: number | undefined;
   try {
-    window.sessionStorage.setItem(SEEN_KEY, JSON.stringify([...seen].slice(-200)));
+    const value = Number(window.localStorage.getItem(key) ?? undefined);
+    if (Number.isSafeInteger(value)) stored = value;
   } catch {
-    // storage unavailable: notifications will stay "unread" at the next load
+    // storage refused: only what this page holds
   }
-  window.dispatchEvent(new Event(SEEN_EVENT));
+  const held = unsaved.get(key);
+  return held === undefined ? stored : Math.max(held, stored ?? held);
+}
+
+/** Moves the mark to the highest `id` of the feed, never back. */
+export function saveReadUpTo(key: string, feed: readonly ContractNotification[]): void {
+  const highest = feed.reduce((max, notification) => Math.max(max, idOf(notification) ?? max), -Infinity);
+  if (highest <= (loadReadUpTo(key) ?? -Infinity)) return;
+  try {
+    window.localStorage.setItem(key, String(highest));
+    unsaved.delete(key);
+  } catch {
+    unsaved.set(key, highest);
+  }
+  window.dispatchEvent(new Event(READ_EVENT));
 }

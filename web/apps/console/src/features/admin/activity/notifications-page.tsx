@@ -45,14 +45,14 @@ type Row = ReturnType<typeof toAppNotifications>[number] & {
 export function NotificationsPage({ tenantId }: { tenantId: string }) {
   const { t, i18n } = useTranslation();
   const feed = useQuery(notificationsQuery(tenantId, true, 100));
-  const { seen, markAllRead } = useSeenNotifications();
+  const { readUpTo, markAllRead } = useSeenNotifications(feed.data ?? []);
   const now = new Date();
 
   const rows: Row[] | undefined = useMemo(() => {
     if (!feed.data) return undefined;
     const raw: readonly ContractNotification[] = feed.data;
     const byKey = [...raw].reverse();
-    return toAppNotifications(raw, seen, new Date()).map((notification, index) => {
+    return toAppNotifications(raw, new Date(), readUpTo).map((notification, index) => {
       const vars = byKey[index]?.vars ?? {};
       return {
         ...notification,
@@ -60,7 +60,7 @@ export function NotificationsPage({ tenantId }: { tenantId: string }) {
         tool: typeof vars['tool'] === 'string' ? vars['tool'] : undefined,
       };
     });
-  }, [feed.data, seen]);
+  }, [feed.data, readUpTo]);
   const unread = rows?.filter((row) => row.unread).length ?? 0;
 
   const columns: ListColumn<Row>[] = [
@@ -94,7 +94,9 @@ export function NotificationsPage({ tenantId }: { tenantId: string }) {
             <span className="block truncate text-foreground">
               {row.link ? (
                 <Link
-                  to={`/${tenantId}${row.link}` as string}
+                  to={`/${row.tenantId ?? tenantId}${row.link}` as string}
+                  // Preloading another organization's page would sign the console into it.
+                  preload={row.tenantId && row.tenantId !== tenantId ? false : undefined}
                   className="rounded-sm underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
                 >
                   {row.title}
@@ -164,7 +166,7 @@ export function NotificationsPage({ tenantId }: { tenantId: string }) {
         <Button
           size="sm"
           variant="outline"
-          onClick={() => markAllRead(feed.data ?? [])}
+          onClick={markAllRead}
           disabled={unread === 0}
           data-testid="notifications-mark-read"
         >

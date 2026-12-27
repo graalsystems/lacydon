@@ -147,6 +147,59 @@ test.describe('activity', () => {
     await expect(page.getByTestId('notifications-unread')).toHaveCount(0);
     clean(watch);
   });
+
+  test('mark all as read in the bell holds on the page, and after the tab is closed', async ({
+    page,
+    context,
+  }) => {
+    await signIn(page, `/${TENANT}/overview`);
+    await page.getByRole('button', { name: 'Notifications', exact: true }).click();
+    await page.getByRole('button', { name: 'Tout marquer comme lu' }).click();
+    await expect(page.getByTestId('notifications-unread')).toHaveCount(0);
+
+    // A new tab shares nothing of the first but `localStorage`.
+    const next = await context.newPage();
+    const watch = watchConsole(next);
+    await signIn(next, `/${TENANT}/notifications`);
+    await expect(next.getByTestId('notifications-list').getByRole('row').nth(1)).toBeVisible();
+    await expect(next.getByTestId('notifications-mark-read')).toBeDisabled();
+    await expect(next.getByTestId('notifications-unread')).toHaveCount(0);
+    await next.reload();
+    await expect(next.getByTestId('notifications-list').getByRole('row').nth(1)).toBeVisible();
+    await expect(next.getByTestId('notifications-mark-read')).toBeDisabled();
+    await expect(next.getByTestId('notifications-unread')).toHaveCount(0);
+    clean(watch);
+  });
+
+  test('the focus stays on its row when a notification arrives while the list is full', async ({ page }) => {
+    const watch = watchConsole(page);
+    await signIn(page, `/${TENANT}/overview`);
+    /** As a sender does; the mock keeps the last 100 and the bell loads 20. */
+    const send = (runs: number[]) =>
+      page.evaluate(async (numbers) => {
+        for (const number of numbers) {
+          await fetch('/api/v1/notifications', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/vnd.graal.systems.v1.notification+json' },
+            body: JSON.stringify({ subject: `run ${number}.`, body: 'done', link: `/jobs/j/runs/${number}` }),
+          });
+        }
+      }, runs);
+    await send(Array.from({ length: 20 }, (_, index) => index + 1));
+    await page.getByRole('button', { name: 'Notifications', exact: true }).click();
+    const bell = page.getByRole('dialog');
+    await expect(bell.getByText('20+ non lues')).toBeVisible();
+    const row = bell.getByRole('link', { name: /run 10\./u });
+    await row.focus();
+    await expect(row).toBeFocused();
+
+    await send([21]);
+    // Read again every 4 s: the oldest row leaves, the new one comes first.
+    await expect(bell.getByRole('link', { name: /run 21\./u })).toBeVisible({ timeout: 15_000 });
+    await expect(bell.getByRole('link', { name: /run 1\./u })).toHaveCount(0);
+    await expect(row).toBeFocused();
+    clean(watch);
+  });
 });
 
 test.describe('usage and costs', () => {

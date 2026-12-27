@@ -503,8 +503,14 @@ export function handlers() {
     // Internal shape of the backend (`{icon, to, subject, body, vars}`), not the contract schema.
     http.get(route('/notifications'), ({ request }) => {
       const size = Number(new URL(request.url).searchParams.get('size') ?? 20);
-      // The mock keeps them newest first.
-      return HttpResponse.json(db.notifications().slice(0, size), { headers: MEDIA('notification') });
+      const tenant = request.headers.get('X-Tenant') ?? undefined;
+      return HttpResponse.json(
+        db
+          .notifications()
+          .slice(-size)
+          .map((notification) => ({ ...notification, tenant_id: notification.tenant_id ?? tenant })),
+        { headers: MEDIA('notification') },
+      );
     }),
 
     http.post(route('/notifications'), async ({ request }) => {
@@ -514,13 +520,18 @@ export function handlers() {
         subject?: string;
         body?: string;
         vars?: Record<string, unknown>;
+        link?: string;
       };
+      const tenant = request.headers.get('X-Tenant');
       db.addNotification({
         icon: input.icon ?? 'info',
         to: input.to ?? CURRENT_USER.id,
         subject: input.subject ?? '',
         body: input.body ?? '',
         vars: input.vars ?? {},
+        created: new Date().toISOString(),
+        ...(input.link ? { link: input.link } : {}),
+        ...(tenant ? { tenant_id: tenant } : {}),
       });
       return new HttpResponse(null, { status: 201 });
     }),

@@ -16,6 +16,7 @@ describe('notifications page', () => {
         body: [
           { subject: 'Job failed!', body: 'run r1', link: '/jobs/j1/runs/r1' },
           { subject: 'Elsewhere', body: 'x', link: '//evil.example' },
+          { subject: 'Over there', body: 'x', link: '/jobs/j2/runs/r2', tenant_id: 'other' },
         ],
       },
     ]);
@@ -29,6 +30,8 @@ describe('notifications page', () => {
     const linked = await screen.findByRole('link', { name: 'Job failed!' });
     expect(linked.getAttribute('href')).toBe('/acme/jobs/j1/runs/r1');
     expect(screen.getByText('Elsewhere').closest('a')).toBeNull();
+    const abroad = screen.getByRole('link', { name: 'Over there' });
+    expect(abroad.getAttribute('href')).toBe('/other/jobs/j2/runs/r2');
     expect(String(vi.mocked(fetch).mock.calls[0]?.[0])).toContain('size=100');
     expect(screen.getByText(i18n.t('admin.notifications.retention'))).toBeDefined();
   });

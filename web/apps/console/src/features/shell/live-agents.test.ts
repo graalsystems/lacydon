@@ -19,16 +19,12 @@ const agentNotification = {
 
 describe('toAppNotifications', () => {
   it('reads the backend’s internal form and lights the badge until the notification is seen', () => {
-    const [first] = toAppNotifications([agentNotification], new Set(), NOW);
+    const [first] = toAppNotifications([agentNotification], NOW);
     expect(first?.kind).toBe('agent');
     expect(first?.title).toBe(agentNotification.subject);
     expect(first?.at).toBe('2026-09-25T19:58:00Z');
     expect(first?.unread).toBe(true);
-    const [seen] = toAppNotifications(
-      [agentNotification],
-      new Set([notificationKey(agentNotification)]),
-      NOW,
-    );
+    const [seen] = toAppNotifications([{ ...agentNotification, id: 7 }], NOW, 7);
     expect(seen?.unread).toBe(false);
   });
 
@@ -43,13 +39,11 @@ describe('toAppNotifications', () => {
           vars: { actor: 'agent-mcp', actor_kind: 'agent', channel: 'mcp', tool: 'run_job' },
         },
       ],
-      new Set(),
       NOW,
     );
     expect(fromMcp?.kind).toBe('agent');
     const [human] = toAppNotifications(
       [{ icon: 'success', subject: 'run terminé', body: '', vars: {} }],
-      new Set(),
       NOW,
     );
     expect(human?.kind).toBe('success');
@@ -61,7 +55,6 @@ describe('toAppNotifications', () => {
         { subject: 'old', body: '', vars: {} },
         { subject: 'recent', body: '', vars: {} },
       ],
-      new Set(),
       NOW,
     );
     expect(items.map((item) => item.title)).toEqual(['recent', 'old']);
@@ -70,7 +63,7 @@ describe('toAppNotifications', () => {
   });
 
   it('does not read an unknown icon as a failure', () => {
-    const [item] = toAppNotifications([{ icon: 'info', subject: 'x', body: 'y' }], new Set(), NOW);
+    const [item] = toAppNotifications([{ icon: 'info', subject: 'x', body: 'y' }], NOW);
     expect(item?.kind).toBe('success');
   });
 });
@@ -103,11 +96,7 @@ describe('toAgentConnections / toAgentEvents', () => {
 
 describe('time and link of a notification', () => {
   it('shows when the server wrote it, before what the sender said', () => {
-    const [item] = toAppNotifications(
-      [{ ...agentNotification, created: '2026-09-22T08:00:00Z' }],
-      new Set(),
-      NOW,
-    );
+    const [item] = toAppNotifications([{ ...agentNotification, created: '2026-09-22T08:00:00Z' }], NOW);
     expect(item?.at).toBe('2026-09-22T08:00:00Z');
   });
 
@@ -143,7 +132,34 @@ describe('time and link of a notification', () => {
     ]) {
       expect(consolePath(link), String(link)).toBeUndefined();
     }
-    const [item] = toAppNotifications([{ subject: 's', link: '//evil.example' }], new Set(), NOW);
+    const [item] = toAppNotifications([{ subject: 's', link: '//evil.example' }], NOW);
     expect(item?.link).toBeUndefined();
+  });
+});
+
+describe('identity of a row', () => {
+  const full = Array.from({ length: 3 }, (_, index) => ({
+    ...agentNotification,
+    id: 40 + index,
+    subject: `run ${index}`,
+  }));
+  const next = [...full.slice(1), { ...agentNotification, id: 43, subject: 'run 3' }];
+
+  it('is the id of the server, which stays when the oldest row leaves a full inbox', () => {
+    expect(toAppNotifications(full, NOW).map((item) => item.id)).toEqual(['42', '41', '40']);
+    expect(toAppNotifications(next, NOW).map((item) => item.id)).toEqual(['43', '42', '41']);
+    expect(toAgentEvents(next, NOW).map((item) => item.id)).toEqual(['43', '42', '41']);
+  });
+
+  it('shows the rows of an API that gives no id, unread and each under its own key', () => {
+    const items = toAppNotifications([agentNotification, agentNotification], NOW, 1_000);
+    expect(items.map((item) => item.unread)).toEqual([true, true]);
+    expect(new Set(items.map((item) => item.id)).size).toBe(2);
+    expect(items[1]?.id).toBe(`0:${notificationKey(agentNotification)}`);
+  });
+
+  it('names the organization it was written in', () => {
+    const [item] = toAppNotifications([{ subject: 's', tenant_id: 'other' }], NOW);
+    expect(item?.tenantId).toBe('other');
   });
 });

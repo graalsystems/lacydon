@@ -890,6 +890,10 @@ export type ContractAuditLog = {
  * `icon: 'agent'` and `vars.actor` = the agent's identity (`agent-mcp`).
  */
 export type ContractNotification = {
+  /** Given by the server, and growing with each writing. */
+  id?: number;
+  /** The organization it was written in, given by the server. */
+  tenant_id?: string;
   icon?: string;
   to?: string;
   subject?: string;

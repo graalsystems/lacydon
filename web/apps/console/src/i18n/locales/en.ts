@@ -359,6 +359,7 @@ export const en: DeepStrings<typeof fr> = {
     notifications: 'Notifications',
     unread_one: '{{count}} unread',
     unread_other: '{{count}} unread',
+    unreadOrMore: '{{count}}+ unread',
     markAllRead: 'Mark all as read',
     viewAll: 'View all',
     tenant: 'Organization',

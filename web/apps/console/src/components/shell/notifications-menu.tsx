@@ -12,6 +12,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { NOTIFICATIONS_WINDOW } from '@/api/queries';
 import { formatRelative } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { AppNotification, NotificationKind } from './types';
@@ -36,6 +37,8 @@ export function NotificationsMenu({
 }) {
   const { t, i18n } = useTranslation();
   const unread = notifications.filter((n) => n.unread).length;
+  // All that was asked for came, and all of it is unread: there may be older ones.
+  const more = unread === notifications.length && unread >= NOTIFICATIONS_WINDOW;
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   const pageHref: string = `/${tenantId}/notifications`;
@@ -61,7 +64,9 @@ export function NotificationsMenu({
         <div className="flex items-center justify-between border-b px-3 py-2.5">
           <div>
             <p className="text-sm font-medium">{t('topbar.notifications')}</p>
-            <p className="text-xs text-muted-foreground">{t('topbar.unread', { count: unread })}</p>
+            <p className="text-xs text-muted-foreground">
+              {t(more ? 'topbar.unreadOrMore' : 'topbar.unread', { count: unread })}
+            </p>
           </div>
           <Button variant="ghost" size="xs" onClick={onMarkAllRead} disabled={!onMarkAllRead || unread === 0}>
             {t('topbar.markAllRead')}
@@ -86,7 +91,8 @@ export function NotificationsMenu({
               </>
             );
             const row = 'flex gap-3 px-3 py-2.5';
-            const href: string | undefined = notification.link && `/${tenantId}${notification.link}`;
+            const owner = notification.tenantId ?? tenantId;
+            const href: string | undefined = notification.link && `/${owner}${notification.link}`;
             return (
               <li
                 key={notification.id}
@@ -97,6 +103,8 @@ export function NotificationsMenu({
                 {href ? (
                   <Link
                     to={href}
+                    // Preloading another organization's page would sign the console into it.
+                    preload={owner === tenantId ? undefined : false}
                     className={cn(
                       row,
                       'outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset',

@@ -16,6 +16,8 @@ export type AppNotification = {
   unread: boolean;
   /** Path of a console page inside the organization, already checked. */
   link?: string;
+  /** The organization it was written in, where its link opens. */
+  tenantId?: string;
 };
 
 export const MCP_TOOLS = [

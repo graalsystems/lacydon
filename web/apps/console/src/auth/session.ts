@@ -2,7 +2,13 @@
 import { setAccessToken, setCurrentTenant } from '@graal/api';
 
 /** Signed-in user, as displayed by the top bar and the user menu. */
-export type SessionUser = { name: string; email: string; initials: string };
+export type SessionUser = {
+  name: string;
+  email: string;
+  initials: string;
+  /** `sub` of the token; absent from the local provider. */
+  id?: string;
+};
 
 export type Session = {
   tenantId: string;

@@ -104,7 +104,9 @@ relancez-la tant que le locataire existe.
 | **Espace de travail** | Un Jupyter, VS Code, RStudio, Zeppelin, Superset, Metabase ou Grafana lancé à la demande, dans le namespace d'exécution, sous les mêmes contraintes qu'un job. |
 
 La console indique quand chaque notification a été écrite, et celle qui parle d’un run de job ou de workflow ouvre ce run. Les 100
-dernières sont gardées pour chaque personne.
+dernières sont gardées pour chaque personne. Chacune s’ouvre dans l’organisation où elle a été écrite. « Tout marquer comme
+lu » porte sur tout ce qui a été écrit jusqu’à la plus récente affichée, dans toutes les organisations, dans le navigateur où
+vous cliquez.
 
 ## Le mot qui revient le plus : `501`
 

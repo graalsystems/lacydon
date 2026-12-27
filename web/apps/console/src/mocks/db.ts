@@ -1474,6 +1474,9 @@ export type ContractAuditLog = {
   created: string;
 };
 export type ContractNotification = {
+  id: number;
+  /** Absent from the seed: it belongs to the organization that reads it. */
+  tenant_id?: string;
   icon: string;
   to: string;
   subject: string;
@@ -1838,20 +1841,23 @@ const SEED_AUDIT: ContractAuditLog[] = [
   },
 ];
 
-/** Same notifications as the design lab, in the shape the backend actually emits. */
-const SEED_NOTIFICATIONS: ContractNotification[] = NOTIFICATIONS.map((notification) => ({
-  icon: notification.kind,
-  to: CURRENT_USER.id,
-  subject: notification.title,
-  body: notification.detail,
-  created: notification.at,
-  ...(notification.id === 'n1' ? { link: '/projects/prj_conso/jobs/job_8f2c/runs/run_01J8Z6K4Q2' } : {}),
-  vars: {
-    kind: notification.kind,
-    at: notification.at,
-    ...(notification.kind === 'agent' ? { actor: 'agent-mcp', tool: 'run_job' } : {}),
-  },
-}));
+/** Same notifications as the design lab, in the shape the backend actually emits: oldest first. */
+const SEED_NOTIFICATIONS: ContractNotification[] = [...NOTIFICATIONS]
+  .reverse()
+  .map((notification, index) => ({
+    id: index + 1,
+    icon: notification.kind,
+    to: CURRENT_USER.id,
+    subject: notification.title,
+    body: notification.detail,
+    created: notification.at,
+    ...(notification.id === 'n1' ? { link: '/projects/prj_conso/jobs/job_8f2c/runs/run_01J8Z6K4Q2' } : {}),
+    vars: {
+      kind: notification.kind,
+      at: notification.at,
+      ...(notification.kind === 'agent' ? { actor: 'agent-mcp', tool: 'run_job' } : {}),
+    },
+  }));
 
 type State = {
   tenants: ContractTenant[];
@@ -2168,9 +2174,9 @@ export const db = {
   auditLogs: () => state.auditLogs,
   notifications: () => state.notifications,
   /** `POST /notifications`: the backend keeps the last 100 per recipient. */
-  addNotification: (notification: ContractNotification) => {
-    state.notifications.unshift(notification);
-    state.notifications = state.notifications.slice(0, 100);
+  addNotification: (notification: Omit<ContractNotification, 'id'>) => {
+    const id = (state.notifications.at(-1)?.id ?? 0) + 1;
+    state.notifications = [...state.notifications, { ...notification, id }].slice(-100);
   },
 
   /** `GET /infrastructures` — view of the tenant of the `X-Tenant` header. */

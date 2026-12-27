@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterProvider,
+} from '@tanstack/react-router';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import i18n from '@/i18n';
@@ -17,17 +23,16 @@ const item = (id: string, title: string, link?: string): AppNotification => ({
   ...(link ? { link } : {}),
 });
 
-async function openMenu() {
+const LINKED = [item('1', 'Job failed!', '/projects/p1/jobs/j1/runs/r1?tab=logs'), item('2', 'Quota')];
+
+async function openMenu(notifications: AppNotification[] = LINKED) {
   const router = createRouter({
     routeTree: createRootRoute({
       component: () => (
         <NotificationsMenu
           tenantId="acme"
           now={new Date('2026-09-25T20:00:00Z')}
-          notifications={[
-            item('1', 'Job failed!', '/projects/p1/jobs/j1/runs/r1?tab=logs'),
-            item('2', 'Quota'),
-          ]}
+          notifications={notifications}
         />
       ),
     }),
@@ -56,5 +61,64 @@ describe('notifications menu', () => {
     fireEvent.click(screen.getByRole('link', { name: i18n.t('topbar.viewAll') }));
     await waitFor(() => expect(screen.queryByText('Quota')).toBeNull());
     expect(router.state.location.pathname).toBe('/acme/notifications');
+  });
+
+  it('opens a notification of another organization in that organization', async () => {
+    const router = await openMenu([{ ...item('1', 'Job failed!', '/jobs/j1/runs/r1'), tenantId: 'other' }]);
+    const linked = screen.getByRole('link', { name: /Job failed!/u });
+    expect(linked.getAttribute('href')).toBe('/other/jobs/j1/runs/r1');
+    fireEvent.click(linked);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/other/jobs/j1/runs/r1'));
+  });
+
+  const many = (count: number) => Array.from({ length: count }, (_, i) => item(String(i), `run ${i}`));
+
+  it.each([
+    ['19 loaded, all unread', many(19), 'topbar.unread', 19],
+    ['20 loaded, all unread: there may be more', many(20), 'topbar.unreadOrMore', 20],
+    ['20 loaded, one read', [...many(19), { ...item('r', 'old'), unread: false }], 'topbar.unread', 19],
+  ] as const)('counts what is unread: %s', async (_case, notifications, key, count) => {
+    await openMenu([...notifications]);
+    expect(screen.getByText(i18n.t(key, { count }))).toBeDefined();
+  });
+
+  it('says “20+” in both languages', () => {
+    expect(i18n.getFixedT('en')('topbar.unreadOrMore', { count: 20 })).toBe('20+ unread');
+    expect(i18n.getFixedT('fr')('topbar.unreadOrMore', { count: 20 })).toBe('20+ non lues');
+  });
+
+  it('does not preload another organization’s page: that would sign the console into it', async () => {
+    const loaded: string[] = [];
+    const root = createRootRoute({
+      component: () => (
+        <NotificationsMenu
+          tenantId="acme"
+          now={new Date('2026-09-25T20:00:00Z')}
+          notifications={[
+            { ...item('1', 'Over there', '/jobs'), tenantId: 'other' },
+            { ...item('2', 'Right here', '/jobs'), tenantId: 'acme' },
+          ]}
+        />
+      ),
+    });
+    const jobs = createRoute({
+      getParentRoute: () => root,
+      path: '/$tenant/jobs',
+      beforeLoad: ({ params }) => void loaded.push(params.tenant),
+    });
+    const router = createRouter({
+      routeTree: root.addChildren([jobs]),
+      history: createMemoryHistory(),
+      defaultPreload: 'intent',
+      defaultPreloadDelay: 0,
+    });
+    await router.load();
+    renderWithProviders(<RouterProvider router={router as never} />);
+    fireEvent.click(await screen.findByRole('button', { name: i18n.t('topbar.notifications') }));
+
+    fireEvent.focus(screen.getByRole('link', { name: /Over there/u }));
+    fireEvent.focus(screen.getByRole('link', { name: /Right here/u }));
+    await waitFor(() => expect(loaded).toContain('acme'));
+    expect(loaded).not.toContain('other');
   });
 });

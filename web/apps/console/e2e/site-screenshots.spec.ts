@@ -116,11 +116,10 @@ async function shoot(page: Page, name: string, mode: Mode) {
  * The "Live activity" feed of the Agents panel is fed by `GET /notifications` (agent
  * notifications: `vars.actor`, `vars.tool`, `vars.target`, `vars.at`). The seed carries only one, without
  * `target` ("agent-mcp a lancé Claude Code a lancé conso-regionale-daily"): we set up an agent session
- * through the API, as the MCP server does (`POST /notifications`). The backend keeps the last
- * 10: ten notifications replace the seed. The mock puts them at the head (`unshift`) and the
- * console reverses the list: we write them from the most RECENT to the oldest so that the feed reads from
- * newest to oldest, as against the real backend. Timestamps consistent with the seeds.
- * The ten entries (four of which on two lines) fill the panel down to the bottom of the window:
+ * through the API, as the MCP server does (`POST /notifications`). The seed stays, older than all of
+ * them. The list below runs from the most RECENT to the oldest: it is written the other way round, as
+ * events happen. Timestamps consistent with the seeds.
+ * The ten entries of the session (four of which on two lines) fill the panel down to the bottom of the window:
  * the "Connect an agent" section stays below the fold, instead of being cut there.
  */
 const AGENT_SESSION: { tool: string; target: string; secondsBefore: number }[] = [
@@ -139,7 +138,7 @@ const AGENT_SESSION: { tool: string; target: string; secondsBefore: number }[] =
 ];
 
 async function postAgentSession(page: Page) {
-  const notifications = AGENT_SESSION.map(({ tool, target, secondsBefore }) => ({
+  const notifications = [...AGENT_SESSION].reverse().map(({ tool, target, secondsBefore }) => ({
     icon: 'agent',
     subject: `agent-mcp : ${tool}`,
     body: target,
@@ -240,7 +239,7 @@ const SCENES: Scene[] = [
       const panel = page.getByRole('complementary', { name: 'Agents' });
       await expect(panel).toBeVisible();
       // The list is re-read every 4 s (`NOTIFICATIONS_POLL_MS`): the feed arrives at the latest then.
-      await expect(panel.locator('ol > li')).toHaveCount(AGENT_SESSION.length, { timeout: 15_000 });
+      await expect(panel.locator('ol > li')).toHaveCount(AGENT_SESSION.length + 1, { timeout: 15_000 });
       await expect(panel.locator('ol > li').first()).toContainText('a lu les logs de');
       await expect(panel).toContainText('agent-mcp');
       // The panel keeps its 400 px: nothing overflows off screen (feed times included).

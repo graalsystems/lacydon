@@ -365,6 +365,7 @@ export const fr = {
     notifications: 'Notifications',
     unread_one: '{{count}} non lue',
     unread_other: '{{count}} non lues',
+    unreadOrMore: '{{count}}+ non lues',
     markAllRead: 'Tout marquer comme lu',
     viewAll: 'Tout voir',
     tenant: 'Organisation',
