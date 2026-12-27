@@ -311,6 +311,76 @@ class TenantSecretsRotationContextTest extends FullContextTest {
         assertThat(values.stream().map(this::stored).toList()).isEqualTo(after);
     }
 
+    @Test
+    @DisplayName("a row changed between its read and its write is not counted as done: the pass is incomplete, the next one finishes")
+    void aLostWriteLeavesTheRotationIncomplete() throws Exception {
+        EncryptedMetadataTenantSecretStore old = new EncryptedMetadataTenantSecretStore(OLD_ROOT);
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String tenantId = "rot-lost-" + suffix, job = "rot-job-" + suffix, infra = "rot-infra-" + suffix;
+        Tenant tenant = tenant(tenantId);
+        String metadataKey = "infrastructure:" + infra + ":metadata:custom-blob-storage-access-secret";
+        insert("s_tenant.tenant", tenantId, Map.of("name", tenantId, "email", "rot@graal.test", "metadata",
+                "{\"agent-client-secret\":\"" + old.seal(tenant, "agent-client-secret", "clair-agent") + "\",\"realm\":\"rot\"}"));
+        insert("s_system.job", job, Map.of("tenant_id", tenantId, "options",
+                "{\"repository\":{\"password\":\"" + old.seal(tenant, "job:" + job + ":git-password", "clair-git") + "\"},\"v\":\"a\"}"));
+        insert("s_system.infrastructure", infra, Map.of("tenant_id", tenantId, "type", "private", "metadata",
+                "{\"custom-blob-storage-access-secret\":\"" + old.seal(tenant, metadataKey, "clair-s3") + "\",\"v\":\"a\"}"));
+
+        // What a concurrent write does to each row: the sealed text stays, the row is no longer the one that was read.
+        Map<String, String> meanwhile = Map.of(
+                "agent-client-secret", "update s_tenant.tenant set metadata = replace(metadata, '\"rot\"', '\"new\"') where id = '" + tenantId + "'",
+                "job:" + job + ":git-password", "update s_system.job set options = replace(options, '\"v\":\"a\"', '\"v\":\"b\"') where id = '" + job + "'",
+                metadataKey, "update s_system.infrastructure set metadata = replace(metadata, '\"v\":\"a\"', '\"v\":\"b\"') where id = '" + infra + "'");
+        TenantSecretStore rotating = org.mockito.Mockito.spy((RoutingTenantSecretStore) store(APP_ROOT, OLD_ROOT));
+        java.util.Set<String> pending = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        pending.addAll(meanwhile.keySet());
+        org.mockito.Mockito.doAnswer(call -> {
+            String key = call.getArgument(1);
+            if (pending.remove(key)) {
+                FullContext.sql(meanwhile.get(key));
+            }
+            return call.callRealMethod();
+        }).when(rotating).reseal(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString());
+
+        TenantSecretsRotation.Report lost = rotation(rotating).rotate().block();
+        assertThat(pending).isEmpty();
+        assertThat(lost.failed()).isEqualTo(3);
+        assertThat(lost.complete()).isFalse();
+
+        TenantSecretsRotation.Report again = rotation(rotating).rotate().block();
+        assertThat(again.failed()).isZero();
+        assertThat(again.resealed()).isEqualTo(3);
+        assertThat(again.complete()).isTrue();
+    }
+
+    @Test
+    @DisplayName("a module that writes no row leaves the rotation incomplete; the next pass takes the value over")
+    void aModuleWriteThatLostLeavesTheRotationIncomplete() {
+        EncryptedMetadataTenantSecretStore old = new EncryptedMetadataTenantSecretStore(OLD_ROOT);
+        AtomicReference<String> row = new AtomicReference<>(old.seal(tenant(), "module:key", "clair-module"));
+        AtomicInteger writes = new AtomicInteger();
+        SealedValueOwner module = new SealedValueOwner() {
+            @Override
+            public Flux<SealedValue> sealedValues() {
+                return Flux.defer(() -> Flux.just(new SealedValue(TENANT, "module:key", "module.table row-1", row.get())));
+            }
+
+            @Override
+            public Mono<Boolean> replace(SealedValue value, String resealed) {
+                return writes.incrementAndGet() == 1 ? Mono.just(false) : Mono.fromSupplier(() -> row.compareAndSet(value.sealed(), resealed));
+            }
+        };
+        TenantSecretStore rotating = store(APP_ROOT, OLD_ROOT);
+
+        TenantSecretsRotation.Report lost = rotation(rotating, module).rotate().block();
+        assertThat(lost.failed()).isEqualTo(1);
+        assertThat(lost.complete()).isFalse();
+
+        TenantSecretsRotation.Report again = rotation(rotating, module).rotate().block();
+        assertThat(again.failed()).isZero();
+        assertThat(again.complete()).isTrue();
+    }
+
     private org.springframework.test.web.reactive.server.EntityExchangeResult<String> post(String uri, String token, String tenantId,
                                                                                          String type, Object body) {
         org.springframework.http.MediaType media = org.springframework.http.MediaType.parseMediaType(type);

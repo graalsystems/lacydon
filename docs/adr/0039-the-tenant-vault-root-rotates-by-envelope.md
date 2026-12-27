@@ -37,7 +37,9 @@ of the `proxy` and agent clients…), `s_iam.identity_provider.client_secret`, `
    (`where <column> = :old`), replayable. Run once per process, by the replica that takes the
    lead (`graal.secrets.rotation.on-startup`, true by default — this is also what moves an existing
    database from `v1` to `v2`), and on demand: `POST /secrets-rotation`; `GET /secrets-rotation`
-   returns the number of values per `kid` and `complete`. Platform administrator only.
+   returns the number of values per `kid` and `complete`. Platform administrator only. `failed` counts the values the
+   pass could not carry over (unreadable, or a conditional write that touched no row); while it is above 0, `complete`
+   is false and the pass is to be run again.
 
 ## Procedure (operator)
 

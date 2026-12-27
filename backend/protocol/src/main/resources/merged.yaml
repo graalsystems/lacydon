@@ -49942,7 +49942,9 @@ components:
         failed:
           type: integer
           format: int64
-          description: Values that could not be read (unknown root key, corrupted value), named in the logs
+          description: >-
+            Values that could not be carried over in this pass, named in the logs: unreadable (unknown root key, corrupted
+            value), or changed by somebody else while they were written. Call POST again
         endpoints_on_previous_key:
           type: array
           description: >-

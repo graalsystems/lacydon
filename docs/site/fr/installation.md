@@ -143,7 +143,9 @@ autre ne s'ouvre pas.
   l'ancienne quand `GET /secrets-rotation` rend `complete: true`. Si vous avez retiré une ancienne
   racine après une rotation faite avec la version 0.2.2 ou antérieure, qui laissait plusieurs sortes
   de secrets sous elle, remettez-la dans `GRAAL_SECRETS_PREVIOUS_SALT_KEYS`, redémarrez, attendez
-  `complete: true`, puis retirez-la de nouveau.
+  `complete: true`, puis retirez-la de nouveau. `failed` compte les valeurs qu'une passe n'a pas pu reprendre,
+  nommées dans le journal de l'API : celles que quelqu'un d'autre a modifiées pendant que la passe les écrivait sont
+  reprises quand vous renvoyez `POST /secrets-rotation`, les valeurs illisibles demandent la racine qui les a scellées.
 - **Les points de service de modèles** tirent deux clés d'accès de la racine. Tant que l'ancienne racine est
   listée, ceux déjà déployés continuent de répondre et leurs pods peuvent redémarrer. Après le redémarrage de
   l'API, et à chaque `POST /secrets-rotation`, la plateforme réécrit leurs Deployments avec la nouvelle racine :

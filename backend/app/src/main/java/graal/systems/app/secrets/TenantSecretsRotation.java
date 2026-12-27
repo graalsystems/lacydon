@@ -89,7 +89,8 @@ import java.util.function.Function;
  * <h2>Safety</h2>
  * <ul>
  *   <li>Each write is CONDITIONAL ({@code where <column> = :old}): a concurrent
- *       write wins, the value will be taken over on the next pass; replaying has no effect.</li>
+ *       write wins and replaying has no effect. A write that touches no row counts as {@code failed}: the row may
+ *       still hold the previous root, so the pass is not complete and the next one takes it over.</li>
  *   <li>An unreadable value (unknown root, corrupted value) does not stop the rotation: it is
  *       counted as {@code failed} and named (table, row) in the log — never its value.</li>
  *   <li>Once per process, when this replica takes the LEAD (same election as run monitoring), and
@@ -141,7 +142,10 @@ public class TenantSecretsRotation {
             new Location("s_support.ticket", "details", "payment_method.metadata." + SubscriptionTicketSecrets.SEALED_IBAN, "id",
                     PLATFORM_OWNER, row -> SubscriptionTicketSecrets.IBAN_SEAL_KEY));
 
-    /** The outcome of a pass (or of a state, without writing). */
+    /**
+     * The outcome of a pass (or of a state, without writing). {@code failed}: the values that could not be carried over
+     * in this pass (unreadable, or their write touched no row).
+     */
     public record Report(String currentKeyId, List<String> knownKeyIds, Map<String, Long> valuesByKeyId,
                          long resealed, long failed, List<ServingKeysRotation.Dependent> endpointsOnPreviousKey,
                          boolean complete) {
@@ -258,8 +262,8 @@ public class TenantSecretsRotation {
                             return Mono.<Void>empty();
                         }
                         String json = JSON.writeValueAsString(object);
-                        return update("update s_tenant.tenant set metadata = :next where id = :id and metadata = :old", row[0], json, row[1],
-                                countDiff(object, row[1], store), resealed);
+                        return update("update s_tenant.tenant set metadata = :next where id = :id and metadata = :old", "s_tenant.tenant",
+                                row[0], json, row[1], countDiff(object, row[1], store), resealed, failed);
                     } catch (RuntimeException e) {
                         failed[0]++;
                         log.error("Rotation: metadata of tenant {} unreadable ({})", row[0], e.getClass().getSimpleName());
@@ -302,8 +306,8 @@ public class TenantSecretsRotation {
                         if (!changed) {
                             return Mono.<Void>empty();
                         }
-                        return update("update " + table + " set metadata = :next where id = :id and metadata = :old", row[0],
-                                JSON.writeValueAsString(object), row[2], countDiff(object, row[2], store), resealed);
+                        return update("update " + table + " set metadata = :next where id = :id and metadata = :old", table, row[0],
+                                JSON.writeValueAsString(object), row[2], countDiff(object, row[2], store), resealed, failed);
                     } catch (RuntimeException e) {
                         failed[0]++;
                         log.error("Rotation: metadata of {} {} unreadable ({})", table, row[0], e.getClass().getSimpleName());
@@ -337,7 +341,8 @@ public class TenantSecretsRotation {
                             throw new IllegalStateException("the sealed text is not found as stored");
                         }
                         return update("update " + location.table() + " set " + location.column() + " = :next where "
-                                + location.idColumn() + " = :id and " + location.column() + " = :old", row[0], next, row[2], 1, resealed);
+                                + location.idColumn() + " = :id and " + location.column() + " = :old", location.table(), row[0], next,
+                                row[2], 1, resealed, failed);
                     } catch (RuntimeException e) {
                         failed[0]++;
                         log.error("Rotation: {} {} unreadable ({})", location.table(), row[0], e.getClass().getSimpleName());
@@ -369,7 +374,17 @@ public class TenantSecretsRotation {
                     if (next.equals(value.sealed())) {
                         return Mono.<Void>empty();
                     }
-                    return Mono.defer(() -> module.replace(value, next)).filter(Boolean::booleanValue).doOnNext(done -> resealed[0]++).then()
+                    return Mono.defer(() -> module.replace(value, next))
+                            .defaultIfEmpty(false)
+                            .doOnNext(written -> {
+                                if (written) {
+                                    resealed[0]++;
+                                } else {
+                                    failed[0]++;
+                                    log.warn("Rotation: module {} not written, to run again", value.place());
+                                }
+                            })
+                            .then()
                             .onErrorResume(e -> {
                                 failed[0]++;
                                 log.error("Rotation: module {} not written ({})", value.place(), e.getClass().getSimpleName());
@@ -410,12 +425,15 @@ public class TenantSecretsRotation {
         return count;
     }
 
-    private Mono<Void> update(String sql, String id, String next, String old, long values, long[] resealed) {
+    private Mono<Void> update(String sql, String table, String id, String next, String old, long values, long[] resealed, long[] failed) {
         return this.databaseClient.sql(sql).bind("next", next).bind("id", id).bind("old", old)
                 .fetch().rowsUpdated()
                 .doOnNext(rows -> {
                     if (rows > 0) {
                         resealed[0] += values;
+                    } else {
+                        failed[0] += values;
+                        log.warn("Rotation: {} {} changed while it was carried over, to run again", table, id);
                     }
                 })
                 .then();

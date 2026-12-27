@@ -139,7 +139,9 @@ does not open.
   old one in `GRAAL_SECRETS_PREVIOUS_SALT_KEYS`, and remove the old one when `GET /secrets-rotation`
   returns `complete: true`. If you removed an old root after a rotation made with version 0.2.2 or
   earlier, which left several kinds of secrets under it, put it back in
-  `GRAAL_SECRETS_PREVIOUS_SALT_KEYS`, restart, wait for `complete: true`, then remove it again.
+  `GRAAL_SECRETS_PREVIOUS_SALT_KEYS`, restart, wait for `complete: true`, then remove it again. `failed` counts the
+  values a pass could not carry over, named in the API log: those changed by somebody else while the pass wrote them
+  are taken over when you send `POST /secrets-rotation` again, unreadable ones need the root that sealed them.
 - **Model serving endpoints** take two access keys from the root. While the old root is listed, endpoints already
   deployed keep answering and their pods can restart. After the restart of the API, and on
   `POST /secrets-rotation`, the platform writes their Deployments again with the new root: their pods are
