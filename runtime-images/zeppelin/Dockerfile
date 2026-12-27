@@ -30,8 +30,8 @@ FROM eclipse-temurin:11.0.33.1_1-jre-noble@sha256:da2beedfcb6fddc2bddb6b34acdcda
 ARG DEBIAN_FRONTEND=noninteractive
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        gcc-13=13.3.0-6ubuntu2~24.04.1 \
-        libc6-dev=2.39-0ubuntu8.13 \
+        gcc-13=13.3.0-6ubuntu2~24.04.2 \
+        libc6-dev=2.39-0ubuntu8.14 \
     && rm -rf /var/lib/apt/lists/*
 COPY bind-loopback.c /src/bind-loopback.c
 RUN gcc-13 -O2 -Wall -Wextra -Werror -fPIC -shared -o /src/bind-loopback.so /src/bind-loopback.c -ldl
@@ -51,7 +51,7 @@ ARG ZEPPELIN_SHA512=08469f0839e2949ff9ea0c04ca94d4ef6906345e6f057368f17ac58f3768
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         tini=0.19.0-1 \
-        curl=8.5.0-2ubuntu10.16 \
+        curl=8.5.0-2ubuntu10.17 \
         python3=3.12.3-0ubuntu2.1 \
         python-is-python3=3.11.4-1 \
     && rm -rf /var/lib/apt/lists/* \

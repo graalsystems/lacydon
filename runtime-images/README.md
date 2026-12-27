@@ -119,7 +119,7 @@ its `smoke.sh` and scanned (Trivy 0.69.1, `--severity CRITICAL`, `.trivyignore.y
 |---|---|---|
 | Vanished apt pinning (Debian 13 / Ubuntu security update) | airflow, dask, dbt, mlflow, mlserver, python-ml, unit-guard, ray, torchserve (`curl` `+deb13u5` → `+deb13u7`); knime, rstudio, jvm-builder, beam-java, jvm, liquibase, hadoop, yarn-bridge, llm-cpu (`curl` `ubuntu10.15` → `ubuntu10.16`); knime also `libx11-6`, `libfreetype6`; tfserving (`curl` `ubuntu1.29` → `ubuntu1.30`) | re-pinned to the exact current version (`apt-cache policy` at the FROM digest) |
 | CRITICAL CVE, blocking scan | flink, flink-beam | Iceberg 1.11.0 → **1.12.0** (`iceberg-aws-bundle` shades netty 4.2.18) |
-| | hadoop, yarn-bridge | AWS SDK `bundle` 2.35.4 → 2.55.10; netty 4.1.127 → 4.1.139 and bouncycastle 1.82 → 1.86 jars replaced identically (`replacements.sha256`); "catalog" webapp and timeline v2 (YARN servers) removed |
+| | hadoop, yarn-bridge | AWS SDK `bundle` 2.35.4 → 2.55.10; netty 4.1.127 → 4.1.139 and bouncycastle 1.82 → 1.86 jars replaced identically (`replacements.sha256`), then kafka-clients 3.9.0 → 4.2.2 (2026-12-27); "catalog" webapp and timeline v2 (YARN servers) removed |
 | | beam-java | `netty-bom` 4.1.132 → 4.1.139 (`lib.sha256` updated) |
 | | pulsar | base 4.0.13 → **4.0.14** (netty, async-http-client, bcprov fixed upstream) |
 | | code-server | base 4.138.0 → **4.141.0** (proxy-addr); `fixuid` removed (Go 1.20); `shell-quote` 1.11.0 placed in VS Code (sha256); openssh-client: dated exception |

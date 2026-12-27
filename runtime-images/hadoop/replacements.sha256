@@ -3,6 +3,7 @@
 # netty 4.1.127 -> 4.1.139 (CVE-2026-75595, netty-handler, fixed in 4.1.137);
 # bouncycastle 1.82 -> 1.86 (CVE-2025-14813, CVE-2026-8763 on bcprov, fixed in 1.85; bcpkix and
 # bcutil follow, the family ships at the same version).
+# kafka-clients 3.9.0 -> 4.2.2 (CVE-2026-111108, CVE-2026-111115), recorded on 2026-12-27.
 # Recorded on 2026-10-15: sha1 published by Maven Central checked, then sha256 pinned here.
 # sha256  path under https://repo1.maven.org/maven2/
 3b920191507ec64216ea2830bf0e0f8fdfac8ba3a0f4f21e4b73bbfafceeac3e  io/netty/netty-all/4.1.139.Final/netty-all-4.1.139.Final.jar
@@ -44,3 +45,4 @@ e8306dc1c7ff03124c012fadfeadbe980d0c5def07b1f148080b17b9cd2a51e0  io/netty/netty
 2af190b300cbb0b35e248ccf5f4a06b6072030aeb3da7a98ec73abe5b4cb371f  org/bouncycastle/bcprov-jdk18on/1.86/bcprov-jdk18on-1.86.jar
 8d8b41a4b149bdae8d331f059a578870954d1e3ff29f8269a9eb3ee19a7e4ef7  org/bouncycastle/bcpkix-jdk18on/1.86/bcpkix-jdk18on-1.86.jar
 1c268e15f785aafb1e4670d8d6e5f856f69475e96c162dadcd1ff9b350e9139f  org/bouncycastle/bcutil-jdk18on/1.86/bcutil-jdk18on-1.86.jar
+109b6c65c134fd65a424563c8377510f4d42e278e9fef0961d0450173e65496a  org/apache/kafka/kafka-clients/4.2.2/kafka-clients-4.2.2.jar

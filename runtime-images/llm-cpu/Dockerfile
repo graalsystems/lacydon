@@ -30,7 +30,7 @@ RUN set -eu; \
 # ── 2. the served image: Ubuntu 24.04 (the upstream base), without root ──────────────────────────────
 FROM ubuntu:24.04@sha256:33ceb71981b602c1a7443a53469e4dba065f7503eab3078a2d7a57a2ab987517
 ARG TINI_VERSION=0.19.0-1
-ARG CURL_VERSION=8.5.0-2ubuntu10.16
+ARG CURL_VERSION=8.5.0-2ubuntu10.17
 RUN set -eu; \
     apt-get update; \
     apt-get install -y --no-install-recommends "tini=${TINI_VERSION}" "curl=${CURL_VERSION}" ca-certificates; \

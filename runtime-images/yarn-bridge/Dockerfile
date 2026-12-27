@@ -46,7 +46,7 @@ FROM eclipse-temurin:11.0.33.1_1-jre-noble@sha256:da2beedfcb6fddc2bddb6b34acdcda
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         tini=0.19.0-1 \
-        curl=8.5.0-2ubuntu10.16 \
+        curl=8.5.0-2ubuntu10.17 \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd -g 10001 graal \
     && useradd -u 10001 -g graal -d /home/graal -m -s /bin/bash graal \
@@ -81,6 +81,8 @@ RUN ln -s python3.11 /usr/local/bin/python3 && ln -s libpython3.11.so.1.0 /usr/l
 #   - each netty 4.1.127 and bouncycastle 1.82 jar is replaced with the artifact of the SAME name in 4.1.139 /
 #     1.86, verified against replacements.sha256 BEFORE use; the build FAILS if a replacement is missing
 #     or if an old version remains;
+#   - kafka-clients 3.9.0 (CVE-2026-111108, CVE-2026-111115), used by the optional Kafka metrics sink only, goes
+#     to 4.2.2 the same way (2026-12-27; Java 11 is enough for the 4.x client);
 #   - removed: the YARN "applications catalog" webapp (.war, which bundles netty and bcprov) and the
 #     timeline service v2 (ATSv2 server on HBase, hbase-shaded-netty 4.1.5 = netty 4.1.97):
 #     YARN SERVERS, which neither local mode nor the bridge (yarn-bridge) launches.
@@ -114,16 +116,17 @@ RUN set -eu; \
       echo "$sha  $f" | sha256sum -c --quiet -; \
     done; \
     n=0; \
-    for old in $(find /opt/hadoop -name 'netty-*-4.1.127.Final*.jar' -o -name 'bc*-jdk18on-1.82.jar'); do \
+    for old in $(find /opt/hadoop -name 'netty-*-4.1.127.Final*.jar' -o -name 'bc*-jdk18on-1.82.jar' -o -name 'kafka-clients-3.9.0.jar'); do \
       b="$(basename "$old")"; \
-      new_row="$(printf '%s' "$b" | sed -e 's/-4\.1\.127\.Final/-4.1.139.Final/' -e 's/-jdk18on-1\.82\.jar$/-jdk18on-1.86.jar/')"; \
+      new_row="$(printf '%s' "$b" | sed -e 's/-4\.1\.127\.Final/-4.1.139.Final/' -e 's/-jdk18on-1\.82\.jar$/-jdk18on-1.86.jar/' \
+        -e 's/^kafka-clients-3\.9\.0\.jar$/kafka-clients-4.2.2.jar/')"; \
       [ -f "/tmp/repl/$new_row" ] || { echo "no verified replacement for $old" >&2; exit 1; }; \
       cp "/tmp/repl/$new_row" "$(dirname "$old")/$new_row"; rm "$old"; n=$((n + 1)); \
     done; \
     echo "jars replaced: $n"; \
     [ "$n" -gt 0 ]; \
-    leftovers="$(find /opt/hadoop \( -name '*4.1.127.Final*' -o -name '*-jdk18on-1.82.jar' -o -name 'bundle-*.jar' -o -name '*.war' \) | wc -l)"; \
-    [ "$leftovers" -eq 0 ] || { echo "old(s) version(s) restante(s) : $leftovers" >&2; exit 1; }; \
+    leftovers="$(find /opt/hadoop \( -name '*4.1.127.Final*' -o -name '*-jdk18on-1.82.jar' -o -name 'kafka-clients-3.9.0.jar' -o -name 'bundle-*.jar' -o -name '*.war' \) | wc -l)"; \
+    [ "$leftovers" -eq 0 ] || { echo "old versions left: $leftovers" >&2; exit 1; }; \
     rm -rf /tmp/repl /tmp/replacements.sha256
 
 # The AWS SDK v2, ALONE in its layer (720 MB, one file).
