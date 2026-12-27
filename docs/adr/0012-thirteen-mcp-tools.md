@@ -96,6 +96,12 @@ the contract body is silent.
 badge during act 7, hence what makes governance visible. A failed notification does
 **not** make the action fail: the result carries `notified: false` and the reason.
 
+*Amended on 2026-12-27.* A notification is a text in somebody's console, so `POST /notifications` asks a right of its
+caller. `/tenant/admin` writes to anybody of the tenant. Whoever changes or runs something in a project (`/project/edit`,
+`/job/edit`, `/workflow/edit` or `/run/create` on it) writes to the people who read that project, and to nobody else. The
+server names the project in `vars.project_id`. An agent's account needs nothing more than the right it writes with; a
+write that touches no project (catalog, libraries) is announced only if the account administers the tenant.
+
 ## Consequences
 
 - The site and the sales pitch can write **13 tools**, 9 read / 4 write.

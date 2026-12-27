@@ -26019,6 +26019,10 @@ paths:
       tags:
         - notification
       summary: Send an notification
+      description: |
+        Puts a text in the console of a user of the tenant. /tenant/admin sends one to anybody of the tenant. Whoever
+        holds /project/edit, /job/edit, /workflow/edit or /run/create on a project sends one to the users who read that
+        project, by naming it in vars.project_id; 400 RECIPIENT_NOT_IN_PROJECT for anybody else.
       operationId: sendNotification
       parameters:
         - in: header

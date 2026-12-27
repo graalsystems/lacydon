@@ -25,8 +25,9 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * {@code POST /notifications} writes in somebody's console: {@code /tenant/admin}, and a recipient of the same tenant.
- * The platform's own senders are not concerned.
+ * {@code POST /notifications} writes in somebody's console: {@code /tenant/admin} to a person of the same tenant, and
+ * whoever changes or runs something in a project to the people who read it. The platform's own senders are not
+ * concerned.
  */
 class NotificationSendRightsContextTest extends FullContextTest {
 
@@ -42,9 +43,35 @@ class NotificationSendRightsContextTest extends FullContextTest {
         user("nt-member", TENANT_A);
         user("nt-person", TENANT_A);
         user("nt-stranger", TENANT_B);
+        assignment("nt-admin", "0000-0000-0000-0001", "user", "tenant", TENANT_A);
+
+        project("nt-project");
+        project("nt-elsewhere");
+        for (String id : new String[]{"nt-owner", "nt-reader", "nt-grouped"}) {
+            user(id, TENANT_A);
+        }
+        assignment("nt-owner", "0000-0000-0000-0004", "user", "project", "nt-project");
+        assignment("nt-reader", "0000-0000-0000-0007", "user", "project", "nt-project");
+        assignment("nt-readers", "0000-0000-0000-0007", "group", "project", "nt-project");
+        assignment("nt-agent", "0000-0000-0000-0004", "client", "project", "nt-project");
+        // an assignment that outlived its account
+        assignment("nt-gone", "0000-0000-0000-0007", "user", "project", "nt-project");
+        FullContext.sql(
+                "insert into s_iam.\"group\"(id, tenant_id, name, created, updated, locked) values "
+                        + "('nt-readers', '" + TENANT_A + "', 'nt-readers', now(), now(), false) on conflict do nothing",
+                "insert into s_iam.group_member(tenant_id, group_id, user_id, created) values "
+                        + "('" + TENANT_A + "', 'nt-readers', 'nt-grouped', now()) on conflict do nothing");
+    }
+
+    private static void project(String id) {
+        FullContext.sql("insert into s_system.project(id, tenant_id, name, description, scope, created, updated, locked, favorite, badge, owner) values "
+                + "('" + id + "', '" + TENANT_A + "', '" + id + "', 'p', 'private', now(), now(), false, false, '', 'nt-owner') on conflict do nothing");
+    }
+
+    private static void assignment(String principal, String role, String principalType, String type, String resource) {
         FullContext.sql("insert into s_iam.role_assignment(id, tenant_id, role_id, principal_id, principal_type, resource_id, "
-                + "resource_type, created, updated) values ('ra-nt-admin', '" + TENANT_A + "', '0000-0000-0000-0001', 'nt-admin', "
-                + "'user', '" + TENANT_A + "', 'tenant', now(), now()) on conflict do nothing");
+                + "resource_type, created, updated) values ('ra-" + principal + "', '" + TENANT_A + "', '" + role + "', '" + principal
+                + "', '" + principalType + "', '" + resource + "', '" + type + "', now(), now()) on conflict do nothing");
     }
 
     private static void tenant(String id, String realm) {
@@ -61,12 +88,26 @@ class NotificationSendRightsContextTest extends FullContextTest {
     }
 
     private EntityExchangeResult<String> send(String as, String to, String subject) {
+        return post(FullContext.userToken("nt-realm-a", "sub-" + as),
+                "{\"to\":\"" + to + "\",\"subject\":\"" + subject + "\",\"body\":\"b\"}");
+    }
+
+    private EntityExchangeResult<String> sendAbout(String project, String token, String to, String subject) {
+        return post(token, "{\"to\":\"" + to + "\",\"subject\":\"" + subject + "\",\"body\":\"b\","
+                + "\"vars\":{\"project_id\":\"" + project + "\"}}");
+    }
+
+    private EntityExchangeResult<String> post(String token, String body) {
         return this.client.post().uri("/api/v1/notifications")
                 .header("X-Tenant", TENANT_A)
-                .header("Authorization", "Bearer " + FullContext.userToken("nt-realm-a", "sub-" + as))
+                .header("Authorization", "Bearer " + token)
                 .contentType(NOTIFICATION)
-                .bodyValue("{\"to\":\"" + to + "\",\"subject\":\"" + subject + "\",\"body\":\"b\"}")
+                .bodyValue(body)
                 .exchange().expectBody(String.class).returnResult();
+    }
+
+    private static String as(String user) {
+        return FullContext.userToken("nt-realm-a", "sub-" + user);
     }
 
     private static long stored(String recipient, String subject) {
@@ -97,6 +138,47 @@ class NotificationSendRightsContextTest extends FullContextTest {
         assertThat(elsewhere.getResponseBody()).contains("RECIPIENT_NOT_FOUND")
                 .isEqualTo(unknown.getResponseBody().replace("nt-nobody", "nt-stranger"));
         assertThat(stored("nt-stranger", subject) + stored("nt-nobody", subject)).isZero();
+    }
+
+    @Test
+    @DisplayName("whoever writes in a project tells the people who read it, a person or an agent's application")
+    void writerOfAProjectTellsItsReaders() {
+        String subject = "project-" + UUID.randomUUID();
+        for (String to : new String[]{"nt-reader", "nt-grouped", "nt-owner", "nt-admin"}) {
+            assertThat(sendAbout("nt-project", as("nt-owner"), to, subject).getStatus().value()).as(to).isEqualTo(201);
+            assertThat(stored(to, subject)).as(to).isOne();
+        }
+        String agent = FullContext.clientToken("nt-realm-a", "nt-agent");
+        assertThat(sendAbout("nt-project", agent, "nt-reader", subject).getStatus().value()).isEqualTo(201);
+        assertThat(stored("nt-reader", subject)).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("nobody else is told: one answer for who does not read the project and for who does not exist")
+    void writerOfAProjectTellsNobodyElse() {
+        String subject = "outside-" + UUID.randomUUID();
+        String expected = null;
+        for (String to : new String[]{"nt-person", "nt-stranger", "nt-nobody", "nt-gone"}) {
+            EntityExchangeResult<String> response = sendAbout("nt-project", as("nt-owner"), to, subject);
+            assertThat(response.getStatus().value()).as(to).isEqualTo(400);
+            String answer = response.getResponseBody().replace(to, "?");
+            expected = expected == null ? answer : expected;
+            assertThat(answer).as(to).contains("RECIPIENT_NOT_IN_PROJECT").isEqualTo(expected);
+            assertThat(stored(to, subject)).as(to).isZero();
+        }
+    }
+
+    @Test
+    @DisplayName("the project is one the caller writes in: not another one, not one they only read, not none")
+    void theProjectIsTheCallers() {
+        String subject = "refused-" + UUID.randomUUID();
+        assertThat(sendAbout("nt-elsewhere", as("nt-owner"), "nt-admin", subject).getStatus().value()).isEqualTo(403);
+        assertThat(sendAbout("nt-project", as("nt-reader"), "nt-owner", subject).getStatus().value()).isEqualTo(403);
+        assertThat(sendAbout("nt-project", as("nt-member"), "nt-owner", subject).getStatus().value()).isEqualTo(403);
+        assertThat(sendAbout("", as("nt-owner"), "nt-reader", subject).getStatus().value()).isEqualTo(403);
+        assertThat(send("nt-owner", "nt-reader", subject).getStatus().value()).isEqualTo(403);
+        assertThat(post(as("nt-owner"), "").getStatus().value()).isEqualTo(403);
+        assertThat(stored("nt-admin", subject) + stored("nt-owner", subject) + stored("nt-reader", subject)).isZero();
     }
 
     @Test

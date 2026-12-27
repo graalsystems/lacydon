@@ -47,8 +47,8 @@ class NotificationHandlerSendTest {
         tenant.setId("energie-demo");
         Mockito.when(this.tenants.getTenant(ArgumentMatchers.any())).thenReturn(Mono.just(tenant));
         RbacService rbac = Mockito.mock(RbacService.class);
-        Mockito.when(rbac.doIfPermission(ArgumentMatchers.any(Tenant.class), ArgumentMatchers.anyString(), ArgumentMatchers.anyString(),
-                ArgumentMatchers.anyString(), ArgumentMatchers.<Mono<Object>>any())).thenAnswer(call -> call.getArgument(4));
+        Mockito.when(rbac.hasPermission(ArgumentMatchers.any(Tenant.class), ArgumentMatchers.anyString(), ArgumentMatchers.anyString(),
+                ArgumentMatchers.anyString())).thenReturn(Mono.just(true));
         UserRepositoryAdapter users = Mockito.mock(UserRepositoryAdapter.class);
         Mockito.when(users.findUserById(ArgumentMatchers.any(), ArgumentMatchers.any())).thenReturn(Mono.just(new User()));
         this.client = WebTestClient.bindToRouterFunction(new RestApiConfig(JsonMapper.builder().build())

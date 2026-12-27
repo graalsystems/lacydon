@@ -188,7 +188,8 @@ Every successful write is **attributed and notified**:
 - the started run carries the initiator `agent-mcp`;
 - a notification goes to the owner of the project touched, plus any configured recipients. A failed
   notification **does not cancel** the action: the result handed back to the agent states explicitly
-  whether it went out.
+  whether it went out. The recipients must be able to read that project; to notify anybody else, or for
+  a write that touches no project, the agent's account must administer the tenant.
 
 In other words, "who started this run?" has an answer, carried by the run itself.
 
@@ -236,7 +237,7 @@ That route exists only when the operator sets `GRAAL_MCP_PUBLIC_URL` and `GRAAL_
 | `GRAAL_MCP_CLIENT_ID`, `GRAAL_MCP_CLIENT_SECRET`       | The tenant's "graal Application" (Application mode)                                         |
 | `GRAAL_MCP_TENANTS`                                    | The same thing as JSON, to serve several tenants                                            |
 | `GRAAL_MCP_PROJECT_ID`                                 | Restricts the agent to one project (convenience, not isolation)                             |
-| `GRAAL_MCP_NOTIFY_TO`                                  | Extra notification recipients                                                               |
+| `GRAAL_MCP_NOTIFY_TO`                                  | Extra notification recipients: people who read the project touched                          |
 | `GRAAL_MCP_REQUIRE_BEARER`                             | At `1`, only "presented token" mode is accepted                                             |
 | `GRAAL_MCP_ALLOW_DESTRUCTIVE`                          | At `1`, registers the 7 destructive tools (closed by default; refused on an exposed server) |
 | `GRAAL_MCP_HOST`, `GRAAL_MCP_PORT`                     | Listening interface and port (default `127.0.0.1:7332`)                                     |

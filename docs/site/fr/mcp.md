@@ -191,7 +191,9 @@ Chaque écriture réussie est **attribuée et notifiée** :
 - l'exécution lancée porte l'initiateur `agent-mcp` ;
 - une notification part vers le propriétaire du projet touché, plus les destinataires configurés.
   Une notification en échec **n'annule pas** l'action : le résultat rendu à l'agent dit
-  explicitement si elle est passée.
+  explicitement si elle est passée. Les destinataires doivent pouvoir lire ce projet ; pour prévenir
+  quelqu'un d'autre, ou quand l'écriture ne touche aucun projet, le compte de l'agent doit
+  administrer le tenant.
 
 Autrement dit, « qui a lancé ce run ? » a une réponse, portée par le run lui-même.
 
@@ -240,7 +242,7 @@ jeton. Cette route n'existe que si l'exploitant pose `GRAAL_MCP_PUBLIC_URL` et
 | `GRAAL_MCP_CLIENT_ID`, `GRAAL_MCP_CLIENT_SECRET`       | L'« Application graal » du tenant (mode Application)                                          |
 | `GRAAL_MCP_TENANTS`                                    | La même chose en JSON, pour servir plusieurs tenants                                          |
 | `GRAAL_MCP_PROJECT_ID`                                 | Restreint l'agent à un projet (confort, pas une isolation)                                    |
-| `GRAAL_MCP_NOTIFY_TO`                                  | Destinataires supplémentaires des notifications                                               |
+| `GRAAL_MCP_NOTIFY_TO`                                  | Destinataires supplémentaires : des personnes qui lisent le projet touché                     |
 | `GRAAL_MCP_REQUIRE_BEARER`                             | À `1`, seul le mode « jeton présenté » est accepté                                            |
 | `GRAAL_MCP_ALLOW_DESTRUCTIVE`                          | À `1`, enregistre les 7 outils destructifs (fermés par défaut ; refusé sur un serveur exposé) |
 | `GRAAL_MCP_HOST`, `GRAAL_MCP_PORT`                     | Interface et port d'écoute (défaut `127.0.0.1:7332`)                                          |

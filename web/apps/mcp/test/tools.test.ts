@@ -1276,6 +1276,8 @@ describe('write tools', () => {
       expect((notification['vars'] as { actor: string }).actor).toBe('agent-mcp');
       // The recipient is the owner of the project concerned, never the tenant (nobody would read it).
       expect(notification['to']).toBe('usr_camille');
+      // The project it is about: without it, graal-api only accepts a caller who administers the tenant.
+      expect((notification['vars'] as { project_id: string }).project_id).toBe(FAKE_PROJECT);
     }
     expect(notifications.map((notification) => (notification['vars'] as { action: string }).action)).toEqual([
       'run_job',
@@ -1406,6 +1408,30 @@ describe('create_job against the measured requirements of the backend', () => {
     expect(payload.notified).toBe(true);
     expect(payload.notified_users).toEqual(['usr_camille', 'usr_claire']);
     expect(fake.notifications().map((n) => n['to'])).toEqual(['usr_camille', 'usr_claire']);
+    await session.close();
+  });
+
+  it('a write that touches no project names none, and only the configured recipients are told', async () => {
+    const session = await connect(
+      testConfig({
+        GRAAL_MCP_TENANTS: JSON.stringify([
+          {
+            tenant: FAKE_TENANT,
+            realm: FAKE_REALM,
+            clientId: FAKE_CLIENT_ID,
+            clientSecret: FAKE_CLIENT_SECRET,
+            notifyTo: ['usr_claire'],
+          },
+        ]),
+      }),
+    );
+    const { payload, isError } = await session.call('upload_code', {
+      filename: 'aggregate_grand_est.py',
+      content: Buffer.from('print("bonjour")\n').toString('base64'),
+    });
+    expect(isError, JSON.stringify(payload)).toBe(false);
+    expect(payload.notified_users).toEqual(['usr_claire']);
+    expect(fake.notifications().at(-1)?.['vars']).not.toHaveProperty('project_id');
     await session.close();
   });
 

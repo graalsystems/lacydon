@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { MEDIA } from './api/media.ts';
 import type { GraalApiClient } from './api/client.ts';
-import type { NotifyInput, NotifyResult } from './tools/types.ts';
+import type { NotifyInput, NotifyResult, Recipients } from './tools/types.ts';
 
 /**
  * "Agent" notification pushed to the console on each write action.
@@ -18,6 +18,9 @@ import type { NotifyInput, NotifyResult } from './tools/types.ts';
  *   but fill a box that nobody reads. Hence `recipientsFor`: the
  *   **owner of the project concerned** (it is they who watch the console during act 7), plus
  *   `GRAAL_MCP_NOTIFY_TO`;
+ * - `vars.project_id` is what gives the right to send: a caller who changes or runs something in that project tells
+ *   the people who read it. Without a project, or for somebody who does not read it, only a caller who administers
+ *   the tenant is accepted;
  * - `vars` is an **object** (decision 4 of S3 in `merged.yaml`): a JSON string, as the
  *   first version sent it, gets a 400;
  * - the route answers 200 where the contract says 201 — of no consequence here.
@@ -33,19 +36,22 @@ export const AGENT_ACTOR = 'agent-mcp';
  * configuration (`GRAAL_MCP_PROJECT_ID`) is authoritative, otherwise only the configured identifiers
  * remain. An unreadable project blocks nothing: we notify whom we can.
  */
-export async function recipientsFor(api: GraalApiClient, projectId: string | undefined): Promise<string[]> {
+export async function recipientsFor(api: GraalApiClient, projectId: string | undefined): Promise<Recipients> {
   const configured = api.tenant.notifyTo ?? [];
   const project = projectId ?? api.tenant.projectId;
-  if (!project) return [...new Set(configured)];
+  if (!project) return { users: [...new Set(configured)] };
   try {
     const { data } = await api.call<{ owner?: string | null }>({
       method: 'GET',
       path: `/projects/${encodeURIComponent(project)}`,
       accept: MEDIA.project,
     });
-    return [...new Set([...(data?.owner ? [data.owner] : []), ...configured])];
+    return {
+      users: [...new Set([...(data?.owner ? [data.owner] : []), ...configured])],
+      projectId: project,
+    };
   } catch {
-    return [...new Set(configured)];
+    return { users: [...new Set(configured)], projectId: project };
   }
 }
 
@@ -54,7 +60,8 @@ export function createNotifier(api: GraalApiClient, enabled: boolean) {
     if (!enabled) {
       return { delivered: false, recipients: [], reason: 'notifications disabled (GRAAL_MCP_NOTIFY=0)' };
     }
-    if (input.to.length === 0) {
+    const { users, projectId } = input.to;
+    if (users.length === 0) {
       return {
         delivered: false,
         recipients: [],
@@ -62,7 +69,7 @@ export function createNotifier(api: GraalApiClient, enabled: boolean) {
       };
     }
     const failures: string[] = [];
-    for (const to of input.to) {
+    for (const to of users) {
       try {
         await api.call({
           method: 'POST',
@@ -74,7 +81,13 @@ export function createNotifier(api: GraalApiClient, enabled: boolean) {
             to,
             subject: input.subject,
             body: input.body,
-            vars: { ...input.vars, actor: AGENT_ACTOR, actor_kind: 'agent', channel: 'mcp' },
+            vars: {
+              ...input.vars,
+              ...(projectId ? { project_id: projectId } : {}),
+              actor: AGENT_ACTOR,
+              actor_kind: 'agent',
+              channel: 'mcp',
+            },
           },
         });
       } catch (error) {
@@ -82,7 +95,7 @@ export function createNotifier(api: GraalApiClient, enabled: boolean) {
       }
     }
     return failures.length === 0
-      ? { delivered: true, recipients: input.to }
-      : { delivered: false, recipients: input.to, reason: failures.join(' ; ') };
+      ? { delivered: true, recipients: users }
+      : { delivered: false, recipients: users, reason: failures.join(' ; ') };
   };
 }

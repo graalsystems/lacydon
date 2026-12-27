@@ -22,6 +22,7 @@ public enum StandardErrorCodes {
     TENANT_NOT_FOUND("TENANT_NOT_FOUND", "Tenant %s doesn't exist"),
     MISSING_PARAMETER("MISSING_PARAMETER", "Parameter %s is mandatory"),
     RECIPIENT_NOT_FOUND("RECIPIENT_NOT_FOUND", "%s is not a user of the tenant"),
+    RECIPIENT_NOT_IN_PROJECT("RECIPIENT_NOT_IN_PROJECT", "%s is not a user who reads the project %s"),
     INVALID_EMAIL("INVALID_EMAIL", "Email %s is invalid"),
     NOT_IMPLEMENTED("NOT_IMPLEMENTED", "Not implemented"),
     UNAUTHORIZED("UNAUTHORIZED", "Not authorized, %s required"),

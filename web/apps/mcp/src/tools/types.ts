@@ -18,17 +18,22 @@ export type ContractOperation = {
   when?: string;
 };
 
+/**
+ * Whom to tell (internal identifiers of users, see `recipientsFor`), and the project it is about: `graal-api` lets a
+ * writer of a project tell the people who read it, and nobody else; without a project, only an administrator notifies.
+ */
+export type Recipients = { users: string[]; projectId?: string };
+
 export type NotifyInput = {
   icon: string;
   subject: string;
   body: string;
   vars: Record<string, string>;
   /**
-   * Internal identifiers of the recipient users (see `recipientsFor`). The backend files
-   * each notification under `to` and returns it only to that user: an empty list is a
+   * The backend files each notification under its recipient and returns it only to that user: an empty list is a
    * badge that will light up for nobody.
    */
-  to: string[];
+  to: Recipients;
 };
 
 export type NotifyResult = { delivered: boolean; recipients: string[]; reason?: string };

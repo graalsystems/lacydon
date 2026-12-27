@@ -66,7 +66,8 @@ empty. The rendered DAG is checked (`verify_dag`) then goes into a job (`create_
 The operations called in addition to the one the tool names: `GET /infrastructures` by `run_job`, `rerun_run`,
 `schedule_job`, `run_workflow` and `create_workspace` when the infrastructure is not given, and
 `GET /projects/{id}` before each `POST /notifications` (the recipient is the project
-owner). Each tool declares them in its `operations`, checked against the contract by
+owner; since 2026-12-27 the project is also what gives the right to notify, ADR 0012 §5). Each tool declares them in
+its `operations`, checked against the contract by
 `test/contract.test.ts`. The variable `GRAAL_MCP_INFRASTRUCTURE_ID` sets the infrastructure and avoids
 that call; all environment variables are in the table of the server's `README.md`.
 
