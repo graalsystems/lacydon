@@ -14,10 +14,10 @@ import graal.systems.system.StandardErrorCodes;
 import graal.systems.system.StreamInspection;
 import graal.systems.system.adapter.StreamInspectorAdapter;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
-import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.PartitionInfo;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.errors.TimeoutException;
@@ -37,7 +37,8 @@ import java.util.TreeMap;
 /**
  * Reads a Kafka READ-ONLY: a consumer WITHOUT a group ({@code assign} + {@code seek}, never {@code subscribe}),
  * without offset commits ({@code enable.auto.commit=false}), so nothing is created or moved on the broker.
- * Connection bounded to 5 s, read to 10 s.
+ * Connection bounded to 5 s, read to 10 s. Every broker it dials goes through the resolver of the endpoint
+ * ({@link GuardedKafkaConsumer}).
  */
 @Slf4j
 public class KafkaStreamInspector implements StreamInspectorAdapter {
@@ -64,7 +65,7 @@ public class KafkaStreamInspector implements StreamInspectorAdapter {
 
     StreamInspection inspectBlocking(Endpoint endpoint, String topic, int limit) {
         long start = System.nanoTime();
-        try (KafkaConsumer<byte[], byte[]> consumer = new KafkaConsumer<>(properties(endpoint))) {
+        try (Consumer<byte[], byte[]> consumer = GuardedKafkaConsumer.open(properties(endpoint), endpoint.resolver())) {
             StreamInspection out = new StreamInspection();
             out.setEngine(KAFKA);
             if (topic == null) {
@@ -99,7 +100,7 @@ public class KafkaStreamInspector implements StreamInspectorAdapter {
         return p;
     }
 
-    private void listTopics(KafkaConsumer<byte[], byte[]> consumer, StreamInspection out) {
+    private void listTopics(Consumer<byte[], byte[]> consumer, StreamInspection out) {
         Map<String, List<PartitionInfo>> topics = new TreeMap<>(consumer.listTopics(READ_TIMEOUT));
         for (Map.Entry<String, List<PartitionInfo>> e : topics.entrySet()) {
             // Internal topics (__consumer_offsets, __transaction_state) are not the user's.
@@ -114,7 +115,7 @@ public class KafkaStreamInspector implements StreamInspectorAdapter {
         }
     }
 
-    private void readTopic(KafkaConsumer<byte[], byte[]> consumer, String topic, int limit, StreamInspection out) {
+    private void readTopic(Consumer<byte[], byte[]> consumer, String topic, int limit, StreamInspection out) {
         out.setTopic(topic);
         List<PartitionInfo> infos = consumer.partitionsFor(topic, READ_TIMEOUT);
         if (infos == null || infos.isEmpty()) {

@@ -9,6 +9,7 @@ package graal.systems.system.adapter;
  * #L%
  */
 
+import graal.systems.core.net.DestinationPolicy;
 import graal.systems.system.StreamInspection;
 import reactor.core.publisher.Mono;
 
@@ -31,8 +32,11 @@ public interface StreamInspectorAdapter {
      * @param bootstrap   Kafka: the {@code host:port} brokers; Pulsar: empty
      * @param adminUrl    Kafka: {@code null}; Pulsar: {@code http://host:8080}
      * @param clientProps Kafka: security properties (SASL, TLS), with nothing else
+     * @param resolver    Kafka: the addresses of each host the reader is about to dial, the brokers that the cluster
+     *                    announces included, or {@code UnknownHostException} where it must not go; Pulsar: {@code null}
      */
-    record Endpoint(String engine, List<String> bootstrap, String adminUrl, Map<String, String> clientProps) {
+    record Endpoint(String engine, List<String> bootstrap, String adminUrl, Map<String, String> clientProps,
+                    DestinationPolicy.Resolver resolver) {
     }
 
     boolean supports(String engine);

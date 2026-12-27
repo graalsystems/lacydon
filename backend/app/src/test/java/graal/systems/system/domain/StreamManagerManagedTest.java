@@ -19,12 +19,15 @@ import graal.systems.core.Tenant;
 import graal.systems.core.User;
 import graal.systems.core.date.InstantFactory;
 import graal.systems.security.rbac.RbacService;
+import graal.systems.system.ExternalKafkaOptions;
 import graal.systems.system.KafkaOptions;
 import graal.systems.system.PulsarOptions;
 import graal.systems.system.Stream;
+import graal.systems.system.StreamInspection;
 import graal.systems.system.adapter.FirewallRegistryAdapter;
 import graal.systems.system.adapter.PaymentMethodRepositoryAdapter;
 import graal.systems.system.adapter.SearchOperationAdapter;
+import graal.systems.system.adapter.StreamInspectorAdapter;
 import graal.systems.system.adapter.StreamRepositoryAdapter;
 import graal.systems.system.adapter.StreamSchedulerAdapter;
 import graal.systems.system.adapter.UsageRepositoryAdapter;
@@ -44,11 +47,14 @@ import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 import reactor.util.function.Tuples;
 
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 
@@ -339,5 +345,51 @@ class StreamManagerManagedTest {
         Mockito.when(this.rbac.hasPermission(any(), ArgumentMatchers.any(graal.systems.security.rbac.Scope.class))).thenReturn(Mono.just(true));
         StepVerifier.create(asUser(this.manager.createStream(this.tenant, granted))).expectNextCount(1).verifyComplete();
         Mockito.verify(this.repository).createStream(this.tenant, granted);
+    }
+
+    @Test
+    @DisplayName("a reader only dials what the rule allows, the brokers a cluster announces included; a managed Kafka, its own Service")
+    void whereAReaderMayGo() throws Exception {
+        AtomicReference<StreamInspectorAdapter.Endpoint> endpoint = new AtomicReference<>();
+        this.manager.setStreamInspectors(List.of(new StreamInspectorAdapter() {
+            @Override
+            public boolean supports(String engine) {
+                return true;
+            }
+
+            @Override
+            public Mono<StreamInspection> inspect(Endpoint asked, String topic, int limit) {
+                endpoint.set(asked);
+                return Mono.just(new StreamInspection());
+            }
+        }));
+        Stream external = external();
+        external.setId("st-1");
+        ExternalKafkaOptions options = new ExternalKafkaOptions();
+        options.setBootstrapServers(List.of("203.0.113.7:9092"));
+        external.setOptions(options);
+        Mockito.when(this.repository.findStreamById(this.tenant, "st-1")).thenReturn(Mono.just(external));
+
+        StepVerifier.create(asUser(this.manager.inspectStream(this.tenant, "st-1", Mono.empty()))).expectNextCount(1).verifyComplete();
+        assertThat(endpoint.get().resolver().resolve("203.0.113.8")).containsExactly(InetAddress.getByName("203.0.113.8"));
+        for (String internal : List.of("127.0.0.1", "localhost", "10.0.0.7", "169.254.169.254", "st-other.graal-run.svc", "::1")) {
+            assertThatThrownBy(() -> endpoint.get().resolver().resolve(internal)).as(internal).isInstanceOf(UnknownHostException.class);
+        }
+        // Opened by the operator, for the announced brokers as for the declared ones.
+        this.manager.setAllowedCidrs("10.0.0.0/24");
+        StepVerifier.create(asUser(this.manager.inspectStream(this.tenant, "st-1", Mono.empty()))).expectNextCount(1).verifyComplete();
+        assertThat(endpoint.get().resolver().resolve("10.0.0.7")).containsExactly(InetAddress.getByName("10.0.0.7"));
+
+        Stream managed = managed("kafka");
+        managed.setId("st-2");
+        Mockito.when(this.repository.findStreamById(this.tenant, "st-2")).thenReturn(Mono.just(managed));
+        Mockito.when(this.scheduler.findStatus(this.tenant, managed)).thenReturn(Mono.just("running"));
+        // An address, so that nothing is asked of a DNS server.
+        Mockito.when(this.scheduler.relayAddress(this.tenant, managed)).thenReturn(Mono.just("10.43.0.9:9092"));
+        StepVerifier.create(asUser(this.manager.inspectStream(this.tenant, "st-2", Mono.empty()))).expectNextCount(1).verifyComplete();
+        assertThat(endpoint.get().resolver().resolve("10.43.0.9")).containsExactly(InetAddress.getByName("10.43.0.9"));
+        for (String other : List.of("10.43.0.10", "203.0.113.8", "127.0.0.1")) {
+            assertThatThrownBy(() -> endpoint.get().resolver().resolve(other)).as(other).isInstanceOf(UnknownHostException.class);
+        }
     }
 }

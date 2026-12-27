@@ -169,11 +169,11 @@ public class StreamManager implements StreamManagerInputPort {
                 }
                 return this.streamSchedulerAdapter.relayAddress(tenant, stream).flatMap(address -> {
                     String hostPort = address.replaceFirst("^[a-z+]+://", "");
-                    if (kafka) {
-                        return Mono.just(new StreamInspectorAdapter.Endpoint(StreamInspectorAdapter.KAFKA, List.of(hostPort), null, Map.of()));
-                    }
                     String host = hostPort.contains(":") ? hostPort.substring(0, hostPort.lastIndexOf(':')) : hostPort;
-                    return Mono.just(new StreamInspectorAdapter.Endpoint(StreamInspectorAdapter.PULSAR, List.of(), "http://" + host + ":8080", Map.of()));
+                    if (kafka) {
+                        return Mono.just(new StreamInspectorAdapter.Endpoint(StreamInspectorAdapter.KAFKA, List.of(hostPort), null, Map.of(), only(host)));
+                    }
+                    return Mono.just(new StreamInspectorAdapter.Endpoint(StreamInspectorAdapter.PULSAR, List.of(), "http://" + host + ":8080", Map.of(), null));
                 }).switchIfEmpty(Mono.error(StandardErrorCodes.STREAM_UNAVAILABLE.conflict(stream.getId(), "no address")));
             });
         }
@@ -195,11 +195,22 @@ public class StreamManager implements StreamManagerInputPort {
                                 + " (graal-api refuses private, loopback and cluster addresses unless the operator opens them: graal.connections.allowed-cidrs)");
                     }
                 }
+                // The brokers this cluster announces are not in its options: the same rule, when the reader dials them.
                 return new StreamInspectorAdapter.Endpoint(StreamInspectorAdapter.KAFKA, kafka.getBootstrapServers(), null,
-                        Map.of("security.protocol", protocol));
+                        Map.of("security.protocol", protocol), host -> policy.addresses(host, DestinationPolicy.DNS));
             });
         }
         return Mono.error(new FeatureDisabledException("stream.inspect." + (stream.getType() == null ? UNKNOWN : stream.getType())));
+    }
+
+    /** A managed Kafka is one node, which announces its own Service: its reader goes nowhere else. */
+    private static DestinationPolicy.Resolver only(String service) {
+        return host -> {
+            if (!service.equalsIgnoreCase(host)) {
+                throw new java.net.UnknownHostException("a managed stream announced another host than its own");
+            }
+            return DestinationPolicy.DNS.resolve(host);
+        };
     }
 
     /** Outside the constructor (non-final field): used to create a stream's secret as system (ADR 0096). */

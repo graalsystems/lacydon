@@ -9,6 +9,7 @@ package graal.systems.system.stream;
  * #L%
  */
 
+import graal.systems.core.net.DestinationPolicy;
 import graal.systems.system.StreamInspection;
 import graal.systems.system.adapter.StreamInspectorAdapter.Endpoint;
 import org.apache.kafka.clients.admin.Admin;
@@ -60,7 +61,7 @@ class StreamInspectorsContainersTest {
     }
 
     private static Endpoint kafkaEndpoint() {
-        return new Endpoint("kafka", List.of(kafka.getBootstrapServers()), null, Map.of());
+        return new Endpoint("kafka", List.of(kafka.getBootstrapServers()), null, Map.of(), DestinationPolicy.DNS);
     }
 
     @Test
@@ -107,7 +108,7 @@ class StreamInspectorsContainersTest {
     void kafkaUnreachable() {
         long start = System.nanoTime();
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> new KafkaStreamInspector()
-                        .inspect(new Endpoint("kafka", List.of("127.0.0.1:1"), null, Map.of()), null, 20).block())
+                        .inspect(new Endpoint("kafka", List.of("127.0.0.1:1"), null, Map.of(), DestinationPolicy.DNS), null, 20).block())
                 .isInstanceOf(graal.systems.core.InternalException.class);
         assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(20));
     }
@@ -120,7 +121,7 @@ class StreamInspectorsContainersTest {
                     "-m", "{\"n\":" + i + "}");
             assertThat(r.getExitCode()).as(r.getStderr()).isZero();
         }
-        Endpoint endpoint = new Endpoint("pulsar", List.of(), pulsar.getHttpServiceUrl(), Map.of());
+        Endpoint endpoint = new Endpoint("pulsar", List.of(), pulsar.getHttpServiceUrl(), Map.of(), null);
         StreamInspection topics = new PulsarStreamInspector().inspect(endpoint, null, 20).block();
         assertThat(topics.getEngine()).isEqualTo("pulsar");
         assertThat(topics.getTopics()).extracting(StreamInspection.Topic::getName)
