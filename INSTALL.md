@@ -245,7 +245,9 @@ provides the SHAs of the delivered version. An internal mirror is declared with 
 (and `keycloakx.image.repository`).
 
 **Databases on a private address.** graal-api refuses to connect to a private address until you open its range. The chart has no
-value of its own for this: like any setting of `backend/ENV.md` in that case, it goes through `api.extraEnv`.
+value of its own for this: like any setting of `backend/ENV.md` in that case, it goes through `api.extraEnv`. A range that contains
+the pods and services of your cluster, such as `10.0.0.0/8`, does not open those: tell the chart which they are
+(`api.kerberos.clusterCidrs`, by default the ranges of k3s and RKE2).
 
 ```yaml
 api:

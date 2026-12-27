@@ -41,27 +41,13 @@ public final class KerberosKdcs {
     public static final List<String> CLUSTER_SUFFIXES = List.of(".svc", ".cluster.local", ".localhost", ".local", ".pod");
 
     /**
-     * The default pod and service CIDRs of the cluster (K2/K4 review, minor 4): those of k3s and RKE2
-     * ({@code 10.42.0.0/16} pods, {@code 10.43.0.0/16} services, and their dual-stack IPv6 counterparts). Another
-     * cluster
-     * (Cilium in {@code cluster-pool}, default {@code 10.0.0.0/8}; kubeadm, {@code 10.96.0.0/12} for services) is
-     * set with {@code graal.kerberos.cluster-cidrs} — graal-api does not read those of the cluster (the Role has
-     * no nodes).
-     */
-    public static final String DEFAULT_CLUSTER_CIDRS = "10.42.0.0/16,10.43.0.0/16,2001:cafe:42::/56,2001:cafe:43::/112";
-
-    /**
      * The cluster addresses that the KDC of a declared realm NEVER targets, even when opened by
-     * {@code graal.connections.allowed-cidrs}: {@code configured} ({@code a,b,c}); empty = {@link
-     * #DEFAULT_CLUSTER_CIDRS};
+     * {@code graal.connections.allowed-cidrs} (K2/K4 review, minor 4): {@code configured} ({@code a,b,c},
+     * {@code graal.kerberos.cluster-cidrs}); empty = {@link DestinationPolicy#DEFAULT_CLUSTER_CIDRS};
      * {@code none} = none (operator action, test bench only: a KDC in the pods of the execution cluster).
      */
     public static java.util.function.Predicate<InetAddress> clusterAddresses(String configured) {
-        String value = configured == null || configured.isBlank() ? DEFAULT_CLUSTER_CIDRS : configured.strip();
-        if ("none".equalsIgnoreCase(value)) {
-            return address -> false;
-        }
-        return DestinationPolicy.ranges(List.of(value.split(",")));
+        return DestinationPolicy.clusterAddresses(configured);
     }
 
     private KerberosKdcs() {

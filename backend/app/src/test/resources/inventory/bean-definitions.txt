@@ -109,6 +109,7 @@ CliClientSync
 ClientErrorHandler
 ClientErrorManager
 Clock <- MetricsAutoConfiguration#micrometerClock
+ClusterRanges
 CodeConfig
 CodeHandler
 CodeManager

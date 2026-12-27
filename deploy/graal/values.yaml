@@ -880,7 +880,8 @@ api:
     image: "graal-runtime/kdc:9a88008b5dc376bb4126b48c9dd315965c68bafb@sha256:723f88f4e646730453d9c3507052ac623d7d530ef63605c9fee82e54134d2e43"
   # ADR 0114 (K2/K4 security review, 2026-11-26): CIDR of the pods AND services of the runs cluster,
   # comma-separated. A KDC of a DECLARED realm that resolves there is refused when the run is launched, even if
-  # allowedCidrs opens it. Empty: the code's k3s/RKE2 defaults (10.42.0.0/16, 10.43.0.0/16) — WRONG under Cilium
+  # allowedCidrs opens it; for every other connection, graal-api refuses these addresses unless allowedCidrs lists a
+  # range written inside them. Empty: the code's k3s/RKE2 defaults (10.42.0.0/16, 10.43.0.0/16) — WRONG under Cilium
   # with cluster-pool IPAM: each environment sets its own (re-read:
   # `kubectl get nodes -o jsonpath='{..podCIDR}'`, ConfigMap cilium-config).
   kerberos:

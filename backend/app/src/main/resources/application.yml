@@ -486,7 +486,8 @@ graal:
   # Lot L07 (ADR 0070, 0071): PRIVATE ranges that graal-api is allowed to reach itself to
   # test or inspect a data connection (and an external warehouse). Empty = none: private
   # addresses, loopback and link-local are refused. Loopback, link-local
-  # and "any address" are never opened, even when listed. E.g. 10.20.0.0/16,192.168.10.0/24
+  # and "any address" are never opened, even when listed, nor are the pods and services of the cluster
+  # (graal.kerberos.cluster-cidrs) by a range wider than theirs. E.g. 10.20.0.0/16,192.168.10.0/24
   connections:
     allowed-cidrs: ${GRAAL_CONNECTIONS_ALLOWED_CIDRS:}
     # ADR 0071, addendum of 2026-11-04: TESTING an `http` connection goes through an ephemeral run in graal-run
@@ -714,8 +715,9 @@ graal:
     run:
       ticket-lifetime: ${GRAAL_KERBEROS_RUN_TICKET_LIFETIME:}
     # Security review of K2/K4 (2026-11-25, minor 4) — the pod and service CIDRs of the runs' cluster: the KDC of a
-    # DECLARED realm NEVER resolves to them, even when opened by graal.connections.allowed-cidrs. Empty: those of
-    # k3s/RKE2 (10.42.0.0/16, 10.43.0.0/16 and their IPv6 counterparts, KerberosKdcs.DEFAULT_CLUSTER_CIDRS);
+    # DECLARED realm NEVER resolves to them, even when opened by graal.connections.allowed-cidrs; the other
+    # connections of graal-api reach them only through a range of that setting written inside them. Empty: those of
+    # k3s/RKE2 (10.42.0.0/16, 10.43.0.0/16 and their IPv6 counterparts, DestinationPolicy.DEFAULT_CLUSTER_CIDRS);
     # `none`: none (test bench only).
     cluster-cidrs: ${GRAAL_KERBEROS_CLUSTER_CIDRS:}
     # Lot KG2c (2026-11-09) — the HTTPS KKDCP relay (POST /api/v1/kerberos/kdcproxy/<proxy_id>, MS-KKDCP). The

@@ -115,7 +115,7 @@ class KerberosRealmEgressTest {
         assertThatThrownBy(() -> KerberosRealmEgress.resolve(Set.of("dc1.ad.acme.fr:88"), wide, KerberosKdcs.clusterAddresses("10.0.0.0/8"), REFUSAL,
                 dns(Map.of("dc1.ad.acme.fr", "10.20.0.17")))).hasMessageContaining("address of the cluster");
         // `none` (test bench): the DC pod is reachable if allowed-cidrs opens it.
-        assertThat(KerberosRealmEgress.resolve(Set.of("dc1.ad.acme.fr:88"), wide, KerberosKdcs.clusterAddresses("none"), REFUSAL,
+        assertThat(KerberosRealmEgress.resolve(Set.of("dc1.ad.acme.fr:88"), DestinationPolicy.of("10.42.0.0/16"), KerberosKdcs.clusterAddresses("none"), REFUSAL,
                 dns(Map.of("dc1.ad.acme.fr", "10.42.0.17")))).hasSize(1);
         assertThat(KerberosKdcs.clusterAddresses(" ").test(java.net.InetAddress.getLoopbackAddress())).isFalse();
         assertThatThrownBy(() -> KerberosKdcs.clusterAddresses("not-a-range")).isInstanceOf(IllegalArgumentException.class);

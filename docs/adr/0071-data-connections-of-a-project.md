@@ -90,3 +90,18 @@ IP literal, wildcard) is refused with 400 `RUN_CONNECTION_INVALID` instead of be
 recorded in the activity feed and the search index (like a runtime's build job, ADR 0097). Test runs stay
 attached to this job (no purge of their own). The supported authentication types are those of the contract: `none`,
 `bearer`, `basic`, `header`.
+
+## Addendum 2026-12-27: a wide exception does not open the cluster
+
+**Finding**: `graal.connections.allowed-cidrs` is often a whole private network (`10.0.0.0/8`), and the pods and services of
+the cluster are inside it: opening the databases of the company opened them too. Only the KDC of a declared realm was
+refused there (ADR 0114). The IPv6 ranges of k3s look public, so nothing refused them.
+
+**Decision**: graal-api refuses the pod and service ranges of the cluster (`graal.kerberos.cluster-cidrs`, by default those
+of k3s and RKE2) to every connection it opens itself. An exception opens them only when it is written inside them: it is then
+a choice. `none` removes the rule (test bench).
+
+**Consequences**: an installation that reached a database of its own cluster through a wider range adds that range, or the
+address, to `allowed-cidrs`; graal-api names at startup the exceptions wider than the cluster. A cluster with other ranges
+says which they are (chart `api.kerberos.clusterCidrs`): graal-api cannot read them. The KDC of a declared realm stays
+refused there whatever the exceptions.

@@ -713,7 +713,8 @@ data:
   {{- end }}
   {{- with .Values.api.kerberos.clusterCidrs }}
   {{- /* ADR 0114, K2/K4 review (minor 4): CIDR of the pods and services of the runs cluster; a declared KDC that
-       resolves there is refused even if GRAAL_CONNECTIONS_ALLOWED_CIDRS opens it. Empty: the code's k3s/RKE2 defaults. */}}
+       resolves there is refused even if GRAAL_CONNECTIONS_ALLOWED_CIDRS opens it, and no wider range of that setting
+       opens them to the other connections. Empty: the code's k3s/RKE2 defaults. */}}
   GRAAL_KERBEROS_CLUSTER_CIDRS: {{ . | quote }}
   {{- end }}
   {{- with .Values.api.starburst }}

@@ -13,7 +13,6 @@ import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
@@ -26,7 +25,7 @@ import java.util.regex.Pattern;
  *
  * <p>Refused: internal names ({@code localhost}, {@code *.svc}, {@code *.cluster.local},
  * {@code *.localhost}) then EVERY resolved address forbidden by {@link #isForbidden} (loopback,
- * link-local including cloud metadata, RFC 1918, CGNAT, ULA, multicast, embedded IPv4…).</p>
+ * link-local including cloud metadata, RFC 1918, CGNAT, ULA, multicast, embedded IPv4, the cluster…).</p>
  *
  * <p><b>The exception reserved to the operator.</b> A mid-size company or a public administration has its
  * databases
@@ -35,6 +34,10 @@ import java.util.regex.Pattern;
  * ({@code graal.connections.allowed-cidrs}, EMPTY by default, hence closed) opens precise
  * ranges — never the loopback, link-local or the unspecified address, even if listed. It is an
  * operations action, written in the configuration, not a user option.</p>
+ *
+ * <p><b>The cluster is not part of a wider network.</b> The databases of a company are often anywhere in
+ * {@code 10.0.0.0/8}, and so are the pods and services of the cluster: opening the first does not open the second.
+ * Only an exception written inside the ranges of the cluster ({@link #cluster}) opens addresses there.</p>
  *
  * <p><b>KNOWN LIMITATION — DNS rebinding</b>: the name is resolved here, then again by the client. The
  * defense that counts remains the egress NetworkPolicy of graal-api.</p>
@@ -68,6 +71,14 @@ public final class DestinationPolicy {
     /** MANAGED warehouse (ADR 0100): only {@code <service>.<namespace>.svc} passes, see {@link #checkClusterService}. */
     public static final DestinationPolicy MANAGED = new DestinationPolicy(List.of(), true);
 
+    /**
+     * The pod and service ranges of k3s and RKE2, IPv6 included. Another cluster (Cilium in {@code cluster-pool},
+     * {@code 10.0.0.0/8} by default; kubeadm, services in {@code 10.96.0.0/12}) says its own: graal-api does not read
+     * them (its Role cannot see the nodes).
+     */
+    public static final String DEFAULT_CLUSTER_CIDRS = "10.42.0.0/16,10.43.0.0/16,2001:cafe:42::/56,2001:cafe:43::/112";
+    private static volatile List<Cidr> cluster = clusterRanges(null);
+
     private final List<Cidr> allowed;
     private final boolean clusterService;
     /** Managed warehouse bound to ONE service name (null: any), and the namespaces it can never be in. */
@@ -88,13 +99,7 @@ public final class DestinationPolicy {
 
     private DestinationPolicy(List<String> allowedCidrs, boolean clusterService) {
         this.clusterService = clusterService;
-        List<Cidr> parsed = new ArrayList<>();
-        for (String raw : allowedCidrs == null ? List.<String>of() : allowedCidrs) {
-            if (raw != null && !raw.isBlank()) {
-                parsed.add(Cidr.parse(raw.strip()));
-            }
-        }
-        this.allowed = List.copyOf(parsed);
+        this.allowed = ranges("graal.connections.allowed-cidrs", allowedCidrs);
     }
 
     public DestinationPolicy(List<String> allowedCidrs) {
@@ -109,14 +114,35 @@ public final class DestinationPolicy {
         return new DestinationPolicy(List.of(commaSeparatedCidrs.split(",")));
     }
 
+    /** {@code address/length}, IPv4 or IPv6, length of at least 8; otherwise {@link IllegalArgumentException}. */
+    private static List<Cidr> ranges(String setting, List<String> cidrs) {
+        return cidrs == null ? List.of()
+                : cidrs.stream().filter(c -> c != null && !c.isBlank()).map(c -> Cidr.parse(setting, c.strip())).toList();
+    }
+
+    private static List<Cidr> clusterRanges(String configured) {
+        String value = configured == null || configured.isBlank() ? DEFAULT_CLUSTER_CIDRS : configured.strip();
+        return "none".equalsIgnoreCase(value) ? List.of() : ranges("graal.kerberos.cluster-cidrs", List.of(value.split(",")));
+    }
+
     /**
-     * True for an address in one of the {@code cidrs} ranges ({@code address/length}, IPv4 or IPv6; length of at
-     * least 8); an unreadable range: {@link IllegalArgumentException}. For the ranges that an exception of
-     * {@code allowed-cidrs} NEVER reopens (the CIDRs of the cluster's pods and services, {@code KerberosKdcs}).
+     * The ranges of the cluster ({@code graal.kerberos.cluster-cidrs}), for every policy, those already made
+     * included: {@code a,b,c}; empty, {@link #DEFAULT_CLUSTER_CIDRS}; {@code none}, none. Said once, at startup.
      */
-    public static java.util.function.Predicate<InetAddress> ranges(List<String> cidrs) {
-        List<Cidr> parsed = cidrs.stream().map(String::strip).filter(c -> !c.isEmpty()).map(Cidr::parse).toList();
-        return address -> address != null && parsed.stream().anyMatch(c -> c.contains(address));
+    public static void cluster(String configured) {
+        cluster = clusterRanges(configured);
+    }
+
+    /** True for an address in these ranges of the cluster, written as for {@link #cluster}. */
+    public static java.util.function.Predicate<InetAddress> clusterAddresses(String configured) {
+        List<Cidr> ranges = clusterRanges(configured);
+        return address -> ranges.stream().anyMatch(range -> range.contains(address.getAddress()));
+    }
+
+    /** The exceptions that contain a range of the cluster and do not open it, as they were written. */
+    public List<String> widerThanTheCluster() {
+        return this.allowed.stream().filter(exception -> cluster.stream().anyMatch(range -> exception.contains(range) && !range.contains(exception)))
+                .map(Cidr::text).toList();
     }
 
     public boolean hasExceptions() {
@@ -223,7 +249,6 @@ public final class DestinationPolicy {
         return host;
     }
 
-    /** An operator exception NEVER reopens the loopback, link-local or "any address". */
     /**
      * True if this RESOLVED address is allowed (2026-11-04, ADR 0102): either not forbidden, or in an allowed
      * exception.
@@ -237,7 +262,10 @@ public final class DestinationPolicy {
         if (address.isAnyLocalAddress() || address.isLoopbackAddress() || address.isLinkLocalAddress()) {
             return false;
         }
-        return this.allowed.stream().anyMatch(c -> c.contains(address));
+        byte[] ip = address.getAddress();
+        List<Cidr> around = cluster.stream().filter(range -> range.contains(ip)).toList();
+        return this.allowed.stream().anyMatch(exception -> exception.contains(ip)
+                && around.stream().allMatch(range -> range.contains(exception)));
     }
 
     /**
@@ -245,7 +273,8 @@ public final class DestinationPolicy {
      * fe80::/10), private RFC 1918 (10/8, 172.16/12, 192.168/16), multicast, shared CGNAT
      * (100.64/10, often the pod space), 0/8 and 240/4, IPv6 ULA (fc00::/7), and IPv4
      * embedded in a compatible ({@code ::a.b.c.d}) or mapped ({@code ::ffff:a.b.c.d}) IPv6;
-     * NAT64 (64:ff9b::/96, 64:ff9b:1::/48), 6to4 (2002::/16) and Teredo (2001::/32).
+     * NAT64 (64:ff9b::/96, 64:ff9b:1::/48), 6to4 (2002::/16) and Teredo (2001::/32); and the pods and services of the
+     * cluster, whose addresses can look public (the IPv6 ones of k3s do).
      */
     public static boolean isForbidden(InetAddress address) {
         if (address.isAnyLocalAddress() || address.isLoopbackAddress() || address.isLinkLocalAddress()
@@ -253,6 +282,9 @@ public final class DestinationPolicy {
             return true;
         }
         byte[] b = address.getAddress();
+        if (cluster.stream().anyMatch(range -> range.contains(b))) {
+            return true;
+        }
         if (address instanceof Inet4Address) {
             int first = b[0] & 0xff;
             int second = b[1] & 0xff;
@@ -284,28 +316,32 @@ public final class DestinationPolicy {
     }
 
     /** An {@code address/length} range (IPv4 or IPv6). */
-    record Cidr(byte[] network, int prefix) {
+    private record Cidr(String text, byte[] network, int prefix) {
 
-        static Cidr parse(String raw) {
+        static Cidr parse(String setting, String raw) {
             int slash = raw.indexOf('/');
             String address = slash < 0 ? raw : raw.substring(0, slash);
             try {
                 if (!address.matches("^[0-9A-Fa-f:.]+$")) {
-                    throw new IllegalArgumentException("graal.connections.allowed-cidrs: not an address: " + raw);
+                    throw new IllegalArgumentException(setting + ": not an address: " + raw);
                 }
                 byte[] bytes = InetAddress.getByName(address).getAddress();
                 int prefix = slash < 0 ? bytes.length * 8 : Integer.parseInt(raw.substring(slash + 1));
                 if (prefix < 8 || prefix > bytes.length * 8) {
-                    throw new IllegalArgumentException("graal.connections.allowed-cidrs: prefix out of range (8.." + bytes.length * 8 + "): " + raw);
+                    throw new IllegalArgumentException(setting + ": prefix out of range (8.." + bytes.length * 8 + "): " + raw);
                 }
-                return new Cidr(bytes, prefix);
+                return new Cidr(raw, bytes, prefix);
             } catch (UnknownHostException | NumberFormatException e) {
-                throw new IllegalArgumentException("graal.connections.allowed-cidrs: invalid CIDR: " + raw, e);
+                throw new IllegalArgumentException(setting + ": invalid CIDR: " + raw, e);
             }
         }
 
-        boolean contains(InetAddress address) {
-            byte[] b = address.getAddress();
+        /** The whole of the other range. */
+        boolean contains(Cidr other) {
+            return this.prefix <= other.prefix && contains(other.network);
+        }
+
+        boolean contains(byte[] b) {
             if (b.length != this.network.length) {
                 return false;
             }
