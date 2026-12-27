@@ -709,7 +709,7 @@ test.describe('bridges and streams', () => {
     await expect(summary).toContainText('Kafka géré');
     await expect(summary).toContainText('agent-mcp');
     await expect(summary).toContainText('Démarrage');
-    await expect(summary).toContainText('4.3.1');
+    await expect(summary).toContainText('4.3.2');
     await expect(page.getByTestId('stream-address')).toContainText('.graal-run.svc:9092');
     // The mock goes `starting` → `running` in 5 s; the page re-reads a starting stream on its own.
     await expect(summary).toContainText('En service', { timeout: 15_000 });
