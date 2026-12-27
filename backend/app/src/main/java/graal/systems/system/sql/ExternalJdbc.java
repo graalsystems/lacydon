@@ -15,6 +15,7 @@ import graal.systems.core.InternalException;
 import graal.systems.core.net.DestinationPolicy;
 import graal.systems.system.*;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.util.ClassUtils;
 
 import java.net.InetAddress;
 import java.security.KeyFactory;
@@ -125,9 +126,14 @@ final class ExternalJdbc {
         default Connector oracle(DestinationPolicy.Resolver resolver, DestinationPolicy policy, boolean trustAnyCertificate) {
             return this;
         }
+
+        /** The connector of a declared kind: the driver it names ({@link ExternalDrivers#open}); a replaced one stays itself. */
+        default Connector with(String driver) {
+            return this;
+        }
     }
 
-    /** The real opening: {@link DriverManager}, except for Oracle. */
+    /** The real opening: {@link DriverManager}, except for Oracle and the kinds a module declares. */
     static final Connector DRIVER_MANAGER = new Connector() {
         @Override
         public Connection connect(String url, Properties properties) throws SQLException {
@@ -137,6 +143,11 @@ final class ExternalJdbc {
         @Override
         public Connector oracle(DestinationPolicy.Resolver resolver, DestinationPolicy policy, boolean trustAnyCertificate) {
             return (url, properties) -> OracleTransport.open(url, properties, resolver, policy, trustAnyCertificate);
+        }
+
+        @Override
+        public Connector with(String driver) {
+            return (url, properties) -> ExternalDrivers.open(driver, url, properties);
         }
     };
 
@@ -498,9 +509,8 @@ final class ExternalJdbc {
             // It follows a redirection the server sends (redirect_url): by itself under verify-full, and with any
             // other mode unset it fails on the message.
             p.setProperty("permitRedirect", "false");
-        } else if (SQLSERVER_DRIVER.equals(driver) && System.getProperty("java.vendor", "").startsWith("IBM")) {
-            // Its parallel attempts to the addresses of one name ask GuardedSocketFactory for each socket, except on
-            // the JVMs it recognises by this vendor, where it opens NIO channels by itself.
+        } else if (SQLSERVER_DRIVER.equals(driver) && opensItsOwnChannels()) {
+            // Its parallel attempts to the addresses of one name ask GuardedSocketFactory for each socket elsewhere.
             p.setProperty("multiSubnetFailover", "false");
             p.setProperty("transparentNetworkIPResolution", "false");
         } else if (DB2_DRIVER.equals(driver)) {
@@ -510,6 +520,12 @@ final class ExternalJdbc {
             p.setProperty("enableSeamlessFailover", "2");
             p.setProperty("enableSysplexWLB", "false");
         }
+    }
+
+    /** The JVMs of IBM, recognised as mssql-jdbc does ({@code Util.isIBM}): it opens NIO channels by itself there. */
+    private static boolean opensItsOwnChannels() {
+        return System.getProperty("java.vm.name", "").startsWith("IBM")
+                || ClassUtils.isPresent("com.ibm.security.auth.module.Krb5LoginModule", ExternalJdbc.class.getClassLoader());
     }
 
     /** The kind of a module's database; refused when no installed module declares it. */
@@ -599,7 +615,7 @@ final class ExternalJdbc {
         }
         try {
             // ADR 0140: a declared kind states no time limit the platform can rely on, it sets its own.
-            return options instanceof ModuleOptions ? bounded(connector, url, properties, MODULE_CONNECT_LIMIT)
+            return options instanceof ModuleOptions ? bounded(connector.with(driver(options)), url, properties, MODULE_CONNECT_LIMIT)
                     : opening.connect(url, properties);
         } catch (SQLException | RuntimeException e) {
             // A driver also fails with a NullPointerException on an answer it did not expect.

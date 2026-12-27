@@ -26,10 +26,12 @@ checks that the platform applies.
    platform removes from its own connections (class loading, local files, key stores, proxies) are refused in a
    template, as well as credentials, a second host or port, and any flag that lets a server read a file unless written
    `false`. After `,`, `;` or `&` comes `name=value`: some drivers read a bare word
-   there as another host. The identifier cannot be a type of the platform.
+   there as another host. The identifier cannot be a type of the platform. The Trino and Snowflake drivers are
+   refused: they read results at whatever address the server gives, and nothing turns that off.
 4. **The platform substitutes the values**, after the same checks as for its own engines: host name or IP literal,
    port, database and schema restricted to letters, digits, `_`, `.`, `-`. The destination rule
-   (`DestinationPolicy`) applies before the driver is called.
+   (`DestinationPolicy`) applies before the driver is called. The driver the kind names opens the connection, never
+   another one that takes the same address: what keeps a driver on the checked host is set for that driver.
 5. **Stored form**: connection `type: module` with `kind`; warehouse options `type: module` with `kind`. The port of
    the chosen mode is written on the record: the destination does not depend on the module being there. Without
    `ssl_mode`, the strongest mode of the kind is used.

@@ -94,6 +94,22 @@ class DeclaredDatabaseKindTest {
         assertThat(this.urls).hasSize(3);
     }
 
+    @Test
+    @DisplayName("the driver a kind names opens its connections, never another one that takes the same address")
+    void theDriverOfTheKind() throws Exception {
+        String host = FakeOracleListener.address().getHostAddress();
+        try (FakeOracleListener server = FakeOracleListener.count(FakeOracleListener.address())) {
+            for (String driver : new String[]{"org.postgresql.Driver", "org.mariadb.jdbc.Driver"}) {
+                ModuleOptions options = options(driver, "jdbc:mariadb://{host}:{port}/?allowLocalInfile=false");
+                options.setHost(host);
+                options.setPort(server.port());
+                assertThatThrownBy(() -> ExternalJdbc.connect("dw-1", options, "u", "p", InetAddress::getAllByName,
+                        ExternalJdbc.DRIVER_MANAGER, DestinationPolicy.of(host + "/32"))).hasMessageContaining("connection failed");
+                assertThat(server.clients()).as(driver).isEqualTo(driver.startsWith("org.mariadb") ? 1 : 0);
+            }
+        }
+    }
+
     private Properties given(String driver, String address) {
         ExternalJdbc.connect("dw-1", options(driver, address), "u", "p", name -> new InetAddress[]{InetAddress.getByName("8.8.8.8")}, (url, p) -> {
             this.urls.add(url);

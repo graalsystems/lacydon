@@ -113,6 +113,22 @@ final class ExternalDrivers {
         return fromDirectory(className) != null;
     }
 
+    /**
+     * Opens with the driver of this class and no other. {@link DriverManager} hands an address to the first driver that
+     * takes it: a declared kind would be opened by one it does not name, without the settings that driver needs.
+     */
+    static Connection open(String className, String url, Properties properties) throws SQLException {
+        available(className); // Registered from here on.
+        for (Driver driver : DriverManager.drivers().toList()) {
+            Class<?> type = (driver instanceof Shim shim ? shim.delegate() : driver).getClass();
+            Connection connection = type.getName().equals(className) ? driver.connect(url, properties) : null;
+            if (connection != null) {
+                return connection;
+            }
+        }
+        throw new SQLException("no driver " + className + " that takes this address");
+    }
+
     /** The driver loaded from the directory (registered with {@link DriverManager}), or {@code null}. */
     Driver fromDirectory(String className) {
         Driver known = this.registered.get(className);

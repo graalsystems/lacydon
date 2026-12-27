@@ -121,6 +121,15 @@ class DatabaseKindsTest {
     }
 
     @Test
+    @DisplayName("a driver that connects wherever the server says cannot serve a kind, whatever its address")
+    void driversThatFollowTheServer() {
+        for (String driver : new String[]{"io.trino.jdbc.TrinoDriver", "io.trino.jdbc.NonRegisteringTrinoDriver",
+                "net.snowflake.client.api.driver.SnowflakeDriver", "net.snowflake.client.jdbc.SnowflakeDriver"}) {
+            refused(SAMPLE.withDriver(driver), "any address the server gives");
+        }
+    }
+
+    @Test
     @DisplayName("the identifier is the module's own, and the database name follows what the kind says")
     void identity() {
         refused(SAMPLE.withId("postgresql"), "type of the platform");

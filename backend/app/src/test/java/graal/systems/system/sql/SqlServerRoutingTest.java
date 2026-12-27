@@ -121,12 +121,12 @@ class SqlServerRoutingTest {
             // Forgotten once the connection is open: no factory can be made with that key again.
             assertThatThrownBy(() -> new GuardedSocketFactory(given.getProperty("socketFactoryConstructorArg")))
                     .isInstanceOf(IllegalStateException.class);
-            // The driver opens channels by itself on the JVMs of this vendor.
-            String vendor = System.setProperty("java.vendor", "IBM Corporation");
+            // The driver opens channels by itself on this JVM.
+            String name = System.setProperty("java.vm.name", "IBM J9 VM");
             try {
                 assertThat(given(options)).containsEntry("transparentNetworkIPResolution", "false").containsEntry("multiSubnetFailover", "false");
             } finally {
-                System.setProperty("java.vendor", vendor);
+                System.setProperty("java.vm.name", name);
             }
         }
     }

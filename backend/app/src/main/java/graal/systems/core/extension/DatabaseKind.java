@@ -55,7 +55,7 @@ public interface DatabaseKind {
     /** The name people read. */
     String label();
 
-    /** The class of the JDBC driver. */
+    /** The class of the JDBC driver: it opens the connections of this kind, and no other does. */
     String driverClass();
 
     /** What the operator does when the driver is missing. One or two sentences. */
@@ -90,7 +90,8 @@ public interface DatabaseKind {
      *
      * <p>The destination policy applies to the host of the connection. A driver may also go where the SERVER sends it
      * (redirection, client reroute, list of replicas): the address turns that off. The platform does it for the
-     * drivers it uses itself, whichever kind names them.</p>
+     * drivers it uses itself, whichever kind names them. A driver that has no setting for it cannot serve a kind: the
+     * platform refuses the ones it knows (Trino, Snowflake).</p>
      */
     String address(Encryption encryption);
 

@@ -87,6 +87,9 @@ public class DatabaseKinds {
     /** The bundled drivers whose default lets a server read a local file: the address must turn it off. */
     private static final Set<String> LOCAL_INFILE_DRIVERS = Set.of("org.mariadb.jdbc.Driver", "com.mysql.cj.jdbc.Driver");
 
+    /** The drivers that read results wherever the server says, and have no setting against it: no host would be a limit. */
+    private static final List<String> GO_WHERE_THE_SERVER_SAYS = List.of("io.trino.jdbc.", "net.snowflake.client.");
+
     /** The names a declared kind cannot take: the platform's own connection and warehouse types. */
     private static final Set<String> TAKEN = taken();
 
@@ -126,6 +129,8 @@ public class DatabaseKinds {
             require(text(this.label, 64), this.id, "label is 1 to 64 printable characters");
             this.driverClass = kind.driverClass();
             require(this.driverClass != null && CLASS_NAME.matcher(this.driverClass).matches(), this.id, "driverClass is a class name");
+            require(GO_WHERE_THE_SERVER_SAYS.stream().noneMatch(this.driverClass::startsWith), this.id,
+                    "this driver connects to any address the server gives");
             this.driverInstructions = kind.driverInstructions();
             require(text(this.driverInstructions, 1000), this.id, "driverInstructions is 1 to 1000 printable characters");
             this.verified = kind.verified();
