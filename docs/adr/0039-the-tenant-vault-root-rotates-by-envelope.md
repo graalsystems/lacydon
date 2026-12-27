@@ -46,8 +46,10 @@ of the `proxy` and agent clients…), `s_iam.identity_provider.client_secret`, `
 
 1. Generate a root: `openssl rand -hex 16`. In Infisical (graal project, folder `/app`):
    the new one in `GRAAL_SECRETS_SALT_KEY`, the old one in `GRAAL_SECRETS_PREVIOUS_SALT_KEYS`.
-2. Restart graal-api (rollout). The replica that leads next takes over the values, a few seconds after
-   the last old one stops.
+2. Restart graal-api (rollout). The first restarted replica that leads takes over the values: with one or two
+   replicas, a few seconds after the last old one stops. With three or more it may happen while an old one still
+   answers, which cannot open what was taken over: restart once beforehand with the root unchanged and the new
+   one listed in `GRAAL_SECRETS_PREVIOUS_SALT_KEYS`, then exchange the two.
 3. `GET /api/v1/secrets-rotation` (platform administrator token) until
    `"complete": true` (`values_by_key_id` only holds the current `kid`; `failed` at 0).
 4. Remove the old root from `GRAAL_SECRETS_PREVIOUS_SALT_KEYS`, restart.

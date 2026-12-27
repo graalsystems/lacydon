@@ -146,8 +146,13 @@ autre ne s'ouvre pas.
   `complete: true`, puis retirez-la de nouveau. `failed` compte les valeurs qu'une passe n'a pas pu reprendre,
   nommées dans le journal de l'API : celles que quelqu'un d'autre a modifiées pendant que la passe les écrivait sont
   reprises quand vous renvoyez `POST /secrets-rotation`, les valeurs illisibles demandent la racine qui les a scellées.
-  Un `POST` envoyé pendant qu'une passe tourne encore répond 409 `SECRETS_ROTATION_RUNNING` : renvoyez-le un instant
-  plus tard.
+  Si `complete` reste à `false` alors que `failed` vaut 0 et que `endpoints_on_previous_key` est vide, une réplique pas
+  encore redémarrée a écrit une valeur sous l'ancienne racine : envoyez aussi un `POST`. Un `POST` envoyé pendant qu'une
+  passe tourne encore répond 409 `SECRETS_ROTATION_RUNNING` : renvoyez-le un instant plus tard.
+- **À partir de trois répliques**, une réplique redémarrée peut sceller des valeurs avec la nouvelle racine pendant
+  qu'une autre, pas encore redémarrée, répond toujours : celle-ci ne sait pas les ouvrir, et ces requêtes échouent
+  jusqu'à son redémarrage. Pour l'éviter, redémarrez une fois de plus avant : la racine inchangée, la nouvelle dans
+  `GRAAL_SECRETS_PREVIOUS_SALT_KEYS`. Chaque réplique ouvre alors les deux, et vous pouvez échanger les deux racines.
 - **Les points de service de modèles** tirent deux clés d'accès de la racine. Tant que l'ancienne racine est
   listée, ceux déjà déployés continuent de répondre et leurs pods peuvent redémarrer. Après le redémarrage de
   l'API, et à chaque `POST /secrets-rotation`, la plateforme réécrit leurs Deployments avec la nouvelle racine :
