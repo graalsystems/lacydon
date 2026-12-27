@@ -78,7 +78,7 @@ x bin/pulsar-client produce -m "$MSG" -n 1 "$NS/fn-in" >/dev/null
 fn=$(x bin/pulsar-client consume -s smoke -n 1 "$NS/fn-out" 2>/dev/null | sed -n 's/.*content:\(.*\)$/\1/p')
 [ "$fn" = "$MSG!" ] || { docker logs --tail 40 "$NAME-fn" >&2; fail "function output '$fn', expected '$MSG!'"; }
 echo "function: $MSG -> $fn"
-if docker logs "$NAME-fn" 2>&1 | grep -q 'Read-only file system'; then
+if docker logs "$NAME-fn" 2>&1 | grep 'Read-only file system' >/dev/null; then
   fail "localrun tried to write outside /tmp"
 fi
 

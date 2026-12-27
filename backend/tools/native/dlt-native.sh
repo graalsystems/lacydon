@@ -39,8 +39,8 @@ trap 'rm -f "$OUT" "$KC"' EXIT
 
 write_sa_kubeconfig_lib "$CTX" "$KC" || { echo "cannot build the SA kubeconfig"; exit 2; }
 B64="base64:$(base64 -w0 < "$KC")"
-SECRET_OR_NAME="native-dlt-$(date +%s)"
-body=$(jq -nc --arg n "$SECRET_OR_NAME" --arg k "$B64" '{name:$n, type:"private", country:"fr", location:"k3d",
+NAME="native-dlt-$(date +%s)"
+body=$(jq -nc --arg n "$NAME" --arg k "$B64" '{name:$n, type:"private", country:"fr", location:"k3d",
   description:"dlt proof of the native binary (deleted at the end)",
   target:{type:"kubernetes", mode:"kubeconfig", kubeconfig:$k, namespace:"graal-run"},
   allowed_instance_types:["Standard_Development_D0_v1"]}')
@@ -49,7 +49,7 @@ INFRA=$(jq -r '.id // empty' "$OUT" 2>/dev/null)
 v D1.infrastructure "$([ -n "$INFRA" ]; echo $?)" "POST /infrastructures → $c"
 PROJECT="" CONN="" JOB="" RUN="" st=""
 if [ -n "$INFRA" ]; then
-  c=$(call POST /projects project "$(jq -nc --arg n "$SECRET_OR_NAME" --arg o "$OWNER" '{name:$n, description:"proof dlt native", owner:$o}')")
+  c=$(call POST /projects project "$(jq -nc --arg n "$NAME" --arg o "$OWNER" '{name:$n, description:"proof dlt native", owner:$o}')")
   PROJECT=$(jq -r '.id // empty' "$OUT" 2>/dev/null)
   v D2.project "$([ -n "$PROJECT" ]; echo $?)" "POST /projects → $c"
 fi

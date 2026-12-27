@@ -291,7 +291,7 @@ test('/$tenant/editor — list of graphs, then xyflow canvas WITHOUT iframe', as
   await expect(page.getByTestId('editor-valid')).toBeVisible();
   await shoot(page, 'wave1-editor-canvas');
 
-  // Properties panel: a node's parameters are pattern fields (`#field-<nom>`).
+  // Properties panel: a node's parameters are pattern fields (`#field-<name>`).
   await page.locator('.react-flow__node').first().click();
   await expect(page.getByTestId('editor-properties')).toBeVisible();
   await expect(page.locator('#field-path')).toHaveValue(/^s3:\/\//);

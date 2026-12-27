@@ -252,7 +252,7 @@ class DltLineageTest {
     }
 
     @Test
-    @DisplayName("DuckDB and file system: duckdb://<file> and <nom>.<dataset>.<table>; s3://<bucket> and <path>/<dataset>/<table>")
+    @DisplayName("DuckDB and file system: duckdb://<file> and <name>.<dataset>.<table>; s3://<bucket> and <path>/<dataset>/<table>")
     void duckDbAndFilesystemDestinations() throws Exception {
         Emitted duck = emit(traces("""
                 {"name":"duckdb","dataset":"raw","scheme":"duckdb","host":null,"port":null,"path":"/tmp/work/demo.duckdb"}"""), "0", Map.of());

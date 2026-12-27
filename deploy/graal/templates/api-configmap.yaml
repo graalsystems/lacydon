@@ -694,7 +694,7 @@ data:
   {{- end }}
 
   # ── Runtime images (ADR 0016) ───────────────────────────────────────────
-  # `graal.runtime.images.<nom>` on the application side, one key per job type.
+  # `graal.runtime.images.<name>` on the application side, one key per job type.
   # Conditional: an empty value would override the code default (rule 2bis)
   # instead of letting the type answer 501.
   {{- range $name, $image := .Values.api.runtimeImages }}

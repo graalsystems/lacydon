@@ -45,7 +45,7 @@ export const PROVIDER_SPECS: Record<ExternalProvider, ProviderSpec> = {
     auths: ['client-secret', 'managed-identity'],
     ambientAuth: 'managed-identity',
     fields: [
-      { key: 'vault_url', kind: 'parameter', required: true, placeholder: 'https://<nom>.vault.azure.net' },
+      { key: 'vault_url', kind: 'parameter', required: true, placeholder: 'https://<name>.vault.azure.net' },
       { key: 'tenant_id', kind: 'parameter', auth: ['client-secret'], required: true },
       { key: 'client_id', kind: 'parameter' },
       { key: 'client_secret', kind: 'credential', auth: ['client-secret'], required: true },

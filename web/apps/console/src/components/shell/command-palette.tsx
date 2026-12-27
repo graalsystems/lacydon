@@ -57,7 +57,7 @@ export type PaletteRouting = {
   apiDocsHref?: string;
   /** Entries of the add-on modules, after those of the organisation, in the order of their groups. */
   contributed?: readonly ContributedNavEntry[];
-  /** Open project and organization: they title the two navigation groups ("Project · <nom>"). */
+  /** Open project and organization: they title the two navigation groups ("Project · <name>"). */
   projectName?: string;
   tenantName?: string;
 };

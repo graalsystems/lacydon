@@ -44,7 +44,7 @@ NETWORK=graal-dev_default
 PORT="${GRAAL_API_LOCAL_PORT:-8080}"
 # One container per port: several workstreams can each run their image in parallel
 # (GRAAL_API_LOCAL_PORT=8180 dev/api-image.sh --tag tenant), without stepping on each other.
-SECRET_OR_NAME="${GRAAL_API_LOCAL_NAME:-graal-api-local-$PORT}"
+NAME="${GRAAL_API_LOCAL_NAME:-graal-api-local-$PORT}"
 # The name by which the k3d PODS call back THIS container (CoreDNS entry). A second container (another
 # port, another workstream) takes its own name: otherwise it would rewrite the other's `graal-api.k3d.internal`
 # entry, and the other's runs would call back the wrong graal-api (2026-09-29).
@@ -58,7 +58,7 @@ export GRAAL_API_INTERNAL_URL_LOCAL="${GRAAL_API_INTERNAL_URL_LOCAL:-http://$K3D
 need docker helm python3 curl openssl
 
 if [ "$STOP" -eq 1 ]; then
-  docker rm -f "$SECRET_OR_NAME" >/dev/null 2>&1 && log "container $SECRET_OR_NAME removed" || log "no container $SECRET_OR_NAME"
+  docker rm -f "$NAME" >/dev/null 2>&1 && log "container $NAME removed" || log "no container $NAME"
   exit 0
 fi
 
@@ -342,8 +342,8 @@ done
 # ── 3. The container, under the chart's conditions ──────────────────────────────────────────
 # `--read-only` + tmpfs /tmp: what `graal.containerSecurityContext` and the `tmp` volume set.
 # The tmpfs is NOT `noexec`: Netty extracts and then EXECUTES its native transport from /tmp.
-docker rm -f "$SECRET_OR_NAME" >/dev/null 2>&1 || true
-docker run -d --name "$SECRET_OR_NAME" \
+docker rm -f "$NAME" >/dev/null 2>&1 || true
+docker run -d --name "$NAME" \
   --network "$NETWORK" -p "127.0.0.1:$PORT:8080" \
   --add-host "host.k3d.internal:host-gateway" \
   --user 10001:10001 --read-only --tmpfs /tmp:rw,nosuid,size=256m \
@@ -374,13 +374,13 @@ if docker network inspect k3d-graal >/dev/null 2>&1; then
   # the workstation, and Docker Desktop refuses to publish on the gateway IP (measured on 2026-09-28:
   # "ports are not available … /forwards/expose returned unexpected status: 500").
   API_IP="$(docker network inspect k3d-graal -f '{{(index .IPAM.Config 0).Gateway}}' | sed 's/\.[0-9]*$/.250/')"
-  if docker inspect "$SECRET_OR_NAME" --format '{{json .NetworkSettings.Networks}}' | grep -q '"k3d-graal"'; then
+  if docker inspect "$NAME" --format '{{json .NetworkSettings.Networks}}' | grep -q '"k3d-graal"'; then
     :
-  elif { [ "$K3D_HOST" = "graal-api.k3d.internal" ] && docker network connect --ip "$API_IP" k3d-graal "$SECRET_OR_NAME" >/dev/null 2>&1; } \
-       || docker network connect k3d-graal "$SECRET_OR_NAME" >/dev/null 2>&1; then
-    log "container $SECRET_OR_NAME attached to the k3d-graal network (without it the kubeconfig does not resolve the server)"
+  elif { [ "$K3D_HOST" = "graal-api.k3d.internal" ] && docker network connect --ip "$API_IP" k3d-graal "$NAME" >/dev/null 2>&1; } \
+       || docker network connect k3d-graal "$NAME" >/dev/null 2>&1; then
+    log "container $NAME attached to the k3d-graal network (without it the kubeconfig does not resolve the server)"
   fi
-  API_IP="$(docker inspect "$SECRET_OR_NAME" --format '{{(index .NetworkSettings.Networks "k3d-graal").IPAddress}}')"
+  API_IP="$(docker inspect "$NAME" --format '{{(index .NetworkSettings.Networks "k3d-graal").IPAddress}}')"
   HOSTS="$(kubectl --context k3d-graal -n kube-system get cm coredns -o jsonpath='{.data.NodeHosts}' 2>/dev/null || true)"
   if [ -n "$HOSTS" ] && ! grep -qxF "$API_IP $K3D_HOST" <<<"$HOSTS"; then
     HOSTS="$(grep -vF " $K3D_HOST" <<<"$HOSTS"; printf '%s %s' "$API_IP" "$K3D_HOST")"
@@ -408,7 +408,7 @@ fi
 PROBE="$(helm template graal "$REPO_DIR/deploy/graal" -f "$OVERRIDE" 2>/dev/null \
           | grep -m1 -oE '/actuator/health/readiness' || true)"
 PROBE="${PROBE%%$'\n'*}"; PROBE="${PROBE:-/actuator/health/readiness}"
-log "container $SECRET_OR_NAME started (image graal-api:$TAG) — waiting for $PROBE (the chart's probe)…"
+log "container $NAME started (image graal-api:$TAG) — waiting for $PROBE (the chart's probe)…"
 
 # Deadline in TIME (GRAAL_API_READY_TIMEOUT, 300 s by default), each call bounded to 5 s like the chart probe
 # (`timeoutSeconds: 5`). And the probe tells TWO failures apart: the application not ready, or the PUBLISHED PORT silent
@@ -423,25 +423,25 @@ log "container $SECRET_OR_NAME started (image graal-api:$TAG) — waiting for $P
 WAIT_TIMEOUT="${GRAAL_API_READY_TIMEOUT:-300}"; GRACE="${GRAAL_API_PORT_GRACE:-20}"
 START=$SECONDS; code=000; body=""; expires=0; silent_since=""; restarts=0; code_ctr=000
 port_state() {
-  log "published port $PORT: $(docker port "$SECRET_OR_NAME" 8080/tcp 2>/dev/null | tr '\n' ' ')"
+  log "published port $PORT: $(docker port "$NAME" 8080/tcp 2>/dev/null | tr '\n' ' ')"
   log "  DNAT: $(iptables -t nat -S DOCKER 2>/dev/null | grep -c -- "--dport $PORT ") rule(s); docker-proxy: $(pgrep -fc -- "-host-port $PORT " 2>/dev/null || true)"
 }
 while [ $((SECONDS - START)) -lt "$WAIT_TIMEOUT" ]; do
   body="$(curl -sS --max-time 5 -w '\n%{http_code}' "http://127.0.0.1:$PORT$PROBE" 2>/dev/null || printf '\n000')"
   code="${body##*$'\n'}"; body="${body%$'\n'*}"
   [ "$code" = "200" ] && break
-  docker ps -q --filter "name=$SECRET_OR_NAME" | grep -q . || { docker logs --tail 40 "$SECRET_OR_NAME"; die "the container stopped"; }
+  docker ps -q --filter "name=$NAME" | grep -q . || { docker logs --tail 40 "$NAME"; die "the container stopped"; }
   if [ "$code" = "000" ]; then
     expires=$((expires + 1))
-    IP_CTR="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$SECRET_OR_NAME" 2>/dev/null | awk '{print $1}')"
+    IP_CTR="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$NAME" 2>/dev/null | awk '{print $1}')"
     code_ctr="$( [ -n "$IP_CTR" ] && curl -s -o /dev/null --max-time 3 -w '%{http_code}' "http://$IP_CTR:8080$PROBE" 2>/dev/null || echo 000)"
     if [ "$code_ctr" = "200" ]; then
       [ -n "$silent_since" ] || { silent_since=$SECONDS; log "the application answers on $IP_CTR:8080, the published port 127.0.0.1:$PORT does not — waiting ${GRACE} s"; }
       if [ $((SECONDS - silent_since)) -ge "$GRACE" ]; then
         port_state
         [ "$restarts" -ge 1 ] && die "published port $PORT silent after a container restart, the application answers on $IP_CTR:8080 (see the state above)"
-        log "restarting container $SECRET_OR_NAME to set up the port binding again"
-        docker restart "$SECRET_OR_NAME" >/dev/null; restarts=$((restarts + 1)); silent_since=""
+        log "restarting container $NAME to set up the port binding again"
+        docker restart "$NAME" >/dev/null; restarts=$((restarts + 1)); silent_since=""
       fi
     else
       silent_since=""
@@ -450,7 +450,7 @@ while [ $((SECONDS - START)) -lt "$WAIT_TIMEOUT" ]; do
   sleep 2
 done
 if [ "$code" != "200" ]; then
-  docker logs --tail 60 "$SECRET_OR_NAME"; port_state
+  docker logs --tail 60 "$NAME"; port_state
   die "$PROBE ≠ 200 after $((SECONDS - START)) s (last code $code, $expires call(s) without a response in 5 s, container address: $code_ctr, body: ${body:0:300}) — GRAAL_API_READY_TIMEOUT to wait longer"
 fi
 log "readiness 200 in $((SECONDS - START)) s"

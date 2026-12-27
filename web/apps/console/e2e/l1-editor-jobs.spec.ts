@@ -109,7 +109,7 @@ const PROVEN = new Set<string>([
   'dlt',
 ]);
 
-/** What a user types in the required fields of the Options step (`#field-<nom>`). */
+/** What a user types in the required fields of the Options step (`#field-<name>`). */
 const REQUIRED: Record<string, string> = {
   module: 'ingest',
   lines: 'echo ok',

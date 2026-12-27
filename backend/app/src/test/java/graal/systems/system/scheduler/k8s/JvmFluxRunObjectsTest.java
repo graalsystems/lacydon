@@ -350,7 +350,7 @@ class JvmFluxRunObjectsTest {
     }
 
     @Test
-    @DisplayName("Pulsar: a short name becomes persistent://public/default/<nom>, a full URL passes, the rest is refused")
+    @DisplayName("Pulsar: a short name becomes persistent://public/default/<name>, a full URL passes, the rest is refused")
     void pulsarTopics() {
         assertThat(PulsarJobOptions.normalizedTopics(List.of("inputs", " ", "non-persistent://t/ns/s")))
                 .containsExactly("persistent://public/default/inputs", "non-persistent://t/ns/s");

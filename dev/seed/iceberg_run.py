@@ -34,7 +34,7 @@ from graal_seed.steps import (  # noqa: E402
     execute,
 )
 
-SECRET_OR_NAME = "job_iceberg_facade"
+NAME = "job_iceberg_facade"
 DATA_FILE = "job_iceberg_facade.py"
 CATALOG_CONTRIBUTOR = "0000-0000-0000-0048"
 TERMINAL_STATES = {"complete", "completed", "failed", "error", "killed", "cancelled"}
@@ -69,7 +69,7 @@ def main() -> int:
     else:
         print(f"✔ identity {identity} already writes the catalog")
 
-    item_name = SECRET_OR_NAME if args.wait_s <= 0 else f"{SECRET_OR_NAME}_long_{args.wait_s}"
+    item_name = NAME if args.wait_s <= 0 else f"{NAME}_long_{args.wait_s}"
     if args.table or args.without_trino:
         item_name = f"{item_name}_{args.table or 'default'}{'_no_trino' if args.without_trino else ''}"
     env = {}
