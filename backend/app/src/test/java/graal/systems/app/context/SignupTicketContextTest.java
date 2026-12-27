@@ -12,6 +12,7 @@ package graal.systems.app.context;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.spi.ThrowableProxyUtil;
 import ch.qos.logback.core.read.ListAppender;
 import graal.systems.core.Tenant;
 import graal.systems.core.User;
@@ -228,7 +229,9 @@ class SignupTicketContextTest extends FullContextTest {
         support.setLevel(Level.DEBUG);
         try {
             String ticket = openTicket();
-            doReturn(Mono.error(new IllegalStateException("no relay"))).when(this.messages).sendMessage(any(), any(), any());
+            doReturn(Mono.error(new org.springframework.mail.MailSendException("Failed messages: jakarta.mail.SendFailedException: "
+                    + "Invalid Addresses; nested exception is: 550 5.1.1 <claire@graal.test>: Recipient address rejected")))
+                    .when(this.messages).sendMessage(any(), any(), any());
             assertThat(accept(ticket).getStatus().value()).isEqualTo(201);
         } finally {
             root.detachAppender(lines);
@@ -236,9 +239,9 @@ class SignupTicketContextTest extends FullContextTest {
             support.setLevel(supportBefore);
         }
 
-        assertThat(lines.list).extracting(ILoggingEvent::getFormattedMessage)
+        assertThat(lines.list).extracting(event -> event.getFormattedMessage() + "\n" + ThrowableProxyUtil.asString(event.getThrowableProxy()))
                 .anyMatch(line -> line.contains("Create admin user"))
-                .anyMatch(line -> line.contains("Can not send the welcome message"))
+                .anyMatch(line -> line.contains("Can not send the welcome message") && line.contains("550 5.1.1 [address] Recipient address rejected"))
                 .noneMatch(line -> List.of("not-a-real-one", "enc:v", "Martin", "claire@graal.test", PHONE).stream().anyMatch(line::contains));
     }
 

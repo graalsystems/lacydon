@@ -25,6 +25,7 @@ import graal.systems.support.port.TicketManagerInputPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
@@ -32,6 +33,7 @@ import reactor.core.publisher.Mono;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 @Slf4j
 @Service
@@ -40,6 +42,8 @@ public class ActionManager implements ActionManagerInputPort {
 
     /** An acceptance older than this was interrupted: its replica stopped before the end. */
     private static final Duration ABANDONED_AFTER = Duration.ofMinutes(15);
+
+    private static final Pattern MAIL_ADDRESS = Pattern.compile("\\S*@\\S*");
 
     private final TenantManagerInputPort tenantManagerInputPort;
     private final TicketManagerInputPort ticketManagerInputPort;
@@ -185,7 +189,9 @@ public class ActionManager implements ActionManagerInputPort {
     private Mono<Void> sendWelcomeMail(SubscriptionDetails e, Tenant t) {
         return this.messageSenderAdapter.sendWelcomeMail(t, e.getContact().getFirstName(), e.getContact().getEmail())
                 .onErrorResume((error) -> {
-                    log.warn("Can not send the welcome message of tenant {}", t.getId(), error);
+                    // A relay quotes the address it refuses.
+                    log.warn("Can not send the welcome message of tenant {}: {}", t.getId(),
+                            MAIL_ADDRESS.matcher(ExceptionUtils.getRootCauseMessage(error)).replaceAll("[address]"));
                     return Mono.just(t).then();
                 });
     }
