@@ -412,6 +412,16 @@ class TenantSecretsRotationContextTest extends FullContextTest {
         rotate(admin, PLATFORM).expectStatus().isOk();
     }
 
+    @Test
+    @DisplayName("a POST answered 403 runs nothing and does not keep the next one waiting")
+    void aRefusedCallLeavesNoPassRunning() throws Exception {
+        FullContext.seedTwoTenants();
+        graal.systems.app.rbac.RealResources.reseed();
+        rotate(FullContext.userToken(FullContext.REALM_A, "sub-a"), FullContext.TENANT_A).expectStatus().isForbidden();
+
+        rotate(FullContext.platformAdminToken(), PLATFORM).expectStatus().isOk();
+    }
+
     private org.springframework.test.web.reactive.server.EntityExchangeResult<String> post(String uri, String token, String tenantId,
                                                                                          String type, Object body) {
         org.springframework.http.MediaType media = org.springframework.http.MediaType.parseMediaType(type);
