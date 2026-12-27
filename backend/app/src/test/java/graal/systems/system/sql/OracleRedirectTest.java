@@ -19,14 +19,19 @@ import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.OutputStream;
 import java.net.InetAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.security.KeyStore;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
+import java.util.stream.Stream;
 
 import static graal.systems.system.sql.FakeOracleListener.packet;
 import static graal.systems.system.sql.FakeOracleListener.redirect;
@@ -48,6 +53,13 @@ class OracleRedirectTest {
     private static final FakeOracleListener.Answer SILENCE = client -> { };
     /** REFUSE (type 4): reasons, then an empty text. The driver does not insist. */
     private static final FakeOracleListener.Answer REFUSAL = client -> client.getOutputStream().write(packet(4, new byte[4]));
+
+    /** Accepts, then answers in the driver's own protocol (type 6): version 6, and lists it reads further than they go. */
+    private static final FakeOracleListener.Answer SHORT_PROTOCOL = client -> {
+        client.getOutputStream().write(FakeOracleListener.acceptance());
+        client.getInputStream().read(new byte[8192]);
+        client.getOutputStream().write(packet(6, new byte[]{0, 0, 1, 6, 0, 'x', 0, 1, 0, 0, 0, 0, 0, 1, 9}));
+    };
 
     @Test
     @DisplayName("sent to an address the rule allows: dialed once, with our words and none of the listener's")
@@ -206,13 +218,37 @@ class OracleRedirectTest {
         InetAddress dead = InetAddress.getByName("255.255.255.255");
         try (FakeOracleListener last = listener(null, REFUSAL);
              FakeOracleListener first = listener(null, redirect("(ADDRESS=(PROTOCOL=tcp)(HOST=node.example)(PORT=" + last.port() + "))"))) {
-            ExternalJdbc.Resolver names = host -> host.equals("node.example") ? new InetAddress[]{dead, HERE, dead, HERE}
-                    : new InetAddress[]{dead, HERE, HERE};
+            ExternalJdbc.Resolver names = host -> host.equals("node.example") ? new InetAddress[]{HERE, dead, HERE}
+                    : new InetAddress[]{dead, HERE, dead};
             OracleOptions options = options(first, null);
             options.setHost("db.example");
-            assertUnavailable(options, names, DestinationPolicy.of(HOST + "/32,255.255.255.255/32"));
+            DestinationPolicy policy = DestinationPolicy.of(HOST + "/32,255.255.255.255/32");
+            assertUnavailable(options, names, policy);
             assertThat(first.clients()).as("the one that answers is the last one called").isEqualTo(1);
-            assertThat(last.clients()).as("a refusal of the listener: the next address").isEqualTo(2);
+            assertThat(last.clients()).as("once each").isEqualTo(1);
+            assertThatThrownBy(() -> OracleTransport.open(OracleOptions.jdbcUrl("node.example:" + last.port(), "svc", null),
+                    ExternalJdbc.properties(options, "u", "p"), names, policy, false))
+                    .as("a refusal of the listener: the next address").hasMessageStartingWith("unreachable");
+        }
+    }
+
+    @Test
+    @Timeout(60)
+    @DisplayName("a name with a great many addresses: the first eight and no more")
+    void notEveryAddressOfAHugeName() throws Exception {
+        for (int before : new int[]{OracleTransport.ADDRESSES - 1, OracleTransport.ADDRESSES}) {
+            // Multicast: a TCP connection to these fails at once, without a packet.
+            InetAddress[] many = new InetAddress[4000];
+            for (int i = 0; i < many.length; i++) {
+                many[i] = InetAddress.getByAddress(new byte[]{(byte) 224, 0, (byte) (i >> 8), (byte) i});
+            }
+            many[before] = HERE;
+            try (FakeOracleListener listener = listener(null, REFUSAL)) {
+                OracleOptions options = options(listener, null);
+                options.setHost("db.example");
+                assertUnavailable(options, host -> many, DestinationPolicy.of(HOST + "/32,224.0.0.0/8"));
+                assertThat(listener.clients()).as(before + " others before").isEqualTo(before < OracleTransport.ADDRESSES ? 1 : 0);
+            }
         }
     }
 
@@ -250,14 +286,10 @@ class OracleRedirectTest {
                 });
         for (int i = 0; i < answers.size(); i++) {
             // Once called, once sent there by a first listener: the limit is for the whole.
-            try (FakeOracleListener refusing = listener(null, REFUSAL);
-                 FakeOracleListener last = listener(null, answers.get(i));
+            try (FakeOracleListener last = listener(null, answers.get(i));
                  FakeOracleListener first = listener(null, redirect("(ADDRESS=(PROTOCOL=tcp)(HOST=" + HOST + ")(PORT=" + last.port() + "))"))) {
                 for (FakeOracleListener called : List.of(last, first)) {
                     assertThat(timeToFail(called)).as("answer " + i).isLessThan(SHORT.plusSeconds(4));
-                    // The driver closes the socket, but the system only lets go of it at the next move of the driver's
-                    // shared selector: the next connection, wherever it goes.
-                    assertUnavailable(refusing, null);
                     assertThat(soon(() -> last.open() == 0)).as("answer " + i + ", socket closed").isTrue();
                 }
                 assertThat(last.clients()).isEqualTo(2);
@@ -277,6 +309,90 @@ class OracleRedirectTest {
             self[0] = listener;
             assertThat(timeToFail(listener)).isLessThan(SHORT.plusSeconds(2));
         }
+    }
+
+    @Test
+    @Timeout(120)
+    @DisplayName("a failure the driver did not foresee: no socket stays open")
+    void noSocketLeft(@TempDir Path dir) throws Exception {
+        Map<String, FakeOracleListener.Answer> answers = Map.of(
+                "send again, over a new TLS session", client -> {
+                    client.getOutputStream().write(packet(11, 8, new byte[0]));
+                    client.getInputStream().read(new byte[8192]);
+                    client.getOutputStream().write(packet(11, 8, new byte[0]));
+                },
+                "accepted, in a packet too short", client -> client.getOutputStream().write(packet(2, new byte[]{1, 62, 0, 0, 32, 0, 0, 0, 0, 1})),
+                "accepted, then a protocol answer too short", SHORT_PROTOCOL);
+        for (Map.Entry<String, FakeOracleListener.Answer> answer : answers.entrySet()) {
+            for (String mode : new String[]{null, "require"}) {
+                try (FakeOracleListener listener = listener(mode, answer.getValue())) {
+                    leavesNothingOpen(listener, mode, answer.getKey());
+                }
+            }
+        }
+        try (FakeOracleListener listener = listener("verify", REFUSAL)) {
+            leavesNothingOpen(listener, "verify", "a certificate nobody signed");
+            KeyStore store = KeyStore.getInstance("PKCS12");
+            store.load(null, null);
+            store.setCertificateEntry("server", listener.certificate());
+            Path file = dir.resolve("trusted.p12");
+            try (OutputStream out = Files.newOutputStream(file)) {
+                store.store(out, "changeit".toCharArray());
+            }
+            OracleTlsContainerTest.trusting(file, () -> {
+                leavesNothingOpen(listener, "verify", "the certificate of another name");
+                return null;
+            });
+            assertThat(listener.firstPacket()).as("nothing was said to these").isEmpty();
+        }
+    }
+
+    @Test
+    @Timeout(60)
+    @DisplayName("the same while others connect: the driver takes a socket off its selector as soon as it is done with it")
+    void noSocketLeftInACrowd() throws Exception {
+        try (FakeOracleListener others = listener(null, REFUSAL); FakeOracleListener listener = listener(null, SHORT_PROTOCOL)) {
+            AtomicBoolean over = new AtomicBoolean();
+            List<Thread> crowd = Stream.generate(() -> Thread.ofPlatform().start(() -> {
+                while (!over.get()) {
+                    assertUnavailable(others, null);
+                }
+            })).limit(4).toList();
+            for (int i = 0; i < 100; i++) {
+                assertUnavailable(listener, null);
+            }
+            over.set(true);
+            for (Thread one : crowd) {
+                one.join();
+            }
+            assertThat(listener.clients()).isEqualTo(100);
+            assertThat(soon(() -> listener.open() == 0)).as("%d sockets still open", listener.open()).isTrue();
+        }
+    }
+
+    @Test
+    @Timeout(60)
+    @DisplayName("the caller gives up: the socket is closed, whatever the driver is waiting for")
+    void interrupted() throws Exception {
+        for (String mode : new String[]{null, "require"}) {
+            try (FakeOracleListener listener = listener(mode, SILENCE)) {
+                Thread caller = Thread.ofPlatform().start(() -> assertUnavailable(listener, mode));
+                assertThat(soon(() -> !listener.firstPacket().isEmpty())).isTrue();
+                caller.interrupt();
+                assertThat(caller.join(Duration.ofSeconds(2))).isTrue();
+                assertThat(soon(() -> listener.open() == 0)).as("ssl_mode=" + mode).isTrue();
+            }
+        }
+    }
+
+    /** Without the help of another connection, which would also move the driver's selector. */
+    private static void leavesNothingOpen(FakeOracleListener listener, String mode, String what) throws InterruptedException {
+        int before = listener.clients();
+        for (int i = 0; i < 3; i++) {
+            assertUnavailable(listener, mode);
+        }
+        assertThat(listener.clients()).as("ssl_mode=" + mode + ", " + what).isEqualTo(before + 3);
+        assertThat(soon(() -> listener.open() == 0)).as("ssl_mode=" + mode + ", " + what + ": sockets still open").isTrue();
     }
 
     private static Duration timeToFail(FakeOracleListener called) {

@@ -52,9 +52,15 @@ final class FakeOracleListener implements AutoCloseable {
     private final AtomicInteger clients = new AtomicInteger();
     private final AtomicInteger open = new AtomicInteger();
     private volatile String firstPacket = "";
+    private final X509Certificate certificate;
 
     private FakeOracleListener(ServerSocket socket, Answer answer) {
+        this(socket, answer, null);
+    }
+
+    private FakeOracleListener(ServerSocket socket, Answer answer, X509Certificate certificate) {
         this.socket = socket;
+        this.certificate = certificate;
         Thread.ofPlatform().daemon().start(() -> {
             while (!socket.isClosed()) {
                 try {
@@ -107,7 +113,7 @@ final class FakeOracleListener implements AutoCloseable {
         managers.init(store, "changeit".toCharArray());
         SSLContext context = SSLContext.getInstance("TLS");
         context.init(managers.getKeyManagers(), null, null);
-        return new FakeOracleListener(context.getServerSocketFactory().createServerSocket(0, 50, address()), answer);
+        return new FakeOracleListener(context.getServerSocketFactory().createServerSocket(0, 50, address()), answer, certificate);
     }
 
     /** A port that hangs up at once on whoever comes. */
@@ -128,14 +134,31 @@ final class FakeOracleListener implements AutoCloseable {
         return packet(5, ByteBuffer.allocate(2 + text.length).putShort((short) text.length).put(text).array());
     }
 
-    /** Length, checksum, type, flags, header checksum, data. */
+    /** An ACCEPT (type 2) without the optional services: the driver goes on with its own protocol. */
+    static byte[] acceptance() {
+        ByteBuffer data = ByteBuffer.allocate(24).putShort((short) 313).putShort((short) 0).putShort((short) 8192)
+                .putShort((short) 32767).putShort((short) 1);
+        data.put(14, (byte) 4).put(15, (byte) 10);
+        return packet(2, data.array());
+    }
+
     static byte[] packet(int type, byte[] data) {
+        return packet(type, 0, data);
+    }
+
+    /** Length, checksum, type, flags, header checksum, data. */
+    static byte[] packet(int type, int flags, byte[] data) {
         return ByteBuffer.allocate(8 + data.length).putShort((short) (8 + data.length)).putShort((short) 0)
-                .put((byte) type).put((byte) 0).putShort((short) 0).put(data).array();
+                .put((byte) type).put((byte) flags).putShort((short) 0).put(data).array();
     }
 
     int port() {
         return this.socket.getLocalPort();
+    }
+
+    /** Self-signed, for {@code db.example}. */
+    X509Certificate certificate() {
+        return this.certificate;
     }
 
     /** Who came, once those on their way had the time to. */

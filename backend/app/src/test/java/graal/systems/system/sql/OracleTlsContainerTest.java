@@ -440,7 +440,7 @@ class OracleTlsContainerTest {
     // ── The client ─────────────────────────────────────────────────────────────────────────────
 
     /** Runs with this file as the JVM's trust store, which is how an operator adds a private authority. */
-    private static <T> T trusting(Path store, Callable<T> call) throws Exception {
+    static <T> T trusting(Path store, Callable<T> call) throws Exception {
         String previous = System.getProperty("javax.net.ssl.trustStore");
         String previousPassword = System.getProperty("javax.net.ssl.trustStorePassword");
         System.setProperty("javax.net.ssl.trustStore", store.toString());

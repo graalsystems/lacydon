@@ -120,6 +120,15 @@ class BoundTypesReflectionHintsTest {
     }
 
     @Test
+    void theFieldsReadInTheOracleDriverAreDeclared() throws Exception {
+        ClassLoader loader = getClass().getClassLoader();
+        assertThat(RuntimeHintsPredicates.reflection().onFieldAccess(
+                Class.forName("oracle.net.nt.TcpMultiplexer$LazyHolder", false, loader), "INSTANCE")).accepts(this.hints);
+        assertThat(RuntimeHintsPredicates.reflection().onFieldAccess(
+                Class.forName("oracle.net.nt.TcpMultiplexer", false, loader), "selector")).accepts(this.hints);
+    }
+
+    @Test
     void theBouncyCastleAlgorithmsTheEdgeKeyNeedsAreDeclared() throws Exception {
         // EdgeKeys.parsePrivateKey: EC$Mappings then KeyFactorySpi$EC, loaded by their name (2026-11-08).
         for (String name : List.of("org.bouncycastle.jcajce.provider.asymmetric.EC$Mappings",

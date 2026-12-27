@@ -25,9 +25,11 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.SQLTimeoutException;
 import java.time.Duration;
+import java.util.List;
 import java.util.Properties;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * Opens an Oracle connection through the driver's connection builder rather than {@code DriverManager} (ADR 0141).
@@ -39,7 +41,8 @@ import java.util.regex.Pattern;
  *
  * <p>The builder's <b>asynchronous</b> path is the one that asks for the address of each host; it also connects over
  * TCP or TLS and nothing else, where the other one can go through a proxy or start a local program. The addresses of
- * a name are tried here one after the other, those that were checked, and the whole of it has {@link #LIMIT}.</p>
+ * a name are tried here one after the other, those that were checked and {@link #ADDRESSES} at most, and the whole of
+ * it has {@link #LIMIT}. That path leaves sockets behind when it fails: {@link OracleSockets} closes them.</p>
  *
  * <p>The TLS context is always given, so the driver reads no wallet: {@code verify}, the JVM's trust store;
  * {@code ssl_mode=require}, any certificate (the driver has no property for it). Nothing is written to disk.</p>
@@ -51,6 +54,9 @@ final class OracleTransport {
 
     /** A cluster sends to a node, which may send to one of its processes. */
     static final int REDIRECTS = 3;
+
+    /** Of one name. That of a cluster has three; a name can have thousands, and each is a connection. */
+    static final int ADDRESSES = 8;
 
     private OracleTransport() {
     }
@@ -85,9 +91,9 @@ final class OracleTransport {
         }
 
         /** Where to go for this host: the destination rule is the same for a declared one and for a listener's. */
-        InetAddress[] addresses(DestinationPolicy.Resolver resolver, DestinationPolicy policy) throws SQLException {
+        List<InetAddress> addresses(DestinationPolicy.Resolver resolver, DestinationPolicy policy) throws SQLException {
             try {
-                return policy.addresses(this.host, resolver);
+                return Stream.of(policy.addresses(this.host, resolver)).distinct().limit(ADDRESSES).toList();
             } catch (UnknownHostException e) {
                 // The operator reads this in the log: which node of a cluster to open. The text is a listener's.
                 String said = this.host.substring(0, Math.min(this.host.length(), 253)).replaceAll("[^A-Za-z0-9.:\\[\\]-]", "?");

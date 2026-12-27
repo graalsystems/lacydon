@@ -14,6 +14,7 @@ import oracle.jdbc.TraceEventListener;
 
 import java.net.InetAddress;
 import java.net.UnknownHostException;
+import java.nio.channels.SocketChannel;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.SQLTimeoutException;
@@ -54,27 +55,43 @@ final class OracleAttempt implements OracleHostnameResolver, TraceEventListener,
     private final InetAddress address;
     private final CompletableFuture<Connection> outcome = new CompletableFuture<>();
     private volatile boolean dialing;
+    private volatile SocketChannel socket;
     private volatile boolean redirected;
     private volatile Place place;
     private volatile String unreachable;
 
     OracleAttempt(InetAddress address) {
-        this.address = address;
+        this.address = OracleSockets.mark(address);
     }
 
     /**
      * The connection, or {@code null} when the listener sent the caller to {@link #redirect}. Why there is neither
      * is always an {@link SQLException}: an answer the driver did not expect also comes out of it as a
-     * {@code NullPointerException}. {@code limit} is a safety net, a little longer than the driver's own.
+     * {@code NullPointerException}. {@code limit} is a safety net, a little longer than the driver's own. Without a
+     * connection, no socket of this attempt stays open.
      */
     Connection connection(CompletionStage<? extends Connection> opening, Duration limit) throws SQLException {
         opening.whenComplete((connection, failure) -> {
             if (failure != null) {
+                // The caller may have left before the driver opened its socket.
+                hangUp();
                 this.outcome.completeExceptionally(failure);
             } else if (!this.outcome.complete(connection)) {
                 close(connection);
             }
         });
+        Connection opened = null;
+        try {
+            opened = outcome(limit);
+            return opened;
+        } finally {
+            if (opened == null) {
+                hangUp();
+            }
+        }
+    }
+
+    private Connection outcome(Duration limit) throws SQLException {
         try {
             return this.outcome.get(limit.toMillis(), TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
@@ -132,14 +149,25 @@ final class OracleAttempt implements OracleHostnameResolver, TraceEventListener,
         return userContext;
     }
 
-    /** Never refused: it is also how the driver closes a socket. */
+    /** Each step of the driver, from the first answer of the network on. Never refused: it also closes a socket so. */
     @Override
     public void execute(Runnable task) {
         this.dialing = true;
+        if (this.socket == null) {
+            this.socket = OracleSockets.find(this.address);
+        }
         Thread.ofVirtual().name("oracle-connect").start(task);
     }
 
     // ── The end ────────────────────────────────────────────────────────────────────────────────
+
+    /** The driver may have forgotten its socket ({@link OracleSockets}). */
+    private void hangUp() {
+        SocketChannel left = this.socket != null ? this.socket : OracleSockets.find(this.address);
+        if (left != null) {
+            OracleSockets.close(left);
+        }
+    }
 
     private SQLException abandoned(SQLException reason) {
         if (!this.outcome.completeExceptionally(reason) && !this.outcome.isCompletedExceptionally()) {

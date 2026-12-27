@@ -26,8 +26,14 @@ use an Oracle database in a connection or a warehouse.
   proxy, a program of this machine to start, a wallet to read, the number of attempts and the wait between them. So
   the driver dials one address of ours and is stopped there. Of the answer, graal-api takes the protocol, the host
   and the port, applies `DestinationPolicy` to them as to a declared host, and dials with its own words: same
-  protocol, three redirects at most, each address of a name once, 30 seconds for the whole. The next address of a
-  name is tried when the network or the listener said no, not when the database refused the password.
+  protocol, three redirects at most, the first eight addresses of a name once each, 30 seconds for the whole. The
+  next address of a name is tried when the network or the listener said no, not when the database refused the
+  password.
+- **graal-api closes the sockets itself.** When a connection ends on a failure the driver did not foresee, such as a
+  certificate nobody signed or an answer it cannot read, the driver reports it and leaves the socket open until the
+  other side hangs up. It hands out no reference to that socket: graal-api reads it, by reflection, in the selector
+  all of them share, and recognises it by the address object it gave. Should a version of the driver hide that
+  selector, connections still open, and a warning says that the sockets of the failed ones stay.
 - **Jobs get a URL, so they get the driver's default check.** `jdbc:oracle:thin:@tcps://…` cannot say "accept
   any certificate": a job under `require` still checks the chain on its own trust store, and fails on a
   self-signed certificate. It never goes in clear instead. The DSN variable starts with `tcps://`: with
@@ -39,8 +45,10 @@ use an Oracle database in a connection or a warehouse.
 protocol it sees. A second listener, in clear and over TLS, redirects to the first one. The image has `orapki` but
 no Java to run it: the test builds the auto-login wallet with Oracle's PKI library (`oraclepki`, test scope, same
 terms as ojdbc11) and copies it in. `OracleRedirectTest` plays hostile listeners to the real driver: what stops it
-rests on the order in which the driver asks and reports, so a new version of it is checked there.
+rests on the order in which the driver asks and reports, so a new version of it is checked there; the same test
+counts the sockets still open after each kind of failure.
 
 Not covered: client certificates, a private authority per connection, a real cluster behind a SCAN listener (its
-node addresses must pass the destination rule: open their range with `graal.connections.allowed-cidrs`), a
-redirect received by python-oracledb or by a Spark executor, a job run on a cluster.
+node addresses must pass the destination rule: open their range with `graal.connections.allowed-cidrs`; the connect
+data its listener adds, such as an instance name, is not used), a redirect received by python-oracledb or by a Spark
+executor, a job run on a cluster, the native image.
