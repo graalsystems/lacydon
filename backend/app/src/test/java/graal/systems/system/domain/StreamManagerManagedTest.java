@@ -108,7 +108,7 @@ class StreamManagerManagedTest {
         Mockito.when(this.usages.createUsage(any(), any())).thenAnswer(inv -> Mono.just(inv.getArgument(1)));
         Mockito.when(this.scheduler.prepare(any(), any())).thenAnswer(inv -> {
             Stream s = inv.getArgument(1);
-            s.setVersion(s.getOptions() instanceof KafkaOptions ? "4.3.1" : "4.0.14");
+            s.setVersion(s.getOptions() instanceof KafkaOptions ? "4.3.2" : "4.0.14");
             return Mono.empty();
         });
         Mockito.when(this.scheduler.create(any(), any(), any(), any())).thenAnswer(inv -> Mono.just(inv.getArgument(1)));
@@ -149,7 +149,7 @@ class StreamManagerManagedTest {
                 .assertNext(created -> {
                     assertThat(created.getId()).isNotBlank();
                     assertThat(created.getOwner()).isEqualTo("claire");
-                    assertThat(created.getVersion()).isEqualTo("kafka".equals(engine) ? "4.3.1" : "4.0.14");
+                    assertThat(created.getVersion()).isEqualTo("kafka".equals(engine) ? "4.3.2" : "4.0.14");
                 })
                 .verifyComplete();
         InOrder order = Mockito.inOrder(this.scheduler, this.secrets, this.repository, this.quotas);

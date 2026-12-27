@@ -66,8 +66,8 @@ a run reads and writes S3 files without a key.
    append, read back): `config`, namespaces (list, creation of its own, read, existence), tables
    (list, create, read, existence, commit, delete), `metrics`. The rest has no route.
 5. **No S3 key goes to a run: remote signing.** `config`/`loadTable` return
-   `s3.signer=S3V4RestSigner`, `s3.signer.uri=<api>/iceberg/<tenant>` and
-   `s3.remote-signing-enabled=true`, never a key. The client sends each S3 request to
+   `s3.signer=S3V4RestSigner`, `s3.signer.uri=<api>/iceberg/<tenant>` (and `signer.uri`,
+   `signer.endpoint`, the only names Iceberg Java 1.12 reads) and `s3.remote-signing-enabled=true`, never a key. The client sends each S3 request to
    `POST /iceberg/<tenant>/v1/aws/s3/sign`; graal-api signs it in SigV4 (`UNSIGNED-PAYLOAD`) with
    the warehouse keys **after** checking that it targets the warehouse bucket under
    `t_<tenant>/` (path style or virtual host, without `..`), and, at bucket level, only a

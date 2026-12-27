@@ -13,7 +13,12 @@
 #     grep -qx "$n==$(grep -oE "^$n==[^ ]+" /tmp/full.lock | cut -d= -f3)" base-installed.txt \
 #       && x+=(--no-emit-package "$n"); done
 #   uv pip compile requirements.in -c base-installed.txt "${o[@]}" \
-#     "${x[@]}" -o requirements.lock
+#     "${x[@]}" --no-emit-package orjson -o requirements.lock
+#
+# orjson (required by trino) is left out ON PURPOSE since 2026-12-27: 3.10.6 to 3.13.0 write past their buffer
+# when closing nested arrays (CVE-2026-120506, CRITICAL, no fixed version) and trino refuses what is older than
+# 3.11.0. Its client falls back to the `json` of Python by itself (trino/client.py). To be put back when a fixed
+# version comes out; the build then fails on the `pip check` line of the Dockerfile, to be simplified.
 mlflow==3.18.0
 trino==0.340.0
 boto3==1.43.101

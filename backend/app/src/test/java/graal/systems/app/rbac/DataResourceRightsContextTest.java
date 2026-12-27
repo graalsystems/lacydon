@@ -110,7 +110,7 @@ class DataResourceRightsContextTest extends FullContextTest {
             /** The real one sets the engine version of the image; the repository requires it. */
             @Override
             public Mono<Void> prepare(Tenant tenant, Stream stream) {
-                stream.setVersion("4.3.1");
+                stream.setVersion("4.3.2");
                 return Mono.empty();
             }
 

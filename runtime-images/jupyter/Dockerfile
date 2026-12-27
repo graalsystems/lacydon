@@ -26,13 +26,13 @@ USER root
 # OpenShift (arbitrary UID, GID 0): writable paths as 10001:0, g=u (register F9.5, 2026-10-10).
 # The process stays 10001:100 (USER); the setgid of the directories now propagates group 0.
 # linux-libc-dev (kernel headers, pulled by the base's libc6-dev): 7.0.0-42.42 -> 7.0.0-44.44 ->
-# 7.0.0-48.48 (2026-12-09: 44.44 removed from the Ubuntu repository) (resolute-updates, checked on
-# 2026-12-05; 7.0.0-43.43, pinned on 2026-11-11 for CVE-2026-90162, -98432,
+# 7.0.0-48.48 (2026-12-09: 44.44 removed from the Ubuntu repository) -> 7.0.0-56.56 (2026-12-27, eight more
+# CRITICAL CVEs were reported in 48) (resolute-updates; 7.0.0-43.43, pinned on 2026-11-11 for CVE-2026-90162, -98432,
 # -98725 and -98805, is no longer served by the repository). Version CHECKED: outright failure if the
 # repository moves on (then repin to the current version, `apt-cache policy` at the FROM digest).
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends --only-upgrade linux-libc-dev=7.0.0-48.48 \
-    && test "$(dpkg-query -W -f='${Version}' linux-libc-dev)" = "7.0.0-48.48" \
+    && apt-get install -y --no-install-recommends --only-upgrade linux-libc-dev=7.0.0-56.56 \
+    && test "$(dpkg-query -W -f='${Version}' linux-libc-dev)" = "7.0.0-56.56" \
     && rm -rf /var/lib/apt/lists/*
 # PyTables removed (2026-12-05): CVE-2026-134019 (CRITICAL, code execution on opening a booby-trapped
 # HDF5 file: attributes unpickled automatically), 3.11.1 and earlier, with no fixed version. Nothing in
@@ -54,7 +54,8 @@ ENV NB_UID=10001 NB_USER=jovyan HOME=/home/jovyan
 
 # Additions: mlflow, trino, boto3, duckdb, pyiceberg. Lock of ONLY the packages absent from the base (53),
 # resolved against base-installed.txt (a single package of the base replaced: python-dateutil, see
-# requirements.in); each wheel checked by its sha256, wheels only, --no-deps; `pip check` on the whole.
+# requirements.in); each wheel checked by its sha256, wheels only, --no-deps; `pip check` on the whole
+# (one expected line: orjson is left out, CVE-2026-120506, see requirements.in).
 # pyiceberg (lot 0 of the catalog, 2026-10-19; notebook jobs): same fix of the remote signature as
 # the python, spark-py, dask and ray images (patch_pyiceberg_signer.py), proven at build by
 # test_signer_race.py; the build fails if pyiceberg changes version.
@@ -69,7 +70,11 @@ ARG UV_HTTP_TIMEOUT=30
 COPY --chown=10001:100 patch_pyiceberg_signer.py test_signer_race.py /tmp/
 RUN pip install --no-cache-dir --no-deps --require-hashes --only-binary=:all: \
         -r /tmp/requirements.lock \
-    && pip check \
+    && { pip check > /tmp/pip-check || true; } && cat /tmp/pip-check \
+    && [ "$(cat /tmp/pip-check)" = "trino 0.340.0 requires orjson, which is not installed." ] \
+    && ! python3 -c 'import orjson' 2>/dev/null \
+    && python3 -c 'import trino.client as c; assert c.json.__name__ == "json"' \
+    && rm /tmp/pip-check \
     && python3 /tmp/patch_pyiceberg_signer.py \
     && python3 /tmp/test_signer_race.py \
     && rm /tmp/requirements.lock /tmp/patch_pyiceberg_signer.py /tmp/test_signer_race.py

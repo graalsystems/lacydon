@@ -196,7 +196,7 @@ function seedStreams(): MockStream[] {
         conf: { 'log.retention.hours': '72' },
       },
       infrastructure_id: 'inf_graal_run',
-      version: '4.3.1',
+      version: '4.3.2',
       status: 'running',
       public_url: streamAddress('str_measures_desks', 'kafka'),
       owner: 'usr_camille',
@@ -598,7 +598,7 @@ export const workloadsDb = {
         ? {
             options: input.options,
             infrastructure_id: input.infrastructure_id,
-            version: engine === 'kafka' ? '4.3.1' : '4.0.14',
+            version: engine === 'kafka' ? '4.3.2' : '4.0.14',
             status: 'starting',
             public_url: streamAddress(id, engine),
           }

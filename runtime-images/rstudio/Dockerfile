@@ -33,12 +33,13 @@ ARG DEBIAN_FRONTEND=noninteractive
 # 2026-12-08: 6.8.0-149 removed from noble-updates, only 6.8.0-155.155 published -> bumped; its CRITICAL CVEs
 # (headers only, no kernel in the image) are in .trivyignore.yaml, purl linux-libc-dev@6.8.0-155.155
 # (39 as of 2026-12-08: 30 + 9 reported by runtime-rstudio-7qkjm).
+# 2026-12-27: 6.8.0-155.155 -> 6.8.0-163.163 (noble-updates), six more CRITICAL CVEs were reported in 155.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         tini=0.19.0-1 \
         curl=8.5.0-2ubuntu10.17 \
-        linux-libc-dev=6.8.0-155.155 \
-    && test "$(dpkg-query -W -f='${Version}' linux-libc-dev)" = "6.8.0-155.155" \
+        linux-libc-dev=6.8.0-163.163 \
+    && test "$(dpkg-query -W -f='${Version}' linux-libc-dev)" = "6.8.0-163.163" \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd -g 10001 graal \
     && useradd -u 10001 -g graal -d /home/graal -m -s /bin/bash graal \

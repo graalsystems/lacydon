@@ -271,6 +271,8 @@ class IcebergRestHandlerTest {
         Map<String, String> p = this.handler.ioProperties(tenant("energie-demo"));
         assertThat(p).containsEntry("s3.signer", "S3V4RestSigner")
                 .containsEntry("s3.signer.uri", "http://api:8080/iceberg/energie-demo")
+                .containsEntry("signer.uri", "http://api:8080/iceberg/energie-demo")
+                .containsEntry("signer.endpoint", "v1/aws/s3/sign")
                 .containsEntry("s3.remote-signing-enabled", "true");
         assertThat(p.keySet()).noneMatch(k -> k.contains("access-key") || k.contains("secret"));
         assertThat(p.values()).doesNotContain("AK", "SK");

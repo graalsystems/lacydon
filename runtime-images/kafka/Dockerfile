@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # kafka: Kafka 4 stream in combined KRaft (broker + controller), one node per pod
 # (docs/design/run-orchestrator.md §4.4; catalog §3.27).
-# Base: official Apache Kafka 4.3.1 image (Alpine 3.23, Temurin JRE 21), Apache-2.0.
+# Base: official Apache Kafka 4.3.2 image (Alpine 3.23, Temurin JRE 21), Apache-2.0.
 #
 # Differences from the base:
 # - tini (PID 1) and curl (unseal init, §6.4) added, pinned apk versions;
@@ -12,7 +12,7 @@
 #   The original files stay in /opt/kafka/config.dist and are copied back by
 #   graal-kafka-start; LOG_DIR also points into /tmp.
 FROM eclipse-temurin:21.0.13.1_2-jre-alpine@sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70 AS jre
-FROM apache/kafka:4.3.1@sha256:77e3df9054047a88b520d0cc46e16696d3b22022e1d580aeccd2632df6532837
+FROM apache/kafka:4.3.2@sha256:852a0d49fc4e656b022e7f23785411802c9a088c78a7c5e39f33969de9c227a7
 
 USER root
 
@@ -37,7 +37,7 @@ RUN apk add --no-cache \
 COPY --chmod=0755 graal-kafka-start.sh /usr/local/bin/graal-kafka-start
 # CVE-2026-114938 (CRITICAL, OpenJDK, JIT compiler on x86-64 AVX-512 VBMI): JDK of 2026-11-17 at least
 # (11.0.33.1, 17.0.21.1, 21.0.13.1, 25.0.5.1). Guard: the build fails if the JVM is not at this version.
-# apache/kafka:4.3.1 ships Temurin 21.0.11 (musl): replaced with the fixed Temurin musl JRE.
+# apache/kafka:4.3.2 ships Temurin 21.0.11 (musl): replaced with the fixed Temurin musl JRE.
 RUN rm -rf /opt/java/openjdk
 COPY --from=jre /opt/java/openjdk /opt/java/openjdk
 RUN /opt/java/openjdk/bin/java -version 2>&1 | grep -q 'version "21\.0\.13\.1' || { echo "expected JDK 21.0.13.1" >&2; /opt/java/openjdk/bin/java -version >&2; exit 1; }
