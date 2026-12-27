@@ -9,7 +9,7 @@ SECRET_OR_NAME="smoke-trino-$$"
 D="$(mktemp -d)"; trap 'docker rm -f "$SECRET_OR_NAME" >/dev/null 2>&1 || true; rm -rf "$D"' EXIT
 
 leftovers=$(docker run --rm --entrypoint sh "$IMAGE" -c "find /usr/lib/trino -name '*netty*4.2.16*' | wc -l")
-[ "$leftovers" = 0 ] || { echo "✘ $leftovers jar(s) netty 4.2.16 restant(s)"; exit 1; }
+[ "$leftovers" = 0 ] || { echo "✘ netty 4.2.16 jars left: $leftovers"; exit 1; }
 new_jars=$(docker run --rm --entrypoint sh "$IMAGE" -c "find /usr/lib/trino -name 'io.netty_*4.2.18.Final*.jar' | wc -l")
 echo "jars netty 4.2.18 : $new_jars ; 4.2.16 : 0"
 [ "$(docker run --rm --entrypoint id "$IMAGE" -u)" = 1000 ] || { echo "✘ default uid ≠ 1000"; exit 1; }

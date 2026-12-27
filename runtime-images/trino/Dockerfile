@@ -41,7 +41,7 @@ RUN set -eu; \
     echo "netty jars replaced: $n"; \
     [ "$n" -gt 0 ]; \
     leftovers="$(find /usr/lib/trino -name '*netty*4.2.16*' | wc -l)"; \
-    [ "$leftovers" -eq 0 ] || { echo "netty 4.2.16 restant(s) : $leftovers" >&2; exit 1; }; \
+    [ "$leftovers" -eq 0 ] || { echo "netty 4.2.16 jars left: $leftovers" >&2; exit 1; }; \
     rm -rf /tmp/netty /tmp/netty.sha256
 
 # CVE-2026-114820 (CVSS 9.1, OpenJDK advisory of 2026-10-24, JDK-8395690): the keys of eight eMudhra

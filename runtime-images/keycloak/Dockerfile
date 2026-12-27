@@ -78,6 +78,8 @@ COPY --from=upstream /usr/bin/ca-legacy /usr/bin/update-ca-trust /mnt/rootfs/usr
 # `trust` lacks libp11-kit. Its effect is redone further down with the tools of the stage; the %pre only touches
 # the old REGULAR files cacerts / ca-bundle.crt, which are symbolic links here (no effect).
 # The rpm database of the copy is checked right after.
+# The fingerprints are read into variables first: with `set -e`, an assignment stops the build when the function
+# fails, whereas `[ "$(f a)" = "$(f b)" ]` compares two empty strings and passes.
 RUN set -eu; \
     R=/mnt/rootfs; \
     DNF="microdnf -y --nodocs --setopt=install_weak_deps=0 --noplugins --config=/etc/dnf/dnf.conf \
@@ -95,10 +97,12 @@ RUN set -eu; \
       || { echo "the tool's ca-certificates is not at ${CA_CERTIFICATES}" >&2; exit 1; }; \
     [ "$(rpm --root "${R}" -q --qf '%{VERSION}-%{RELEASE}' ca-certificates)" = "${CA_CERTIFICATES}" ] \
       || { echo "Keycloak's ca-certificates is not at ${CA_CERTIFICATES}" >&2; exit 1; }; \
-    digest() { ( cd "$1" && find . -printf '%y %m %p -> %l\n' | sort && find . -type f -print0 | sort -z | xargs -0r sha256sum ); }; \
-    [ "$(fingerprint /usr/share/pki)" = "$(fingerprint "${R}/usr/share/pki")" ] \
-      && [ "$(fingerprint /etc/pki/ca-trust/source)" = "$(fingerprint "${R}/etc/pki/ca-trust/source")" ] \
-      || { echo "trust sources of the tool and of Keycloak differ: extraction not transferable" >&2; exit 1; }; \
+    fingerprint() { ( cd "$1" && find . -printf '%y %m %p -> %l\n' | sort && find . -type f -print0 | sort -z | xargs -0r sha256sum ); }; \
+    for dir in /usr/share/pki /etc/pki/ca-trust/source; do \
+      tool="$(fingerprint "${dir}")"; copy="$(fingerprint "${R}${dir}")"; \
+      [ -n "${tool}" ] && [ "${tool}" = "${copy}" ] \
+        || { echo "trust sources of the tool and of Keycloak differ (${dir}): extraction not transferable" >&2; exit 1; }; \
+    done; \
     PATTERN='emsign|emudhra|aaa certificate services'; \
     n=0; \
     for uri in $(trust list --filter=ca-anchors | awk -v m="${PATTERN}" \
@@ -112,7 +116,8 @@ RUN set -eu; \
     update-ca-trust extract; \
     rm -rf "${R}/etc/pki/ca-trust/extracted"; \
     cp -a /etc/pki/ca-trust/extracted "${R}/etc/pki/ca-trust/extracted"; \
-    [ "$(fingerprint /etc/pki/ca-trust)" = "$(fingerprint "${R}/etc/pki/ca-trust")" ] \
+    tool="$(fingerprint /etc/pki/ca-trust)"; copy="$(fingerprint "${R}/etc/pki/ca-trust")"; \
+    [ -n "${tool}" ] && [ "${tool}" = "${copy}" ] \
       || { echo "Keycloak's store differs from the tool's after extraction" >&2; exit 1; }; \
     ! trust list --filter=ca-anchors | grep -iqE "label: .*(${PATTERN})" \
       || { echo "eMudhra anchor remaining in the system store" >&2; exit 1; }; \
