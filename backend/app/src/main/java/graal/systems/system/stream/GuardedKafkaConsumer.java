@@ -36,6 +36,9 @@ import java.util.Properties;
  * <p>The library has no setting for it, but takes a resolver when its network client is built. This is what the
  * constructor of {@code KafkaConsumer} does, with that one difference; the classes used are public and internal to the
  * library, so a new version of it is checked by {@code KafkaAnnouncedBrokersTest}.</p>
+ *
+ * <p>One thing is lost: what our network client learns of the versions a broker supports, the consumer does not see.
+ * It asks for it only when a partition changes leader in the middle of a read, which then fails on its time limit.</p>
  */
 final class GuardedKafkaConsumer {
 
