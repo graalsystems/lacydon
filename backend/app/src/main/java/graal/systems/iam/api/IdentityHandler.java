@@ -163,6 +163,9 @@ public class IdentityHandler {
                                         .flatMap(m -> ServerResponse.ok()
                                                 .contentType(Constants.DATA_ROLE_AND_ASSIGNMENT)
                                                 .bodyValue(m)))
+                                .switchIfEmpty(ServerResponse.status(HttpStatus.NOT_FOUND)
+                                        .contentType(DATA_ERROR)
+                                        .bodyValue(StandardErrorCodes.IDENTITY_NOT_FOUND.getError(identityId)))
                 );
     }
 

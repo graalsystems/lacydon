@@ -18899,6 +18899,8 @@ paths:
       tags:
         - user
       summary: Find roles by a user id
+      description: |
+        One reads one's own roles (GET /me/roles tells the same); those of another user take /tenant/admin, 403 otherwise.
       operationId: findRolesByUserId
       parameters:
         - in: header
@@ -18951,6 +18953,12 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/RoleAndAssignment'
+        '404':
+          description: User not found
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
         '400':
           description: Bad Request
         '405':
@@ -19663,6 +19671,9 @@ paths:
       tags:
         - identity
       summary: Find roles by a identity id
+      description: |
+        An identity reads its own roles; those of another take /tenant/admin, 403 otherwise. The caller must also be able
+        to read the identity: 404 if not.
       operationId: findRolesByIdentityId
       parameters:
         - in: header
@@ -19715,6 +19726,12 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/RoleAndAssignment'
+        '404':
+          description: "Identity not found, or not readable by the caller"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
         '400':
           description: Bad Request
         '405':
@@ -20139,6 +20156,9 @@ paths:
       tags:
         - group
       summary: Find roles by a group id
+      description: |
+        The members of a group read its roles; for anybody else it takes /tenant/admin, 403 otherwise. The caller must also
+        be able to read the group (/group/read).
       operationId: findRolesByGroupId
       parameters:
         - in: header
@@ -20191,6 +20211,12 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/RoleAndAssignment'
+        '404':
+          description: Group not found
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
         '400':
           description: Bad Request
         '405':
@@ -20826,6 +20852,10 @@ paths:
       tags:
         - permission
       summary: Retrieve permissions for a specific principal
+      description: |
+        What a principal holds on a resource. About oneself: what the checks accept, groups and what applies from above
+        included. About another principal, for whoever sees the assignments of the resource (GET /assignments): what it
+        holds itself on that very resource; what it holds on the whole tenant is told to /tenant/admin only.
       operationId: findPermissions
       parameters:
         - in: header
@@ -21758,7 +21788,7 @@ paths:
             type: string
       responses:
         '409':
-          description: "Conflict: the provider is declared in the deployment and is changed there (code IDENTITY_PROVIDER_DECLARED)"
+          description: "Conflict: the provider is declared in the deployment and is changed there (code IDENTITY_PROVIDER_DECLARED). What keeps the declared one from being created can be deleted: a provider of another type, or several of the declared type under that name."
           content:
             application/vnd.graal.systems.v1.error+json:
               schema:

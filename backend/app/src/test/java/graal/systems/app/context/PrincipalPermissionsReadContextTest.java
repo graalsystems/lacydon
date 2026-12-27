@@ -19,7 +19,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * {@code GET /permissions}: one reads one's own permissions; those of another principal are read by whoever may see the
- * assignments of the resource ({@code /tenant/admin} or {@code /<type>/grant}, the rule of {@code GET /assignments}).
+ * assignments of the resource ({@code /tenant/admin} or {@code /<type>/grant}, the rule of {@code GET /assignments}),
+ * without what it holds on the tenant, told to {@code /tenant/admin} only.
  * {@code GET /users|groups|identities/{id}/roles}: one's own, those of one's groups, or {@code /tenant/admin}.
  */
 class PrincipalPermissionsReadContextTest extends FullContextTest {
@@ -37,6 +38,7 @@ class PrincipalPermissionsReadContextTest extends FullContextTest {
         user("pp-owner", "0000-0000-0000-0004", "project", "pp-project");
         user("pp-reader", "0000-0000-0000-0007", "project", "pp-project");
         user("pp-nobody", null, null, null);
+        user("pp-elsewhere", "0000-0000-0000-0007", "project", "pp-other-project");
         // Tenant Member reads the record of every account, group and identity of the tenant.
         user("pp-member", "0000-0000-0000-0003", "tenant", TENANT);
         user("pp-grouped", "0000-0000-0000-0003", "tenant", TENANT);
@@ -110,6 +112,22 @@ class PrincipalPermissionsReadContextTest extends FullContextTest {
         assertThat(read(machine, "user", "pp-admin", "tenant", TENANT).getStatus().value()).isEqualTo(403);
     }
 
+    @Test
+    @DisplayName("whoever shares one project is not told what another holds on the whole tenant")
+    void sharingAProjectDoesNotTellTheRightsOnTheTenant() {
+        for (String other : new String[]{"pp-admin", "pp-member"}) {
+            EntityExchangeResult<String> told = read(as("pp-owner"), "user", other, "project", "pp-project");
+            assertThat(told.getStatus().value()).as(other).isEqualTo(200);
+            assertThat(told.getResponseBody()).as(other).isEqualTo("[]");
+            // it does apply to the project: the Tenant Administrator reads it there
+            assertThat(read(as("pp-admin"), "user", other, "project", "pp-project").getResponseBody()).as(other).isNotEqualTo("[]");
+        }
+        assertThat(read(as("pp-owner"), "client", "pp-robot", "project", "pp-project").getResponseBody()).isEqualTo("[]");
+        assertThat(read(as("pp-owner"), "group", "pp-group", "project", "pp-project").getResponseBody()).contains("/project/read");
+        // held on another project: nothing of it here
+        assertThat(read(as("pp-owner"), "user", "pp-elsewhere", "project", "pp-project").getResponseBody()).isEqualTo("[]");
+    }
+
     private EntityExchangeResult<String> read(String token, String path) {
         return this.client.get().uri("/api/v1" + path).accept(MediaType.ALL)
                 .header("X-Tenant", TENANT).header("Authorization", "Bearer " + token)
@@ -151,5 +169,15 @@ class PrincipalPermissionsReadContextTest extends FullContextTest {
         tells(machine, "/identities/pp-robot/roles", "ra-pp-robot");
         refused(machine, "/identities/pp-other-robot/roles");
         refused(machine, "/users/pp-owner/roles");
+    }
+
+    @Test
+    @DisplayName("a record that does not exist for the caller is a 404, not an empty answer")
+    void noRecordIsA404() {
+        for (String path : new String[]{"/users/pp-unknown/roles", "/identities/pp-unknown/roles", "/groups/pp-unknown/roles"}) {
+            assertThat(read(as("pp-admin"), path).getStatus().value()).as(path).isEqualTo(404);
+        }
+        // the record of an identity one may not read does not exist either
+        assertThat(read(as("pp-nobody"), "/identities/pp-robot/roles").getStatus().value()).isEqualTo(404);
     }
 }

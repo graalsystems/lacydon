@@ -14,6 +14,7 @@ package graal.systems.iam.domain;
 import graal.systems.security.audit.AuditTrail;
 import graal.systems.security.rbac.CommonActions;
 import graal.systems.security.rbac.RbacService;
+import graal.systems.security.rbac.ResourceGrant;
 import graal.systems.security.rbac.Scope;
 import graal.systems.core.*;
 import graal.systems.core.date.InstantFactory;
@@ -449,7 +450,7 @@ public class RoleManager implements RoleManagerInputPort {
         // Asked about THEMSELVES, the caller gets what the enforcement would grant them, groups included and, for a
         // catalog table, what is held above it (ADR 0131), and for what a project contains, what the checks accept
         // from that project (ProjectHeldPermissions); about another principal, its own assignments alone, and only
-        // for whoever sees the assignments of the resource (GET /assignments).
+        // for whoever sees the assignments of the resource (GET /assignments): see heldByAnother.
         return isSelf(principalType, principalId).flatMapMany(self -> self
                 ? this.resourceRegistryAdapter.ancestors(tenant, resourceType, resourceId)
                         .startWith(resourceId)
@@ -459,8 +460,21 @@ public class RoleManager implements RoleManagerInputPort {
                         .concatMap(id -> this.rbacService.effectivePermissions(tenant, principalType, principalId, resourceType, id))
                         .concatWith(throughProject(tenant, resourceType, resourceId))
                         .distinct()
-                : ifMaySeeAssignments(tenant, resourceType, resourceId, this.roleRepositoryAdapter
-                        .findPermissionsForPrincipalAndResource(tenant, principalType, principalId, resourceType, resourceId)));
+                : ifMaySeeAssignments(tenant, resourceType, resourceId,
+                        heldByAnother(tenant, principalType, principalId, resourceType, resourceId)));
+    }
+
+    /**
+     * What another principal holds on the resource itself. What it holds on the tenant applies to the resource too, but
+     * it is told to /tenant/admin only: to share one project is not to learn who administers the organization.
+     */
+    private Flux<String> heldByAnother(Tenant tenant, String principalType, String principalId, String resourceType, String resourceId) {
+        return this.rbacService.hasPermission(tenant, CommonActions.TENANT, tenant.getId(), CommonActions.TENANT_ADMIN)
+                .flatMapMany(administrator -> administrator
+                        ? this.roleRepositoryAdapter.findPermissionsForPrincipalAndResource(tenant, principalType, principalId, resourceType, resourceId)
+                        : this.roleRepositoryAdapter.findGrantsForPrincipal(tenant, principalType, principalId, resourceType)
+                                .filter(grant -> resourceType.equals(grant.resourceType()) && resourceId.equals(grant.resourceId()))
+                                .map(ResourceGrant::permission));
     }
 
     /** What the caller may do on this resource through its project, asked of the enforcement itself. */
