@@ -80,17 +80,17 @@ class OracleDescriptorTest {
     @DisplayName("each host the driver asks for passes the destination rule, resolved once")
     void everyDialedHost() throws Exception {
         AtomicInteger resolutions = new AtomicInteger();
-        InetAddress[] out = OracleTransport.checked("db.example", name -> {
+        InetAddress[] out = DestinationPolicy.STRICT.addresses("db.example", name -> {
             resolutions.incrementAndGet();
             return PUBLIC.resolve(name);
-        }, DestinationPolicy.STRICT);
+        });
         assertThat(out).extracting(InetAddress::getHostAddress).containsExactly("203.0.113.7");
         assertThat(resolutions).hasValue(1);
         for (String internal : new String[]{"127.0.0.1", "10.0.0.5", "169.254.169.254"}) {
-            assertThatThrownBy(() -> OracleTransport.checked(internal, InetAddress::getAllByName, DestinationPolicy.STRICT))
+            assertThatThrownBy(() -> DestinationPolicy.STRICT.addresses(internal, InetAddress::getAllByName))
                     .as(internal).isInstanceOf(UnknownHostException.class);
         }
-        assertThatThrownBy(() -> OracleTransport.checked("kubernetes.default.svc", PUBLIC, DestinationPolicy.STRICT))
+        assertThatThrownBy(() -> DestinationPolicy.STRICT.addresses("kubernetes.default.svc", PUBLIC))
                 .isInstanceOf(UnknownHostException.class);
     }
 

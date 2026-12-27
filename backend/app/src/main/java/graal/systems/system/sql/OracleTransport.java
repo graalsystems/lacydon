@@ -23,60 +23,148 @@ import java.security.GeneralSecurityException;
 import java.security.cert.X509Certificate;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.SQLTimeoutException;
+import java.time.Duration;
 import java.util.Properties;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
- * Opens an Oracle connection through the driver's connection builder rather than {@code DriverManager}, which can
- * carry neither of the two things needed here (ADR 0141):
- * <ul>
- *   <li>a <b>resolver</b> the driver asks for EVERY host it is about to dial. An Oracle listener may answer with a
- *       redirect to another address: the destination rule that was applied to the declared host applies to that one
- *       too, and the driver connects to the addresses that were checked;</li>
- *   <li>for {@code ssl_mode=require}, a TLS context that accepts any certificate (the driver has no property for
- *       it). {@code verify} sets no context: the driver's own, on the JVM's trust store.</li>
- * </ul>
- * Nothing is written to disk: no wallet, no key store.
+ * Opens an Oracle connection through the driver's connection builder rather than {@code DriverManager} (ADR 0141).
+ *
+ * <p><b>A redirect is followed here, not by the driver.</b> An Oracle listener may send a client to another address (a
+ * cluster does), in words the driver obeys to the letter. graal-api does not choose the listener: it only takes the
+ * address from it ({@link OracleAttempt}), applies the destination rule to it as to a declared host, and dials it
+ * with the same words as the first one. The protocol stays the same, {@link #REDIRECTS} times at most.</p>
+ *
+ * <p>The builder's <b>asynchronous</b> path is the one that asks for the address of each host; it also connects over
+ * TCP or TLS and nothing else, where the other one can go through a proxy or start a local program. The addresses of
+ * a name are tried here one after the other, those that were checked, and the whole of it has {@link #LIMIT}.</p>
+ *
+ * <p>The TLS context is always given, so the driver reads no wallet: {@code verify}, the JVM's trust store;
+ * {@code ssl_mode=require}, any certificate (the driver has no property for it). Nothing is written to disk.</p>
  */
 final class OracleTransport {
+
+    /** From the first packet to the open session, redirects included: the login limit of the other databases. */
+    static final Duration LIMIT = Duration.ofSeconds(30);
+
+    /** A cluster sends to a node, which may send to one of its processes. */
+    static final int REDIRECTS = 3;
 
     private OracleTransport() {
     }
 
+    /** Protocol, host and port, service (with what may follow it): the only form of address there is here. */
+    private record Address(boolean tls, String host, int port, String service) {
+
+        private static final Pattern URL = Pattern.compile("jdbc:oracle:thin:@(tcps:)?//(\\[[^]]+]|[^/:]+):(\\d{1,5})/(.+)");
+
+        static Address of(String url) throws SQLException {
+            Matcher m = URL.matcher(url);
+            if (!m.matches()) {
+                throw new SQLException("an Oracle address is jdbc:oracle:thin:@[tcps:]//host:port/service");
+            }
+            return new Address(m.group(1) != null, m.group(2), Integer.parseInt(m.group(3)), m.group(4));
+        }
+
+        String url() {
+            return "jdbc:oracle:thin:@" + (this.tls ? "tcps:" : "") + "//" + this.host + ":" + this.port + "/" + this.service;
+        }
+
+        /** The same words, at the place a listener designates. */
+        Address at(OracleAttempt.Place place) throws SQLException {
+            if (!(this.tls ? "tcps" : "tcp").equalsIgnoreCase(place.protocol())) {
+                throw new SQLException("redirected to another protocol");
+            }
+            if (place.port() < 1 || place.port() > 65535) {
+                throw new SQLException("redirected to an invalid port");
+            }
+            String host = place.host().indexOf(':') < 0 ? place.host() : "[" + place.host() + "]";
+            return new Address(this.tls, host, place.port(), this.service);
+        }
+
+        /** Where to go for this host: the destination rule is the same for a declared one and for a listener's. */
+        InetAddress[] addresses(DestinationPolicy.Resolver resolver, DestinationPolicy policy) throws SQLException {
+            try {
+                return policy.addresses(this.host, resolver);
+            } catch (UnknownHostException e) {
+                // The operator reads this in the log: which node of a cluster to open. The text is a listener's.
+                String said = this.host.substring(0, Math.min(this.host.length(), 253)).replaceAll("[^A-Za-z0-9.:\\[\\]-]", "?");
+                throw new SQLException(said + ": " + e.getMessage(), "08001", e);
+            }
+        }
+    }
+
     static Connection open(String url, Properties properties, DestinationPolicy.Resolver resolver,
                            DestinationPolicy policy, boolean trustAnyCertificate) throws SQLException {
+        return open(url, properties, resolver, policy, trustAnyCertificate, LIMIT);
+    }
+
+    static Connection open(String url, Properties properties, DestinationPolicy.Resolver resolver,
+                           DestinationPolicy policy, boolean trustAnyCertificate, Duration limit) throws SQLException {
+        long end = System.nanoTime() + limit.toNanos();
+        Address address = Address.of(url);
+        for (int redirects = 0; redirects <= REDIRECTS; redirects++) {
+            OracleAttempt.Place next = null;
+            SQLException failure = null;
+            for (InetAddress one : address.addresses(resolver, policy)) {
+                Duration left = Duration.ofNanos(end - System.nanoTime());
+                if (left.toMillis() < 1000) {
+                    break;
+                }
+                OracleAttempt attempt = new OracleAttempt(one);
+                try {
+                    Connection connection = dial(address.url(), properties, attempt, trustAnyCertificate, left);
+                    if (connection != null) {
+                        return connection;
+                    }
+                    next = attempt.redirect();
+                    break;
+                } catch (SQLException e) {
+                    failure = e;
+                    if (!anotherAddressMayAnswer(e)) {
+                        break;
+                    }
+                }
+            }
+            if (next == null) {
+                throw failure != null ? failure : new SQLTimeoutException("no time left to connect");
+            }
+            address = address.at(next);
+        }
+        throw new SQLException("redirected more than " + REDIRECTS + " times");
+    }
+
+    /** The network or the listener said no (08, 66), not the database: a refused password is not tried elsewhere. */
+    private static boolean anotherAddressMayAnswer(SQLException e) {
+        return e.getSQLState() != null && (e.getSQLState().startsWith("08") || e.getSQLState().startsWith("66"));
+    }
+
+    private static Connection dial(String url, Properties properties, OracleAttempt attempt, boolean trustAnyCertificate,
+                                   Duration limit) throws SQLException {
         OracleDataSource source = new OracleDataSource();
         source.setURL(url);
         source.setConnectionProperties(properties);
-        var builder = source.createConnectionBuilder()
+        source.setLoginTimeout((int) limit.toSeconds());
+        return attempt.connection(source.createConnectionBuilder()
                 .user(properties.getProperty("user"))
                 .password(properties.getProperty("password"))
-                .hostnameResolver(host -> checked(host, resolver, policy));
-        if (trustAnyCertificate) {
-            builder.sslContext(unverified());
-        }
-        return builder.build();
+                .hostnameResolver(attempt)
+                .traceEventListener(attempt)
+                .executorOracle(attempt)
+                .sslContext(tls(trustAnyCertificate))
+                .buildAsyncOracle(), limit.plusSeconds(5));
     }
 
     /**
-     * The addresses of a host the driver wants to dial, resolved ONCE: those that pass the destination rule are
-     * those it connects to.
+     * The JVM's trust store, or any certificate for {@code require}: encrypted, the certificate of the server is not
+     * looked at, like the other databases.
      */
-    static InetAddress[] checked(String host, DestinationPolicy.Resolver resolver, DestinationPolicy policy)
-            throws UnknownHostException {
-        InetAddress[] addresses = resolver.resolve(host);
-        try {
-            policy.check(host, name -> addresses);
-        } catch (DestinationPolicy.RefusedDestinationException e) {
-            throw new UnknownHostException(e.getMessage());
-        }
-        return addresses;
-    }
-
-    /** {@code require}: encrypted, the certificate of the server is not looked at, like the other databases. */
-    private static SSLContext unverified() throws SQLException {
+    private static SSLContext tls(boolean trustAnyCertificate) throws SQLException {
         try {
             SSLContext context = SSLContext.getInstance("TLS");
-            context.init(null, new TrustManager[]{new AnyCertificate()}, null);
+            context.init(null, trustAnyCertificate ? new TrustManager[]{new AnyCertificate()} : null, null);
             return context;
         } catch (GeneralSecurityException e) {
             throw new SQLException("TLS context unavailable", e);

@@ -54,9 +54,12 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
+import java.util.Properties;
 import java.util.concurrent.Callable;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -75,6 +78,12 @@ class OracleTlsContainerTest {
 
     private static final int TCPS = 2484;
     private static final int TCP = 1521;
+    /** A second listener, in front of the first like the SCAN listener of a cluster: it serves nobody, it redirects. */
+    private static final int FRONT_TCPS = 2485;
+    private static final int FRONT_TCP = 1522;
+    /** Where it redirects to: the first listener, by a name. For the instance, this container; for the tests, {@link #HOST}. */
+    private static final String NODE = "node.graal.test";
+    private static final String NAME = "db.graal.test";
     /** In the certificate of the listener's second wallet, which does not carry the address the tests dial. */
     private static final String OTHER_NAME = "other.graal.test";
     private static final String STORE_PASSWORD = "changeit";
@@ -88,6 +97,8 @@ class OracleTlsContainerTest {
     /** The listener's usual certificate (the address the tests dial) and one that does not carry that address. */
     private static Path rightName;
     private static Path wrongName;
+    /** The address the tests dial, but not the node the front listener sends to. */
+    private static Path withoutNode;
     /** A trust store that holds the authority which signed the server's certificate, and one that holds another. */
     private static Path trusted;
     private static Path stranger;
@@ -100,15 +111,19 @@ class OracleTlsContainerTest {
         X509Certificate other = certificate("CN=another ca", otherKey, "CN=another ca", otherKey, null);
         KeyPair serverKey = key();
         rightName = wallet("right", serverKey, certificate("CN=db.graal.test", serverKey, "CN=graal test ca", caKey,
-                new GeneralNames(new GeneralName(GeneralName.iPAddress, HOST))), ca);
+                new GeneralNames(new GeneralName[]{new GeneralName(GeneralName.iPAddress, HOST),
+                        new GeneralName(GeneralName.dNSName, NAME), new GeneralName(GeneralName.dNSName, NODE)})), ca);
+        withoutNode = wallet("without-node", serverKey, certificate("CN=db.graal.test", serverKey, "CN=graal test ca", caKey,
+                new GeneralNames(new GeneralName[]{new GeneralName(GeneralName.iPAddress, HOST),
+                        new GeneralName(GeneralName.dNSName, NAME)})), ca);
         wrongName = wallet("wrong", serverKey, certificate("CN=" + OTHER_NAME, serverKey, "CN=graal test ca", caKey,
                 new GeneralNames(new GeneralName(GeneralName.dNSName, OTHER_NAME))), ca);
         trusted = trustStore("trusted.p12", ca);
         stranger = trustStore("stranger.p12", other);
 
         db = new OracleContainer(DockerImageName.parse("gvenzl/oracle-free:23-slim-faststart"))
-                .withStartupTimeout(Duration.ofMinutes(10));
-        db.addExposedPort(TCPS);
+                .withStartupTimeout(Duration.ofMinutes(10)).withExtraHost(NODE, "127.0.0.1");
+        db.addExposedPorts(TCPS, FRONT_TCP, FRONT_TCPS);
         db.withCopyToContainer(MountableFile.forHostPath(rightName, 0644), "/tmp/cwallet.sso");
         db.start();
         listenWithTls();
@@ -220,9 +235,84 @@ class OracleTlsContainerTest {
                 .isInstanceOf(SQLException.class);
     }
 
+    @Test
+    @DisplayName("a real listener that sends to a node, in clear and over tcps: followed, by the name it gave")
+    void redirected() throws Exception {
+        frontReady();
+        for (String mode : new String[]{null, "verify", "require"}) {
+            int front = mode == null ? FRONT_TCP : FRONT_TCPS;
+            List<String> asked = new ArrayList<>();
+            assertThat(trusting("require".equals(mode) ? stranger : trusted, () -> protocolOf(open(options(NAME, front, mode), name -> {
+                asked.add(name);
+                return new InetAddress[]{InetAddress.getByName(HOST)};
+            }, HOST + "/32")))).as("ssl_mode=" + mode).isEqualTo(mode == null ? "tcp" : "tcps");
+            // The declared name: once when the address is built, once to dial it. Then the node.
+            assertThat(asked).as("ssl_mode=" + mode).containsExactly(NAME, NAME, NODE);
+            // The same node, internal: refused.
+            assertUnavailable(() -> trusting("require".equals(mode) ? stranger : trusted, () -> protocolOf(open(options(NAME, front, mode),
+                    name -> new InetAddress[]{InetAddress.getByName(NODE.equals(name) ? "127.0.0.1" : HOST)}, HOST + "/32"))));
+        }
+        servedWith(withoutNode);
+        try {
+            frontReady();
+            assertThat(trusting(stranger, () -> protocol(HOST, FRONT_TCPS, "require"))).isEqualTo("tcps");
+            assertUnavailable(() -> trusting(trusted, () -> protocol(HOST, FRONT_TCPS, "verify")));
+        } finally {
+            servedWith(rightName);
+        }
+    }
+
+    @Test
+    @DisplayName("a name with two addresses, the first one dead: the second; a refused password: tried once")
+    void severalAddresses() throws Exception {
+        String both = HOST + "/32,255.255.255.255/32";
+        for (String mode : new String[]{null, "verify"}) {
+            // 255.255.255.255: nobody can be there, the connection fails at once.
+            assertThat(trusting(trusted, () -> protocolOf(open(options(HOST, mode == null ? TCP : TCPS, mode),
+                    name -> new InetAddress[]{InetAddress.getByName("255.255.255.255"), InetAddress.getByName(HOST)}, both))))
+                    .as("ssl_mode=" + mode).isEqualTo(mode == null ? "tcp" : "tcps");
+        }
+        int before = refusedPasswords();
+        assertUnavailable(() -> ExternalJdbc.connect("dw-1", options(HOST, TCP, null), db.getUsername(), "not-the-password",
+                name -> new InetAddress[]{InetAddress.getByName(HOST), InetAddress.getByName(HOST)},
+                ExternalJdbc.DRIVER_MANAGER, DestinationPolicy.of(HOST + "/32")));
+        assertThat(refusedPasswords()).isEqualTo(before + 1);
+        assertThat(protocol(HOST, TCP, null)).isEqualTo("tcp");
+    }
+
+    @Test
+    @DisplayName("once open, a query still has its limit, and a silent database the read limit")
+    void limitsOnceOpen() throws Exception {
+        for (String mode : new String[]{null, "require"}) {
+            OracleOptions options = options(HOST, mode == null ? TCP : TCPS, mode);
+            try (Connection c = open(options, InetAddress::getAllByName, HOST + "/32"); Statement s = c.createStatement()) {
+                s.setQueryTimeout(2);
+                long start = System.nanoTime();
+                assertThatThrownBy(() -> s.execute("select count(*) from all_objects a, all_objects b, all_objects c"))
+                        .as("ssl_mode=" + mode).isInstanceOf(SQLException.class).hasMessageContaining("ORA-01013");
+                assertThat(Duration.ofNanos(System.nanoTime() - start)).as("ssl_mode=" + mode).isLessThan(Duration.ofSeconds(15));
+                s.setQueryTimeout(0);
+                assertThat(s.execute("select 1 from dual")).as("ssl_mode=" + mode + ", still usable").isTrue();
+            }
+            Properties properties = ExternalJdbc.properties(options, db.getUsername(), db.getPassword());
+            assertThat(properties).containsEntry("oracle.jdbc.ReadTimeout", "60000");
+            properties.setProperty("oracle.jdbc.ReadTimeout", "2000");
+            try (Connection c = OracleTransport.open(OracleOptions.jdbcUrl(HOST + ":" + options.getPort(), options.getDatabase(), mode), properties,
+                    InetAddress::getAllByName, DestinationPolicy.of(HOST + "/32"), true)) {
+                long start = System.nanoTime();
+                assertThatThrownBy(() -> c.createStatement().execute("begin dbms_session.sleep(30); end;")).as("ssl_mode=" + mode)
+                        .isInstanceOf(SQLException.class);
+                assertThat(Duration.ofNanos(System.nanoTime() - start)).as("ssl_mode=" + mode).isLessThan(Duration.ofSeconds(15));
+            }
+        }
+    }
+
     // ── The server ─────────────────────────────────────────────────────────────────────────────
 
-    /** A second listening address, TCPS, on the running database; the clear one stays. */
+    /**
+     * On the running database: a second listening address, TCPS, and the front listener. The clear address stays. The
+     * instance tells the front listener where the first one is, by the name and the ports the tests can reach.
+     */
     private static void listenWithTls() throws Exception {
         String script = """
                 set -e
@@ -232,12 +322,22 @@ class OracleTlsContainerTest {
                 printf '%s\\n' 'LISTENER =' ' (DESCRIPTION_LIST =' '  (DESCRIPTION =' \\
                   '   (ADDRESS = (PROTOCOL = IPC)(KEY = EXTPROC_FOR_FREE))' \\
                   '   (ADDRESS = (PROTOCOL = TCP)(HOST = 0.0.0.0)(PORT = 1521))' \\
-                  '   (ADDRESS = (PROTOCOL = TCPS)(HOST = 0.0.0.0)(PORT = 2484))))' \\
+                  '   (ADDRESS = (PROTOCOL = TCPS)(HOST = 0.0.0.0)(PORT = 2484))' \\
+                  "   (ADDRESS = (PROTOCOL = TCP)(HOST = 127.0.0.1)(PORT = $1))" \\
+                  "   (ADDRESS = (PROTOCOL = TCPS)(HOST = 127.0.0.1)(PORT = $2))))" \\
+                  'FRONT =' ' (DESCRIPTION_LIST =' '  (DESCRIPTION =' \\
+                  '   (ADDRESS = (PROTOCOL = TCP)(HOST = 0.0.0.0)(PORT = 1522))' \\
+                  '   (ADDRESS = (PROTOCOL = TCPS)(HOST = 0.0.0.0)(PORT = 2485))))' \\
                   'DEFAULT_SERVICE_LISTENER = FREE' "$WALLET" 'SSL_CLIENT_AUTHENTICATION = FALSE' > $D/listener.ora
                 printf '%s\\n' "$WALLET" 'SSL_CLIENT_AUTHENTICATION = FALSE' > /tmp/tls.ora
                 grep -q '^WALLET_LOCATION' $D/sqlnet.ora 2>/dev/null || cat /tmp/tls.ora >> $D/sqlnet.ora
                 lsnrctl stop > /dev/null
+                lsnrctl stop FRONT > /dev/null || true
                 lsnrctl start
+                lsnrctl start FRONT
+                NODE="(ADDRESS=(PROTOCOL=TCP)(HOST=$3)(PORT=$1))(ADDRESS=(PROTOCOL=TCPS)(HOST=$3)(PORT=$2))"
+                printf '%s\\n' "alter system set local_listener='(ADDRESS_LIST=$NODE)' scope=memory;" \\
+                  "alter system set remote_listener='127.0.0.1:1522' scope=memory;" exit | sqlplus -s / as sysdba
                 for i in $(seq 60); do
                   printf 'alter system register;\\nexit\\n' | sqlplus -s / as sysdba > /dev/null
                   lsnrctl services | grep -qi freepdb1 && exit 0
@@ -245,8 +345,39 @@ class OracleTlsContainerTest {
                 done
                 exit 1
                 """;
-        var result = db.execInContainer("bash", "-c", script);
+        inContainer(script, String.valueOf(db.getMappedPort(TCP)), String.valueOf(db.getMappedPort(TCPS)), NODE);
+    }
+
+    /** The front listener redirects once the instance has registered over both protocols; it reads the wallet at start. */
+    private static void frontReady() throws Exception {
+        String ready = "for i in $(seq $1); do test $(lsnrctl services FRONT | grep -A 12 -i '\"freepdb1\"' | grep -c state:ready) -ge 2"
+                + " && exit 0; sleep 1; done; lsnrctl services FRONT; exit 1";
+        if (db.execInContainer("bash", "-c", ready, "bash", "10").getExitCode() != 0) {
+            inContainer("printf 'shutdown immediate\\nstartup\\nalter pluggable database all open;\\nexit\\n' | sqlplus -s / as sysdba");
+            listenWithTls();
+            inContainer(ready, "60");
+        }
+    }
+
+    /** Refused logins of the account since its last good one: what locks it. Only counted when there is a limit. */
+    private static int refusedPasswords() throws Exception {
+        return Integer.parseInt(inContainer("""
+                sqlplus -s / as sysdba <<SQL
+                set heading off feedback off pages 0
+                alter session set container=freepdb1;
+                alter profile default limit failed_login_attempts 10;
+                select lcount from sys.user\\$ where name='$1';
+                exit
+                SQL
+                """, db.getUsername().toUpperCase(Locale.ROOT)).strip());
+    }
+
+    private static String inContainer(String script, String... arguments) throws Exception {
+        List<String> command = new ArrayList<>(List.of("bash", "-c", script, "bash"));
+        command.addAll(List.of(arguments));
+        var result = db.execInContainer(command.toArray(String[]::new));
         assertThat(result.getExitCode()).as(result.getStdout() + result.getStderr()).isZero();
+        return result.getStdout();
     }
 
     /** The listener restarted on another wallet: the certificate the next connections are shown. */
@@ -331,9 +462,12 @@ class OracleTlsContainerTest {
     }
 
     private static String protocol(String host, int internalPort, String mode) throws SQLException {
-        ExternalJdbc.Resolver resolver = name -> new InetAddress[]{InetAddress.getByName(HOST)};
-        return protocolOf(ExternalJdbc.connect("dw-1", options(host, internalPort, mode), db.getUsername(), db.getPassword(),
-                resolver, ExternalJdbc.DRIVER_MANAGER, DestinationPolicy.of(HOST + "/32")));
+        return protocolOf(open(options(host, internalPort, mode), name -> new InetAddress[]{InetAddress.getByName(HOST)}, HOST + "/32"));
+    }
+
+    private static Connection open(OracleOptions options, ExternalJdbc.Resolver resolver, String allowed) {
+        return ExternalJdbc.connect("dw-1", options, db.getUsername(), db.getPassword(), resolver, ExternalJdbc.DRIVER_MANAGER,
+                DestinationPolicy.of(allowed));
     }
 
     private static String protocolOf(Connection connection) throws SQLException {

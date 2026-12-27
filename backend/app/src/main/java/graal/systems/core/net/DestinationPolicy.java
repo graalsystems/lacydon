@@ -174,6 +174,21 @@ public final class DestinationPolicy {
         return literal;
     }
 
+    /**
+     * The addresses of {@code host}, resolved ONCE, or {@link UnknownHostException} when the rule refuses it. For a
+     * client that goes where a server tells it to (Oracle, Kafka) and asks for the address of each host it is about to
+     * dial: what was checked is what it connects to.
+     */
+    public InetAddress[] addresses(String host, Resolver resolver) throws UnknownHostException {
+        InetAddress[][] resolved = new InetAddress[1][];
+        try {
+            check(host, name -> resolved[0] = resolver.resolve(name));
+        } catch (RefusedDestinationException e) {
+            throw new UnknownHostException(e.getMessage());
+        }
+        return resolved[0];
+    }
+
     /** A Kubernetes Service of a MANAGED warehouse: {@code <service>.<namespace>.svc}, nothing else. */
     private static final Pattern CLUSTER_SERVICE = Pattern.compile(
             "^[a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?\\.[a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?\\.svc$");
