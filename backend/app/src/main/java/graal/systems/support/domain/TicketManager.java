@@ -205,10 +205,33 @@ public class TicketManager implements TicketManagerInputPort {
             newTicket.setUpdated(now);
             // A PATCH that sets a clear password does not write it in clear either.
             if (newTicket.getDetails() instanceof SubscriptionDetails d) {
+                graal.systems.core.Details paidWith = paymentDetails(newTicket);
+                if (!isNamedOnly(paidWith) && !paidWith.equals(paymentDetails(oldTicket))) {
+                    return Mono.error(StandardErrorCodes.PAYMENT_METHOD_NOT_ACCEPTED.wrapAsException(nameOf(paidWith),
+                            "whoever subscribes declares it, in the request itself"));
+                }
                 graal.systems.support.SubscriptionTicketSecrets.sealUpdate(this.secrets, oldTicket, d);
             }
             return this.ticketRepositoryAdapter.updateTicket(tenant, newTicket);
         }));
+    }
+
+    private static graal.systems.core.Details paymentDetails(Ticket ticket) {
+        return ticket.getDetails() instanceof SubscriptionDetails d && d.getPaymentMethod() != null ? d.getPaymentMethod().getDetails() : null;
+    }
+
+    /** No account and no card: nothing to seal, and no consent to prove. */
+    private static boolean isNamedOnly(graal.systems.core.Details details) {
+        return details == null || details instanceof TrialDetails || details instanceof graal.systems.core.InPersonDetails;
+    }
+
+    private static String nameOf(graal.systems.core.Details details) {
+        return switch (details) {
+            case graal.systems.core.SepaDetails sepa -> "sepa";
+            case graal.systems.core.CreditCardDetails card -> "credit_card";
+            case graal.systems.core.PaypalDetails paypal -> "paypal";
+            default -> "unknown";
+        };
     }
 
     @Override

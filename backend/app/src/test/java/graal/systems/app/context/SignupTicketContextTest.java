@@ -248,14 +248,24 @@ class SignupTicketContextTest extends FullContextTest {
     private static final String LOOKS_SEALED = "enc:v2:00000000:AAAA:AAAA";
 
     private void patch(String ticketId, String operation) {
-        EntityExchangeResult<String> answer = this.client.mutate().responseTimeout(Duration.ofMinutes(2)).build()
+        EntityExchangeResult<String> answer = answerToPatch(ticketId, operation);
+        assertThat(answer.getStatus().value()).as(answer.getResponseBody()).isEqualTo(200);
+    }
+
+    private void patchIsRefused(String ticketId, String operation, String code) {
+        EntityExchangeResult<String> answer = answerToPatch(ticketId, operation);
+        assertThat(answer.getStatus().value()).as(operation).isEqualTo(400);
+        assertThat(answer.getResponseBody()).contains("\"" + code + "\"");
+    }
+
+    private EntityExchangeResult<String> answerToPatch(String ticketId, String operation) {
+        return this.client.mutate().responseTimeout(Duration.ofMinutes(2)).build()
                 .patch().uri("/api/v1/tickets/" + ticketId)
                 .header("X-Tenant", FullContext.ADMIN_TENANT)
                 .header("Authorization", "Bearer " + FullContext.platformAdminToken())
                 .contentType(MediaType.parseMediaType("application/json-patch+json;charset=UTF-8")).accept(TICKET)
                 .bodyValue("[" + operation + "]")
                 .exchange().expectBody(String.class).returnResult();
-        assertThat(answer.getStatus().value()).as(answer.getResponseBody()).isEqualTo(200);
     }
 
     private String stored(String ticketId, String path) {
@@ -322,6 +332,31 @@ class SignupTicketContextTest extends FullContextTest {
         patch(sepa, "{\"op\":\"remove\",\"path\":\"/details/payment_method/metadata\"}");
         assertThat(stored(sepa, "payment_method,metadata,sepa_sealed_iban")).isEqualTo(seal);
         rotationReadsEverything();
+    }
+
+    @Test
+    @DisplayName("a change of the request reads nothing the API hides, and declares no account; the rest changes")
+    void whatAChangeReadsAndDeclares() {
+        String ticket = openTicket("{\"details\":{\"type\":\"sepa\",\"holder_name\":\"Claire Martin\",\"iban\":\"FR7630006000011234567890189\"}}");
+        String before = stored(ticket, "");
+        for (String hidden : List.of("contact/password", "payment_method/metadata/sepa_sealed_iban", "payment_method/metadata/sepa_signed_user_agent")) {
+            assertThat(stored(ticket, hidden.replace('/', ','))).as(hidden).isNotBlank();
+            for (String operation : List.of("copy", "move")) {
+                patchIsRefused(ticket, "{\"op\":\"" + operation + "\",\"from\":\"/details/" + hidden + "\",\"path\":\"/title\"}", "INVALID_PATCH");
+            }
+        }
+        patchIsRefused(ticket, "{\"op\":\"replace\",\"path\":\"/details/payment_method/details/iban\",\"value\":\"DE89370400440532013000\"}",
+                "PAYMENT_METHOD_NOT_ACCEPTED");
+        assertThat(stored(ticket, "")).as("nothing was written").isEqualTo(before);
+
+        patch(ticket, "{\"op\":\"replace\",\"path\":\"/details/contact/phone\",\"value\":\"+33 1 99 00 41 28\"}");
+        assertThat(stored(ticket, "contact,phone")).isEqualTo("+33 1 99 00 41 28");
+        assertThat(stored(ticket, "contact,password")).startsWith("enc:v2:");
+        assertThat(stored(ticket, "payment_method,metadata,sepa_signed_user_agent")).isNotBlank();
+        patch(ticket, "{\"op\":\"replace\",\"path\":\"/details/payment_method/details\",\"value\":{\"type\":\"in_person\"}}");
+        assertThat(stored(ticket, "payment_method,details,type")).isEqualTo("in_person");
+        patchIsRefused(ticket, "{\"op\":\"replace\",\"path\":\"/details/payment_method/details\",\"value\":{\"type\":\"sepa\","
+                + "\"iban\":\"DE89370400440532013000\"}}", "PAYMENT_METHOD_NOT_ACCEPTED");
     }
 
     /** The creation of the first user, held until the test lets it go. */
