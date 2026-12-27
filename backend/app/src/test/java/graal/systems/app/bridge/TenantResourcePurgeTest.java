@@ -323,6 +323,7 @@ class TenantResourcePurgeTest {
             Map.entry("SocialManagerInputPort#deleteReaction", "rows only"),
             Map.entry("SocialManagerInputPort#deleteComment", "rows only"),
             Map.entry("TenantManagerInputPort#deleteLogo", "rows only"),
+            Map.entry("TenantManagerInputPort#deleteTenant", "the deletion itself, for a sign-up that failed"),
             Map.entry("TenantManagerInputPort#deleteTenantByTenantId", "the deletion itself"),
             Map.entry("WorkflowManagerInputPort#deleteRunByWorkflowIdAndRunId", "goes with its workflow"));
 
