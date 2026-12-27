@@ -91,6 +91,8 @@ class DeclaredIdentityProvidersTest {
     }
 
     private DeclaredIdentityProviders reconciler(String json, LeaderElection leadership) {
+        // As in the application: the manager knows what is declared, and lets the reconciler alone write it.
+        this.manager.setDeclared(new DeclaredIdentityProviderList(json));
         return new DeclaredIdentityProviders(this.manager, this.keycloak, this.tenants, leadership, new DefaultInstantFactory(),
                 DeclaredIdentityProviders.parse(json), Duration.ofMinutes(5), "");
     }

@@ -53,8 +53,12 @@ class DeclaredIdentityProviderApiContextTest extends FullContextTest {
     }
 
     private static void provider(String id, String name) {
+        provider(id, "oidc", name);
+    }
+
+    private static void provider(String id, String type, String name) {
         FullContext.sql("insert into s_iam.identity_provider(id, tenant_id, type, name, description, client_id, client_secret, "
-                + "created, updated, metadata) values ('" + id + "', '" + TENANT + "', 'oidc', '" + name + "', 'd', 'c', 's', now(), "
+                + "created, updated, metadata) values ('" + id + "', '" + TENANT + "', '" + type + "', '" + name + "', 'd', 'c', 's', now(), "
                 + "now(), '{\"discovery_url\":\"https://sso.example/.well-known/openid-configuration\"}') on conflict do nothing");
     }
 
@@ -110,12 +114,17 @@ class DeclaredIdentityProviderApiContextTest extends FullContextTest {
         goesToKeycloak(call(HttpMethod.DELETE, "dp-other-type", null));
 
         declared(call(HttpMethod.DELETE, "dp-declared", null));
-        provider("dp-homonym", "Declared SSO");
         try {
+            // beside one of another type, the declared one is still the one to keep
+            provider("dp-homonym-saml", "saml", "Declared SSO");
+            goesToKeycloak(call(HttpMethod.DELETE, "dp-homonym-saml", null));
+            declared(call(HttpMethod.DELETE, "dp-declared", null));
+
+            provider("dp-homonym", "Declared SSO");
             goesToKeycloak(call(HttpMethod.DELETE, "dp-homonym", null));
             goesToKeycloak(call(HttpMethod.DELETE, "dp-declared", null));
         } finally {
-            FullContext.sql("delete from s_iam.identity_provider where id in ('dp-homonym', 'dp-other-type')");
+            FullContext.sql("delete from s_iam.identity_provider where id in ('dp-homonym', 'dp-homonym-saml', 'dp-other-type')");
         }
         declared(call(HttpMethod.DELETE, "dp-declared", null));
     }

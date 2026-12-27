@@ -55,7 +55,8 @@ account" with the same address (flow `first broker login`, address not considere
 7. **A declared provider is not steered through the API.** `PATCH` and `DELETE` on it answer 409
    `IDENTITY_PROVIDER_DECLARED` to everybody but the reconciler, as does creating a provider under a declared name, or
    renaming one to it, whether the name is taken or not. `DELETE` stays open on what stands in the way of the
-   reconciler, which touches neither: a provider of another type than the declared one, or several of the same name.
+   reconciler, which touches neither: a provider of another type than the declared one, or several of the declared type
+   under that name.
    The reconciler also removes what redirects a sign-in and is never declared
    (`authorization_url`, `token_url`, `issuer`, `jwks_url`, `userinfo_url`, `logout_url`), before it switches any linking
    on; an update rewrites these endpoints in Keycloak from the discovery document and the provider's own keys, never from

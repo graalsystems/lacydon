@@ -226,16 +226,16 @@ public class IdentityProviderManager implements IdentityProviderManagerInputPort
     }
 
     /**
-     * What the reconciler keeps is not deleted: a provider of the declared type, alone under its name. What stands in
-     * its way (another type, several of one name) is: it touches none of them, and nobody else could remove them.
+     * What the reconciler keeps is not deleted: the only provider of the declared name and type. What stands in its way
+     * (one of another type, several of the declared one) is: it touches none of them, and nobody else could remove them.
      */
     private Mono<Void> refuseDeletionOfDeclared(Tenant tenant, IdentityProvider provider) {
         if (!this.declared.describes(tenant, provider)) {
             return Mono.empty();
         }
         return this.localIdentityProviderRepositoryAdapter.findIdentityProviders(tenant)
-                .filter(other -> provider.getName().equals(other.getName()))
+                .filter(other -> provider.getName().equals(other.getName()) && this.declared.describes(tenant, other))
                 .count()
-                .flatMap(named -> named > 1 ? Mono.<Void>empty() : refuseDeclared(tenant, provider.getName()));
+                .flatMap(same -> same > 1 ? Mono.<Void>empty() : refuseDeclared(tenant, provider.getName()));
     }
 }

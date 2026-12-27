@@ -64,9 +64,10 @@ import java.util.Set;
  * <strong>Nothing is ever deleted</strong>: neither a provider created by hand (Diametral's Entra), nor a
  * provider whose entry has been removed from the list.</p>
  *
- * <p>A declared provider is changed here only: the API refuses {@code PATCH} and {@code DELETE} on it
- * ({@code IDENTITY_PROVIDER_DECLARED}), and the pass removes the endpoints nobody declared BEFORE it switches any
- * linking on (an entry whose update fails is not linked).</p>
+ * <p>A declared provider is changed here only: the API refuses {@code PATCH} and {@code DELETE} on it, and its name to
+ * any other one ({@code IDENTITY_PROVIDER_DECLARED}). What keeps the pass from working under that name, a provider of
+ * another type or several of the declared one, can be deleted through the API. The pass removes the endpoints nobody
+ * declared BEFORE it switches any linking on (an entry whose update fails is not linked).</p>
  *
  * <p><strong>No secret goes through the chart values.</strong> Only the types {@code keycloak-oidc} and
  * {@code oidc} are admitted, for a PUBLIC client of the upstream SSO (PKCE S256): the Keycloak broker requires a
