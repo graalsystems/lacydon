@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package graal.systems.app.bridge;
 
+import graal.systems.ai.AiException;
 import graal.systems.ai.LlmCaller;
 import graal.systems.ai.RagHit;
 import graal.systems.ai.port.LlmGatewayInputPort;
@@ -48,9 +49,14 @@ public class WorkflowAiBridge implements WorkflowAiAdapter {
         return port;
     }
 
+    /** A step shows only what the platform wrote: a refusal of this context (budget used up, unknown model) is. */
+    private static <T> Mono<T> wordsKept(Mono<T> call) {
+        return call.onErrorMap(AiException.class, AgentComputeBridges::refusal);
+    }
+
     @Override
     public Mono<Map<String, Object>> chat(Tenant tenant, String projectId, String workflowId, Map<String, Object> body) {
-        return Mono.defer(() -> require(this.gateway).complete(caller(tenant, projectId, workflowId), body, "workflow"))
+        return wordsKept(Mono.defer(() -> require(this.gateway).complete(caller(tenant, projectId, workflowId), body, "workflow")))
                 .map(outcome -> {
                     Map<String, Object> out = new LinkedHashMap<>();
                     out.put("text", outcome.text());
@@ -64,7 +70,7 @@ public class WorkflowAiBridge implements WorkflowAiAdapter {
 
     @Override
     public Mono<Map<String, Object>> embeddings(Tenant tenant, String projectId, String workflowId, String model, List<String> inputs) {
-        return Mono.defer(() -> require(this.gateway).embed(caller(tenant, projectId, workflowId), model, inputs, "workflow"))
+        return wordsKept(Mono.defer(() -> require(this.gateway).embed(caller(tenant, projectId, workflowId), model, inputs, "workflow")))
                 .map(outcome -> {
                     Map<String, Object> out = new LinkedHashMap<>();
                     out.put("model", outcome.model());
@@ -86,10 +92,10 @@ public class WorkflowAiBridge implements WorkflowAiAdapter {
     @Override
     public Mono<List<String>> retrieve(Tenant tenant, String projectId, String indexId, String query, int k) {
         RagInputPort port = require(this.rag);
-        return port.findIndex(tenant, indexId)
+        return wordsKept(port.findIndex(tenant, indexId)
                 .filter(index -> projectId != null && projectId.equals(index.projectId()))
                 .switchIfEmpty(Mono.error(() -> StandardErrorCodes.WORKFLOW_INVALID.wrapAsException("RAG index " + indexId + " is not an index of the project")))
-                .flatMap(index -> port.search(tenant, indexId, Map.of("query", query, "top_k", k)).map(RagHit::content).collectList());
+                .flatMap(index -> port.search(tenant, indexId, Map.of("query", query, "top_k", k)).map(RagHit::content).collectList()));
     }
 
     @Override
