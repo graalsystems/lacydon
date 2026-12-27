@@ -12,6 +12,10 @@ release (tag `vX.Y.Z`), it follows the `main` branch; after that, it will follow
 latest release. When this folder has changed, it copies it, checks the site (FR/EN parity, build,
 links) and opens a PR on the site. **A fix is made here**, never in the website repository.
 
+The build of the console also puts the English pages in its image, as `/documentation.json`: that is what an
+assistant reads to answer for the version installed
+([ADR 0144](../adr/0144-the-console-serves-the-documentation-of-its-version.md)).
+
 ## What this folder contains
 
 | Path | Role |

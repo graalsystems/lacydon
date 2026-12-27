@@ -48,7 +48,9 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     // With GRAAL_CONSOLE_MODULES, the tests of the module: those of the console are its repository's business.
-    include: [`${modules.directory ?? 'src'}/**/*.test.{ts,tsx}`],
+    include: modules.directory
+      ? [`${modules.directory}/**/*.test.{ts,tsx}`]
+      : ['src/**/*.test.{ts,tsx}', 'documentation.test.ts'],
     // The defaults are read from the console's folder: they do not cover the packages of a module kept elsewhere.
     exclude: [
       ...configDefaults.exclude,

@@ -7,7 +7,15 @@
     "noEmit": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["modules.config.ts", "vite.config.ts", "vitest.config.ts", "playwright*.config.ts", "e2e"],
+  "include": [
+    "documentation.ts",
+    "documentation.test.ts",
+    "modules.config.ts",
+    "vite.config.ts",
+    "vitest.config.ts",
+    "playwright*.config.ts",
+    "e2e"
+  ],
   // The sample module is application code: checked by tsconfig.app.json.
   "exclude": ["e2e/fixtures"]
 }
