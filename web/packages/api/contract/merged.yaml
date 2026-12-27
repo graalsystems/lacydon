@@ -21082,7 +21082,7 @@ paths:
       tags:
         - assignment
       summary: Create a assignment
-      description: "Grants a role on a resource, optionally until expires_at. Granting what already exists keeps one assignment and replaces its end date. Refused with 400: ASSIGNMENT_EXPIRY_INVALID (date in the past or too far ahead), ASSIGNMENT_LAST_ADMINISTRATOR (the tenant would keep no permanent Tenant Administrator)."
+      description: "Grants a role on a resource, optionally until expires_at. Granting what already exists keeps one assignment and replaces its end date. Refused with 400: ASSIGNMENT_EXPIRY_INVALID (date in the past or too far ahead), ASSIGNMENT_LAST_ADMINISTRATOR (the tenant would keep no permanent Tenant Administrator). A person who shares through the grant permission of the type, without holding all of it, is refused with 403: SHARE_BEYOND_OWN_RIGHTS (the role carries a permission you do not hold on the resource, or none at all), SHARE_BEYOND_OWN_END (the assignment would last longer than the rights you give it from)."
       operationId: createRoleAssignment
       requestBody:
         description: The assignment to be created
@@ -21121,7 +21121,7 @@ paths:
               schema:
                 $ref: common-v100.yaml#/components/schemas/Error
         '403':
-          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED), or sharing more than you hold there (code SHARE_BEYOND_OWN_RIGHTS or SHARE_BEYOND_OWN_END)"
           content:
             application/vnd.graal.systems.v1.error+json:
               schema:
@@ -21221,6 +21221,7 @@ paths:
         - assignment
       summary: Delete an assignment by an id
       operationId: deleteRoleAssignmentById
+      description: "Removes an assignment. A person who shares through the grant permission of the type, without holding all of it, is refused with 403: SHARE_BEYOND_OWN_RIGHTS (the role carries a permission you do not hold on the resource, or none at all)."
       parameters:
         - in: header
           name: X-Tenant
@@ -21259,7 +21260,7 @@ paths:
               schema:
                 $ref: common-v100.yaml#/components/schemas/Error
         '403':
-          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED), or sharing more than you hold there (code SHARE_BEYOND_OWN_RIGHTS)"
           content:
             application/vnd.graal.systems.v1.error+json:
               schema:
