@@ -96,7 +96,7 @@ class DatabaseKindsTest {
     @DisplayName("a kind cannot set a credential, a setting that loads a class or reads a file, or a flag other than false")
     void dangerousSettings() {
         for (String setting : new String[]{"socketFactory=x", "SocketFactory=x", "trustStore=x", "password=x", "user=admin",
-                "allowLoadLocalInfile=true", "allowMultiQueries=true", "autoDeserialize=true", "sslfactory", "password"}) {
+                "allowLoadLocalInfile=true", "allowMultiQueries=true", "autoDeserialize=true", "permitRedirect=true", "sslfactory", "password"}) {
             refused(SAMPLE.withDriver("com.example.Driver").withAddress(DatabaseName.NONE, "jdbc:example://{host}:{port}/?" + setting), "setting");
             refused(SAMPLE.withDriver("com.example.Driver").withAddress(DatabaseName.NONE, "jdbc:example://{host}:{port};" + setting), "");
         }

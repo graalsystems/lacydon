@@ -26,6 +26,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * The sockets mssql-jdbc opens for graal-api: each one applies the destination rule to the address it is about to
  * dial. A SQL Server answers a login with the server to go to instead (routing, which Azure SQL really uses, towards
  * public addresses) or with a mirroring partner: the rule applied to the declared host applies to those too.
+ * Connections only: for a partner named {@code host\instance}, the driver first asks that host for its port in one
+ * UDP datagram, which no factory sees.
  *
  * <p>The driver is given a class NAME and one string ({@code socketFactoryClass},
  * {@code socketFactoryConstructorArg}) and instantiates it itself, hence a public class and a registry: the string is

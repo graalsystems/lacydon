@@ -90,9 +90,10 @@ import java.util.regex.Pattern;
  * <p><b>Only the host that was checked, or a host that passes the same rule.</b> A server can tell its driver to go
  * elsewhere, so each driver that would listen is told not to, or has the rule applied to where it goes: DB2 (client
  * reroute, affinities, Sysplex: off), MariaDB Connector/J ({@code permitRedirect=false}), mssql-jdbc (routing is
- * kept, {@link GuardedSocketFactory} checks every address dialed), Oracle (listener redirection: the host name
- * resolver of {@link OracleTransport}). A new driver, or a new version of one, is read for the same before it opens a
- * connection here.</p>
+ * kept, {@link GuardedSocketFactory} checks every address it connects to), Oracle (the answers of a listener: see
+ * {@link OracleTransport}). This depends on the DRIVER ({@link #staysOnCheckedHosts}): a module may declare a kind
+ * that uses one of these. A new driver, or a new version of one, is read for the same before it opens a connection
+ * here.</p>
  *
  * <p><b>KNOWN LIMIT — DNS rebinding.</b> The name is resolved here, then resolved AGAIN by the
  * driver. A hostile DNS (zero TTL) can answer a public address to the check and an internal
@@ -183,24 +184,28 @@ final class ExternalJdbc {
         return options == null ? "unknown" : options.getClass().getSimpleName().toLowerCase(java.util.Locale.ROOT);
     }
 
+    private static final String SQLSERVER_DRIVER = "com.microsoft.sqlserver.jdbc.SQLServerDriver";
+    private static final String MARIADB_DRIVER = "org.mariadb.jdbc.Driver";
+    private static final String DB2_DRIVER = "com.ibm.db2.jcc.DB2Driver";
+
     /** The expected driver, or {@code null} for a type that is not an external JDBC engine. */
     static String driver(DataWarehouseOptions options) {
         if (options instanceof PostgreSQLOptions) {
             return "org.postgresql.Driver";
         } else if (options instanceof SynapseOptions || options instanceof SqlServerOptions) {
-            return "com.microsoft.sqlserver.jdbc.SQLServerDriver";
+            return SQLSERVER_DRIVER;
         } else if (options instanceof SnowflakeOptions) {
             // 4.x driver; net.snowflake.client.jdbc.SnowflakeDriver is only a deprecated alias in it.
             return "net.snowflake.client.api.driver.SnowflakeDriver";
         } else if (options instanceof MySQLOptions) {
             // The MariaDB driver, which also talks to MySQL (ADR 0070): no GPL Connector/J.
-            return "org.mariadb.jdbc.Driver";
+            return MARIADB_DRIVER;
         } else if (options instanceof MariaDBOptions) {
-            return "org.mariadb.jdbc.Driver";
+            return MARIADB_DRIVER;
         } else if (options instanceof OracleOptions) {
             return "oracle.jdbc.OracleDriver";
         } else if (options instanceof DB2Options) {
-            return "com.ibm.db2.jcc.DB2Driver";
+            return DB2_DRIVER;
         } else if (options instanceof ModuleOptions module) {
             return module.declaredKind() == null ? null : module.declaredKind().driverClass();
         }
@@ -249,7 +254,7 @@ final class ExternalJdbc {
             return "jdbc:mariadb://" + authority + "/" + database;
         } else if (o instanceof OracleOptions) {
             // EZConnect, the database is the SERVICE NAME (FREEPDB1, ORCLPDB1…). Encrypted: the tcps protocol
-            // (ADR 0141), which the driver never leaves, redirects of the listener included.
+            // (ADR 0141).
             return OracleOptions.jdbcUrl(authority, database, sslMode(o));
         } else if (o instanceof DB2Options) {
             return "jdbc:db2://" + authority + "/" + database;
@@ -450,12 +455,6 @@ final class ExternalJdbc {
                     p.setProperty("sslClientHostnameValidation", "BASIC");
                 }
             }
-            // No rerouting to servers that the SERVER designates (client reroute, affinities,
-            // Sysplex): graal-api only reaches the host it checked (DB2BaseDataSource.NO = 2).
-            p.setProperty("maxRetriesForClientReroute", "0");
-            p.setProperty("enableClientAffinitiesList", "2");
-            p.setProperty("enableSeamlessFailover", "2");
-            p.setProperty("enableSysplexWLB", "false");
         } else if (o instanceof MySQLOptions || o instanceof MariaDBOptions) {
             p.setProperty("allowLocalInfile", "false");
             p.setProperty("allowMultiQueries", "false");
@@ -481,23 +480,36 @@ final class ExternalJdbc {
             }
         }
         REMOVED_PROPERTIES.forEach(p::remove);
-        // MariaDB Connector/J follows a redirection the server sends (redirect_url): by itself under verify-full,
-        // and with any other mode unset it fails on the message. graal-api stays on the host it checked.
-        if (o instanceof MySQLOptions || o instanceof MariaDBOptions) {
-            p.setProperty("permitRedirect", "false");
-        }
-        // mssql-jdbc: every socket comes from GuardedSocketFactory (set in connect()). Its parallel attempts, which
-        // on some JVMs open NIO channels without asking the factory, stay off.
-        if (o instanceof SqlServerOptions || o instanceof SynapseOptions) {
-            p.setProperty("multiSubnetFailover", "false");
-            p.setProperty("transparentNetworkIPResolution", "false");
-        }
+        staysOnCheckedHosts(driver(o), p);
         // Written after the removal, which takes it from a caller. Without a factory, pgjdbc's verify-full looks for
         // the authorities in ~/.postgresql/root.crt, a file graal-api does not have: the JVM's trust store is asked.
         if (o instanceof PostgreSQLOptions && "verify".equals(ssl)) {
             p.setProperty("sslfactory", "org.postgresql.ssl.DefaultJavaSSLFactory");
         }
         return p;
+    }
+
+    /**
+     * What keeps a driver from going where the SERVER sends it, whoever declared the kind of database. Oracle and the
+     * sockets of SQL Server are in {@link #connect}.
+     */
+    private static void staysOnCheckedHosts(String driver, Properties p) {
+        if (MARIADB_DRIVER.equals(driver)) {
+            // It follows a redirection the server sends (redirect_url): by itself under verify-full, and with any
+            // other mode unset it fails on the message.
+            p.setProperty("permitRedirect", "false");
+        } else if (SQLSERVER_DRIVER.equals(driver) && System.getProperty("java.vendor", "").startsWith("IBM")) {
+            // Its parallel attempts to the addresses of one name ask GuardedSocketFactory for each socket, except on
+            // the JVMs it recognises by this vendor, where it opens NIO channels by itself.
+            p.setProperty("multiSubnetFailover", "false");
+            p.setProperty("transparentNetworkIPResolution", "false");
+        } else if (DB2_DRIVER.equals(driver)) {
+            // Client reroute, affinities, Sysplex: servers that the server designates (DB2BaseDataSource.NO = 2).
+            p.setProperty("maxRetriesForClientReroute", "0");
+            p.setProperty("enableClientAffinitiesList", "2");
+            p.setProperty("enableSeamlessFailover", "2");
+            p.setProperty("enableSysplexWLB", "false");
+        }
     }
 
     /** The kind of a module's database; refused when no installed module declares it. */
@@ -580,7 +592,7 @@ final class ExternalJdbc {
                 ? connector.oracle(resolver, policy, "require".equals(sslMode(oracle)))
                 : connector;
         String rule = null;
-        if (options instanceof SqlServerOptions || options instanceof SynapseOptions) {
+        if (SQLSERVER_DRIVER.equals(driver(options))) {
             rule = GuardedSocketFactory.register(policy);
             properties.setProperty("socketFactoryClass", GuardedSocketFactory.class.getName());
             properties.setProperty("socketFactoryConstructorArg", rule);
@@ -589,13 +601,14 @@ final class ExternalJdbc {
             // ADR 0140: a declared kind states no time limit the platform can rely on, it sets its own.
             return options instanceof ModuleOptions ? bounded(connector, url, properties, MODULE_CONNECT_LIMIT)
                     : opening.connect(url, properties);
-        } catch (SQLException e) {
+        } catch (SQLException | RuntimeException e) {
+            // A driver also fails with a NullPointerException on an answer it did not expect.
             String detail = e.getMessage() == null ? "" : e.getMessage();
             if (password != null && !password.isEmpty()) {
                 detail = detail.replace(password, "***");
             }
-            log.warn("External data warehouse {} ({}) unreachable: {} SQLState={} {}",
-                    dataWarehouseId, type(options), e.getClass().getSimpleName(), e.getSQLState(), detail);
+            log.warn("External data warehouse {} ({}) unreachable: {} SQLState={} {}", dataWarehouseId, type(options),
+                    e.getClass().getSimpleName(), e instanceof SQLException sql ? sql.getSQLState() : null, detail);
             throw StandardErrorCodes.DATAWAREHOUSE_UNAVAILABLE.wrapAsException(dataWarehouseId, "connection failed");
         } finally {
             if (rule != null) {

@@ -83,7 +83,7 @@ public class DatabaseKinds {
     private static final Set<String> REFUSED = lower(REFUSED_PROPERTIES);
     /** Flags that may only be written as {@code false}. */
     private static final Set<String> ONLY_FALSE = lower(List.of("allowLocalInfile", "allowLoadLocalInfile",
-            "allowUrlInLocalInfile", "allowMultiQueries", "autoDeserialize", "enablePutGet"));
+            "allowUrlInLocalInfile", "allowMultiQueries", "autoDeserialize", "enablePutGet", "permitRedirect"));
     /** The bundled drivers whose default lets a server read a local file: the address must turn it off. */
     private static final Set<String> LOCAL_INFILE_DRIVERS = Set.of("org.mariadb.jdbc.Driver", "com.mysql.cj.jdbc.Driver");
 

@@ -246,19 +246,25 @@ class ExternalJdbcTest {
     }
 
     @Test
-    @DisplayName("a connection failure returns DATAWAREHOUSE_UNAVAILABLE without the driver message")
+    @DisplayName("a connection failure returns DATAWAREHOUSE_UNAVAILABLE without the driver message, whatever the driver throws")
     void connectionFailureDoesNotLeakTheDriverMessage() {
         PostgreSQLOptions o = options(PostgreSQLOptions::new, PUBLIC_IP, 5432, "graal", null);
-        ExternalJdbc.Connector failing = (url, props) -> {
-            throw new java.sql.SQLException("FATAL: no pg_hba.conf entry for host \"10.42.0.7\", user \"u\", secret-ish detail", "28000");
-        };
-        assertThatThrownBy(() -> ExternalJdbc.connect("dw-1", o, "u", "p", name -> new java.net.InetAddress[]{java.net.InetAddress.getByName(PUBLIC_IP)}, failing))
-                .isInstanceOf(InternalException.class)
-                .satisfies(e -> {
-                    InternalException ie = (InternalException) e;
-                    assertThat(ie.getError().getCode()).isEqualTo("DATAWAREHOUSE_UNAVAILABLE");
-                    assertThat(ie.getMessage()).doesNotContain("pg_hba", "10.42.0.7", "secret-ish");
-                    assertThat(ie.getError().getMessage()).doesNotContain("pg_hba", "10.42.0.7", "secret-ish");
-                });
+        String detail = "FATAL: no pg_hba.conf entry for host \"10.42.0.7\", user \"u\", secret-ish detail";
+        for (Exception thrown : new Exception[]{new java.sql.SQLException(detail, "28000"), new NullPointerException(detail)}) {
+            ExternalJdbc.Connector failing = (url, props) -> {
+                if (thrown instanceof java.sql.SQLException sql) {
+                    throw sql;
+                }
+                throw (RuntimeException) thrown;
+            };
+            assertThatThrownBy(() -> ExternalJdbc.connect("dw-1", o, "u", "p", name -> new java.net.InetAddress[]{java.net.InetAddress.getByName(PUBLIC_IP)}, failing))
+                    .isInstanceOf(InternalException.class)
+                    .satisfies(e -> {
+                        InternalException ie = (InternalException) e;
+                        assertThat(ie.getError().getCode()).isEqualTo("DATAWAREHOUSE_UNAVAILABLE");
+                        assertThat(ie.getMessage()).doesNotContain("pg_hba", "10.42.0.7", "secret-ish");
+                        assertThat(ie.getError().getMessage()).doesNotContain("pg_hba", "10.42.0.7", "secret-ish");
+                    });
+        }
     }
 }

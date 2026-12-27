@@ -87,6 +87,10 @@ public interface DatabaseKind {
      * connect in the same way. The platform refuses a template that writes a second address (no dot, colon or
      * {@code @} after the host), a credential, or a parameter that loads a class, reads a file or reaches another
      * server.</p>
+     *
+     * <p>The destination policy applies to the host of the connection. A driver may also go where the SERVER sends it
+     * (redirection, client reroute, list of replicas): the address turns that off. The platform does it for the
+     * drivers it uses itself, whichever kind names them.</p>
      */
     String address(Encryption encryption);
 

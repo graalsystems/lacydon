@@ -79,40 +79,69 @@ class SqlServerRoutingTest {
         Path hosts = Files.writeString(dir.resolve("hosts"), "127.0.0.1 two.graal.test\n" + HOST + " two.graal.test\n");
         try (Counter trap = new Counter("127.0.0.1");
              FakeServer server = new FakeServer("two.graal.test", trap.port())) {
-            Process client = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                    "-Djdk.net.hosts.file=" + hosts, "-cp", System.getProperty("java.class.path"),
-                    Client.class.getName(), HOST, Integer.toString(server.port()))
-                    .redirectErrorStream(true).redirectOutput(dir.resolve("client.log").toFile()).start();
-            assertThat(client.waitFor(90, TimeUnit.SECONDS)).isTrue();
-            assertThat(client.exitValue()).as(Files.readString(dir.resolve("client.log"))).isZero();
+            refusedInAnotherJvm(hosts, HOST, server.port(), HOST + "/32");
             assertThat(server.logins).hasValueGreaterThan(0);
             assertThat(trap.visits()).isZero();
         }
     }
 
     @Test
-    @DisplayName("SQL Server and Synapse: the driver is given the guarded factory, parallel dialing off")
+    @DisplayName("a declared name with two addresses, the first one dead: the driver goes on to the second")
+    void declaredNameWithTwoAddresses(@TempDir Path dir) throws Exception {
+        // 255.255.255.255: nobody can be there, the connection fails at once.
+        Path hosts = Files.writeString(dir.resolve("hosts"), "255.255.255.255 two.graal.test\n" + HOST + " two.graal.test\n");
+        try (Counter next = new Counter(HOST);
+             FakeServer server = new FakeServer(HOST, next.port())) {
+            refusedInAnotherJvm(hosts, "two.graal.test", server.port(), HOST + "/32,255.255.255.255/32");
+            assertThat(server.logins).hasValueGreaterThan(0);
+        }
+    }
+
+    /** {@link Client} with these names; the fake server never accepts a login, so it ends in a refusal. */
+    private static void refusedInAnotherJvm(Path hosts, String host, int port, String allowed) throws Exception {
+        Path log = hosts.resolveSibling("client.log");
+        Process client = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-Djdk.net.hosts.file=" + hosts, "-cp", System.getProperty("java.class.path"),
+                Client.class.getName(), host, Integer.toString(port), allowed)
+                .redirectErrorStream(true).redirectOutput(log.toFile()).start();
+        assertThat(client.waitFor(90, TimeUnit.SECONDS)).isTrue();
+        assertThat(client.exitValue()).as(Files.readString(log)).isZero();
+    }
+
+    @Test
+    @DisplayName("SQL Server and Synapse: the driver is given the guarded factory; parallel dialing off where it would not ask it")
     void everyConnectionIsGuarded() {
         for (ExternalDataWarehouseOptions options : List.of(new SqlServerOptions(), new SynapseOptions())) {
             options.setHost("db.example");
             options.setPort(1433);
             options.setDatabase("db");
-            Properties[] given = new Properties[1];
-            ExternalJdbc.connect("dw-1", options, "u", "p",
-                    name -> new InetAddress[]{InetAddress.getByName("203.0.113.7")}, (url, properties) -> {
-                        given[0] = properties;
-                        return null;
-                    });
-            assertThat(given[0].getProperty("socketFactoryClass")).isEqualTo(GuardedSocketFactory.class.getName());
-            assertThat(given[0].getProperty("transparentNetworkIPResolution")).isEqualTo("false");
-            assertThat(given[0].getProperty("multiSubnetFailover")).isEqualTo("false");
+            Properties given = given(options);
+            assertThat(given.getProperty("socketFactoryClass")).isEqualTo(GuardedSocketFactory.class.getName());
+            assertThat(given).doesNotContainKeys("transparentNetworkIPResolution", "multiSubnetFailover");
             // Forgotten once the connection is open: no factory can be made with that key again.
-            assertThatThrownBy(() -> new GuardedSocketFactory(given[0].getProperty("socketFactoryConstructorArg")))
+            assertThatThrownBy(() -> new GuardedSocketFactory(given.getProperty("socketFactoryConstructorArg")))
                     .isInstanceOf(IllegalStateException.class);
+            // The driver opens channels by itself on the JVMs of this vendor.
+            String vendor = System.setProperty("java.vendor", "IBM Corporation");
+            try {
+                assertThat(given(options)).containsEntry("transparentNetworkIPResolution", "false").containsEntry("multiSubnetFailover", "false");
+            } finally {
+                System.setProperty("java.vendor", vendor);
+            }
         }
     }
 
-    /** The client of {@link #routedToANameWithTwoAddresses}, in its own JVM. */
+    private static Properties given(ExternalDataWarehouseOptions options) {
+        Properties[] given = new Properties[1];
+        ExternalJdbc.connect("dw-1", options, "u", "p",
+                name -> new InetAddress[]{InetAddress.getByName("203.0.113.7")}, (url, properties) -> {
+                    given[0] = properties;
+                    return null;
+                });
+        return given[0];
+    }
+
+    /** The client of the names with two addresses, in its own JVM. */
     static final class Client {
         public static void main(String[] args) throws Exception {
             SqlServerOptions options = new SqlServerOptions();
@@ -120,17 +149,17 @@ class SqlServerRoutingTest {
             if (InetAddress.getAllByName("two.graal.test").length != 2) {
                 System.exit(2);
             }
-            connect(args[0], options);
+            connect(args[0], options, args[2]);
             System.exit(3); // connected: the fake server never accepts a login
         }
 
-        private static void connect(String host, SqlServerOptions options) {
+        private static void connect(String host, SqlServerOptions options, String allowed) {
             options.setHost(host);
             options.setDatabase("db");
             options.setSslMode("disable");
             try {
                 ExternalJdbc.connect("dw-1", options, "u", "xxxxxxxx",
-                        name -> InetAddress.getAllByName(name), ExternalJdbc.DRIVER_MANAGER, DestinationPolicy.of(host + "/32"));
+                        name -> InetAddress.getAllByName(name), ExternalJdbc.DRIVER_MANAGER, DestinationPolicy.of(allowed));
             } catch (InternalException e) {
                 System.exit(0);
             }

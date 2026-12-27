@@ -12,6 +12,7 @@ package graal.systems.system.sql;
 import com.example.addon.SampleDatabaseKind;
 import graal.systems.core.InternalException;
 import graal.systems.core.extension.DatabaseKind.Use;
+import graal.systems.core.net.DestinationPolicy;
 import graal.systems.system.ConnectionTestResult;
 import graal.systems.system.DataConnection;
 import graal.systems.system.DataWarehouse;
@@ -72,12 +73,43 @@ class DeclaredDatabaseKindTest {
     }
 
     @Test
-    @DisplayName("the driver receives the address of the kind, and the user and password alone")
+    @DisplayName("the driver receives the address of the kind, the user, the password, and what keeps it on the checked host")
     void whatTheDriverReceives() {
         assertThat(probe(KINDS, "8.8.8.8").test(connection("db.example.com"), "xxxxxxxx").isOk()).isFalse();
         assertThat(this.urls).containsExactly(
                 "jdbc:mariadb://db.example.com:3307/sales?allowLocalInfile=false&allowMultiQueries=false&connectTimeout=10000&sslMode=verify-full");
-        assertThat(this.properties.get(0).stringPropertyNames()).containsExactlyInAnyOrder("user", "password");
+        assertThat(this.properties.get(0).stringPropertyNames()).containsExactlyInAnyOrder("user", "password", "permitRedirect");
+        assertThat(this.properties.get(0).getProperty("permitRedirect")).isEqualTo("false");
+    }
+
+    @Test
+    @DisplayName("a kind with a driver the platform uses gets the same protection against a server that sends it elsewhere")
+    void staysOnTheCheckedHost() {
+        assertThat(given("com.microsoft.sqlserver.jdbc.SQLServerDriver", "jdbc:sqlserver://{host}:{port};encrypt=true"))
+                .containsEntry("socketFactoryClass", GuardedSocketFactory.class.getName());
+        assertThat(given("com.ibm.db2.jcc.DB2Driver", "jdbc:db2://{host}:{port}/d"))
+                .containsEntry("maxRetriesForClientReroute", "0").containsEntry("enableSeamlessFailover", "2")
+                .containsEntry("enableClientAffinitiesList", "2").containsEntry("enableSysplexWLB", "false");
+        assertThat(given("com.example.OtherDriver", "jdbc:other://{host}:{port}/d")).containsOnlyKeys("user", "password");
+        assertThat(this.urls).hasSize(3);
+    }
+
+    private Properties given(String driver, String address) {
+        ExternalJdbc.connect("dw-1", options(driver, address), "u", "p", name -> new InetAddress[]{InetAddress.getByName("8.8.8.8")}, (url, p) -> {
+            this.urls.add(url);
+            this.properties.add(p);
+            return null;
+        }, DestinationPolicy.STRICT);
+        return this.properties.getLast();
+    }
+
+    private static ModuleOptions options(String driver, String address) {
+        ModuleOptions options = new ModuleOptions();
+        options.setKind(SampleDatabaseKind.ID);
+        options.setHost("db.example.com");
+        options.setPort(3307);
+        return options.resolve(new DatabaseKinds(List.of(SampleDatabaseKind.mariadb().withDriver(driver)
+                .withAddress(graal.systems.core.extension.DatabaseKind.DatabaseName.NONE, address))));
     }
 
     @Test
