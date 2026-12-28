@@ -3472,7 +3472,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                                 }
 
                                 switch (filename) {
-                                    case "unseal.properties":
+                                    case SECRETS_FILE:
                                         return (job.getSecrets() != null ? this.secretManagerInputPort.findSecretsByIds(tenant, job.getSecrets()) : Flux.empty())
                                                 .collectList()
                                                 .map(e -> {

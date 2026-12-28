@@ -70,6 +70,9 @@ public interface JobSchedulerAdapter {
 
     Flux<String> getFiles(Tenant tenant, Job job, JobRun jobRun);
 
+    /** The file of a run that carries the values of the job's secrets: only the identity of the job asks for it. */
+    String SECRETS_FILE = "unseal.properties";
+
     Mono<Pair<String, byte[]>> getFile(Tenant tenant, Job job, JobRun jobRun, String filename);
 
     Mono<Services> findServicesByInfrastructure(Infrastructure infrastructure);

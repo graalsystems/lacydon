@@ -2068,7 +2068,21 @@ public class JobManager implements JobManagerInputPort {
     @Override
     public Mono<Pair<String, byte[]>> getFile(Tenant tenant, String jobId, String runId, String filename) {
         return this.findJobByJobId(tenant, jobId)
-                .flatMap(j -> this.jobRepositoryAdapter.findRunByJobIdAndRunId(tenant, jobId, runId)
+                .flatMap(j -> checkSecretsFile(j, filename).then(this.jobRepositoryAdapter.findRunByJobIdAndRunId(tenant, jobId, runId))
                         .flatMap(r -> this.jobSchedulerAdapter.getFile(tenant, j, r, filename)));
+    }
+
+    /**
+     * SEC-10: the value of a secret is never read back. A run receives the values of its job's secrets because its init
+     * container asks for them UNDER THE IDENTITY OF THE JOB; nobody else gets them, whatever they may read.
+     */
+    private Mono<Void> checkSecretsFile(Job job, String filename) {
+        if (!JobSchedulerAdapter.SECRETS_FILE.equals(filename)) {
+            return Mono.empty();
+        }
+        return this.rbacService.callerIdentity()
+                .filter(caller -> "client".equals(caller.type()) && StringUtils.isNotBlank(caller.id()) && caller.id().equals(job.getIdentityId()))
+                .switchIfEmpty(Mono.error(() -> StandardErrorCodes.RUN_SECRETS_RESERVED.wrapAsException(job.getId())))
+                .then();
     }
 }

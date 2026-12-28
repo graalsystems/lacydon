@@ -275,6 +275,8 @@ public enum StandardErrorCodes {
     INVALID_IDEMPOTENCY_KEY("INVALID_IDEMPOTENCY_KEY", "Idempotency-Key invalid: %s"),
     IDEMPOTENCY_KEY_REUSED("IDEMPOTENCY_KEY_REUSED", "This Idempotency-Key was already used for a different request (%s): choose a new key"),
     IDEMPOTENCY_KEY_IN_PROGRESS("IDEMPOTENCY_KEY_IN_PROGRESS", "A request with this Idempotency-Key is still being processed, retry in %s seconds"),
+    // SEC-10: a value is given to the run that needs it, never read back.
+    RUN_SECRETS_RESERVED("UNAUTHORIZED", "Not authorized: only the identity of job %s gets the values of its secrets"),
     UNAUTHORIZED("UNAUTHORIZED", "Not authorized"),
     UNKNOWN("UNKNOWN", "Unknown error");
 
