@@ -15,4 +15,3 @@ POST /projects/{projectId}/workflows/validate	200	checks a workflow against what
 # — Validation BEFORE the permission check: the check that follows is named; a valid body is refused there.
 PATCH /jobs/{jobId}	400	the patched job is incomplete (options); then /job/edit (JobManager.updateJob; ConnectionBindingsContextTest#bindingsAreReadAfterTheEditRight)
 POST /jobs/{jobId}/previews	400	only a low-code job can be previewed; then /run/create (JobManager.createPreviewRun)
-POST /projects/{projectId}/banner	400	harness tenant without storage (TENANT_CONFIGURATION_ERROR); then /project/edit (ProjectManager.updateBanner)
