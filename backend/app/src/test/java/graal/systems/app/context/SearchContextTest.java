@@ -9,6 +9,7 @@ package graal.systems.app.context;
  * #L%
  */
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -90,6 +91,12 @@ class SearchContextTest extends FullContextTest {
                 // felix: Project Reader of the visible project, and of it alone
                 "insert into s_iam.role_assignment(id, tenant_id, role_id, principal_id, principal_type, resource_id, resource_type, created, updated) values "
                         + "('" + UUID.randomUUID() + "', '" + TENANT_A + "', '0000-0000-0000-0007', '" + FELIX + "', 'user', '" + this.visible + "', 'project', now(), now())");
+    }
+
+    /** The database is shared by every context test, and no root key opens this value: the rotation would count it as failed. */
+    @AfterEach
+    void removeTheUnreadableSecret() {
+        FullContext.sql("delete from s_system.secret where name = 'secret-" + this.term + "'");
     }
 
     private static String job(String id, String project, String name) {
