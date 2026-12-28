@@ -41,13 +41,21 @@ export function NotificationsMenu({
   const unread = notifications.filter((n) => n.unread).length;
   // All that was asked for came, and all of it is unread: there may be older ones.
   const more = unread === notifications.length && unread >= NOTIFICATIONS_WINDOW;
+  const unreadText = t(more ? 'topbar.unreadOrMore' : 'topbar.unread', { count: unread });
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   const pageHref: string = `/${tenantId}/notifications`;
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon-sm" className="relative" aria-label={t('topbar.notifications')}>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="relative"
+          // The dot says it to who sees it, the name to who does not. No live region: it would be read
+          // at each notification.
+          aria-label={unread > 0 ? `${t('topbar.notifications')}, ${unreadText}` : t('topbar.notifications')}
+        >
           <BellIcon />
           {unread > 0 && (
             <span
@@ -66,9 +74,7 @@ export function NotificationsMenu({
         <div className="flex items-center justify-between border-b px-3 py-2.5">
           <div>
             <p className="text-sm font-medium">{t('topbar.notifications')}</p>
-            <p className="text-xs text-muted-foreground">
-              {t(more ? 'topbar.unreadOrMore' : 'topbar.unread', { count: unread })}
-            </p>
+            <p className="text-xs text-muted-foreground">{unreadText}</p>
           </div>
           <Button variant="ghost" size="xs" onClick={onMarkAllRead} disabled={!onMarkAllRead || unread === 0}>
             {t('topbar.markAllRead')}

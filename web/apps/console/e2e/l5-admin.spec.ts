@@ -152,8 +152,9 @@ test.describe('activity', () => {
     page,
     context,
   }) => {
-    await signIn(page, `/${TENANT}/overview`);
-    await page.getByRole('button', { name: 'Notifications', exact: true }).click();
+    // Not `/overview`: it goes on to a project, and the bell opened before that closes with its page.
+    await signIn(page, PROJECT);
+    await page.getByRole('button', { name: /^Notifications/u }).click();
     await page.getByRole('button', { name: 'Tout marquer comme lu' }).click();
     await expect(page.getByTestId('notifications-unread')).toHaveCount(0);
 
@@ -173,7 +174,7 @@ test.describe('activity', () => {
 
   test('the focus stays on its row when a notification arrives while the list is full', async ({ page }) => {
     const watch = watchConsole(page);
-    await signIn(page, `/${TENANT}/overview`);
+    await signIn(page, PROJECT);
     /** As a sender does; the mock keeps the last 100 and the bell loads 20. */
     const send = (runs: number[]) =>
       page.evaluate(async (numbers) => {
@@ -186,7 +187,7 @@ test.describe('activity', () => {
         }
       }, runs);
     await send(Array.from({ length: 20 }, (_, index) => index + 1));
-    await page.getByRole('button', { name: 'Notifications', exact: true }).click();
+    await page.getByRole('button', { name: /^Notifications/u }).click();
     const bell = page.getByRole('dialog');
     await expect(bell.getByText('20+ non lues')).toBeVisible();
     const row = bell.getByRole('link', { name: /run 10\./u });
