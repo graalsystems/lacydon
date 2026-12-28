@@ -162,7 +162,7 @@ public class R2dbcGraphRepositoryAdapterImpl implements GraphRepositoryAdapter {
             filters.put("f_type", type.get());
             countSql += " and type = :f_type";
         }
-        resultsSql += " limit :limit offset :offset";
+        resultsSql += " order by created desc, id limit :limit offset :offset";
         return Mono.zip(
                         this.databaseClient
                                 .sql(resultsSql)

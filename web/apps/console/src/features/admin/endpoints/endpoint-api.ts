@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { apiFetch, toPage, type JsonPatchOperation, type NormalizedPage, type SpringPage } from '@graal/api';
+import {
+  apiFetch,
+  fetchAllPages,
+  toPage,
+  type JsonPatchOperation,
+  type NormalizedPage,
+  type SpringPage,
+} from '@graal/api';
 import { keepPreviousData, queryOptions } from '@tanstack/react-query';
 import type { ContractLogEntry } from '../shared/log-lines';
 
@@ -121,6 +128,7 @@ export const endpointKeys = {
   all: (tenant: string, projectId: string) => [tenant, 'project', projectId, 'endpoints'] as const,
   list: (tenant: string, projectId: string, page: number) =>
     [tenant, 'project', projectId, 'endpoints', page] as const,
+  every: (tenant: string, projectId: string) => [tenant, 'project', projectId, 'endpoints', 'every'] as const,
   endpoint: (tenant: string, projectId: string, id: string) =>
     [tenant, 'project', projectId, 'endpoint', id] as const,
   logs: (tenant: string, projectId: string, id: string) =>
@@ -132,6 +140,21 @@ export const endpointsQuery = (tenant: string, projectId: string, page: number) 
     queryKey: endpointKeys.list(tenant, projectId, page),
     queryFn: ({ signal }) => listEndpoints(projectId, { page, size: ENDPOINTS_PAGE_SIZE }, signal),
     placeholderData: keepPreviousData,
+  });
+
+/** All the pages, for a field that offers the endpoints. */
+export const everyEndpointQuery = (tenant: string, projectId: string) =>
+  queryOptions({
+    queryKey: endpointKeys.every(tenant, projectId),
+    queryFn: ({ signal }) =>
+      fetchAllPages((page) =>
+        apiFetch<SpringPage<ContractEndpoint>>({
+          url: endpointsUrl(projectId),
+          method: 'GET',
+          params: { page, size: 100 },
+          signal,
+        }),
+      ),
   });
 
 export const endpointQuery = (tenant: string, projectId: string, id: string) =>

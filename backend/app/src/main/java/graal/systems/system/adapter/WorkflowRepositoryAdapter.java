@@ -11,6 +11,7 @@ package graal.systems.system.adapter;
  * #L%
  */
 
+import graal.systems.security.rbac.ReadableRows;
 import graal.systems.system.Project;
 import graal.systems.system.RunStats;
 import graal.systems.system.Workflow;
@@ -25,7 +26,7 @@ import java.util.List;
 
 public interface WorkflowRepositoryAdapter {
 
-    Mono<Page<Workflow>> findWorkflows(Tenant tenant, Pageable pageable);
+    Mono<Page<Workflow>> findWorkflows(Tenant tenant, Pageable pageable, ReadableRows readable);
 
     Mono<Workflow> findWorkflowById(Tenant tenant, String id);
 
@@ -68,7 +69,7 @@ public interface WorkflowRepositoryAdapter {
 
     Mono<Void> deleteRunForWorkflow(Tenant tenant, Workflow j, WorkflowRun r);
 
-    Mono<Page<Workflow>> findWorkflowsByProject(Tenant tenant, Project project, Pageable pageRequest);
+    Mono<Page<Workflow>> findWorkflowsByProject(Tenant tenant, Project project, Pageable pageRequest, ReadableRows readable);
 
     Mono<Void> deleteRunForWorkflow(Tenant tenant, Workflow workflow);
 

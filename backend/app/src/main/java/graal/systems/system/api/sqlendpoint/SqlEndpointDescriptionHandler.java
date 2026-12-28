@@ -10,14 +10,14 @@ package graal.systems.system.api.sqlendpoint;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import graal.systems.core.FeatureDisabledException;
-import graal.systems.system.DataWarehouseEngines;
 import graal.systems.system.api.common.TenantWebArgumentResolver;
 import graal.systems.system.port.DataWarehouseManagerInputPort;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
 import org.springframework.web.reactive.function.server.ServerRequest;
 import org.springframework.web.reactive.function.server.ServerResponse;
 import reactor.core.publisher.Mono;
+
+import java.time.Duration;
 
 /**
  * {@code GET /me/sql-endpoint}: what a person types into their BI tool. Only for who may use the organization's SQL
@@ -27,6 +27,8 @@ public class SqlEndpointDescriptionHandler {
 
     static final MediaType MEDIA = MediaType.parseMediaType("application/vnd.graal.systems.v1.sqlendpoint+json");
     static final String FEATURE = "sql-endpoint";
+    /** A cluster that does not say which engine runs keeps nobody waiting longer. */
+    private static final Duration STATE_WAIT = Duration.ofSeconds(2);
 
     private final SqlEndpointSettings settings;
     private final boolean serving;
@@ -55,8 +57,9 @@ public class SqlEndpointDescriptionHandler {
             return Mono.error(new FeatureDisabledException(FEATURE));
         }
         return this.tenants.getTenant(request)
-                .flatMap(tenant -> this.warehouses.findDataWarehouses(tenant, PageRequest.of(0, 200))
-                        .flatMap(page -> Mono.justOrEmpty(DataWarehouseEngines.tenantTrinoCandidates(page.getContent()).stream().findFirst()))
+                // The engine that answers the tool (SqlEndpointRelay), else the one that would once started.
+                .flatMap(tenant -> this.warehouses.findTenantTrino(tenant).timeout(STATE_WAIT, Mono.empty())
+                        .switchIfEmpty(Mono.defer(() -> this.warehouses.findTenantEngines(tenant).next()))
                         .flatMap(engine -> ServerResponse.ok().contentType(MEDIA).bodyValue(new Description(
                                 this.settings.hostName(), 443, "iceberg", "graal",
                                 engine.isEngineDecisions() ? null : Boolean.TRUE))))

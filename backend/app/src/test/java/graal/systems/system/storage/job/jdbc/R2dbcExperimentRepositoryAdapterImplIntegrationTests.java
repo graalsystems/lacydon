@@ -10,6 +10,7 @@ package graal.systems.system.storage.job.jdbc;
  * #L%
  */
 
+import graal.systems.security.rbac.ReadableRows;
 import org.springframework.test.context.ActiveProfiles;
 import com.ninja_squad.dbsetup.DbSetup;
 import com.ninja_squad.dbsetup.DbSetupTracker;
@@ -86,7 +87,7 @@ public class R2dbcExperimentRepositoryAdapterImplIntegrationTests {
         Experiment newExperiment = this.experimentRepositoryAdapter.createExperiment(tenant, getProject(), getNewExperiment()).block();
 
         // When
-        Page<Experiment> result = this.experimentRepositoryAdapter.findExperiments(tenant, getProject(), PageRequest.of(0, 1), Optional.of(experiment.getName())).block();
+        Page<Experiment> result = this.experimentRepositoryAdapter.findExperiments(tenant, getProject(), PageRequest.of(0, 1), Optional.of(experiment.getName()), ReadableRows.ALL).block();
         System.out.print(result.getContent());
         // Then
         assertThat(result.getContent().get(0)).isEqualTo(experiment);
@@ -100,7 +101,7 @@ public class R2dbcExperimentRepositoryAdapterImplIntegrationTests {
         Experiment experiment = this.experimentRepositoryAdapter.createExperiment(tenant, getProject(), getExperiment()).block();
 
         // When
-        Page<Experiment> result = this.experimentRepositoryAdapter.findExperiments(tenant, getProject(), PageRequest.of(0, 1), Optional.empty()).block();
+        Page<Experiment> result = this.experimentRepositoryAdapter.findExperiments(tenant, getProject(), PageRequest.of(0, 1), Optional.empty(), ReadableRows.ALL).block();
 
         // Then
         assertThat(result.getContent().get(0)).isEqualTo(experiment);

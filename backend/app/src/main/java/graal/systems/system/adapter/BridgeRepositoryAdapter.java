@@ -11,6 +11,7 @@ package graal.systems.system.adapter;
  * #L%
  */
 
+import graal.systems.security.rbac.ReadableRows;
 import graal.systems.system.Bridge;
 import graal.systems.core.Tenant;
 import org.springframework.data.domain.Page;
@@ -22,7 +23,7 @@ public interface BridgeRepositoryAdapter {
 
     Flux<Bridge> findAllBridges(Tenant tenant);
 
-    Mono<Page<Bridge>> findAllBridges(Tenant tenant, Pageable pageable);
+    Mono<Page<Bridge>> findAllBridges(Tenant tenant, Pageable pageable, ReadableRows readable);
 
     Mono<Bridge> findBridgeById(Tenant tenant, String id);
 

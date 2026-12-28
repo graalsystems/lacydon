@@ -105,6 +105,21 @@ public class R2dbcChangeRepositoryAdapterImplIntegrationTests {
                 .containsExactly(change1, change2);
     }
 
+    @Test
+    public void findChanges_inTheOrderTheyWereExecuted() {
+        Change first = getChange1();
+        Change second = getChange2();
+        Change third = getChange3();
+        second.setExecuted(first.getExecuted().plusSeconds(1));
+        third.setExecuted(first.getExecuted().plusSeconds(2));
+        this.changeRepositoryAdapter.addChanges(getTenant(), getDataWarehouse(), Arrays.asList(third, second, first)).block();
+
+        assertThat(this.changeRepositoryAdapter.findChanges(getTenant(), getDataWarehouse(), PageRequest.of(0, 2)).block().getContent())
+                .extracting(Change::getId).containsExactly("id1", "id2");
+        assertThat(this.changeRepositoryAdapter.findChanges(getTenant(), getDataWarehouse(), PageRequest.of(1, 2)).block().getContent())
+                .extracting(Change::getId).containsExactly("id3");
+    }
+
     private List<Change> getChanges() {
         Change change1 = getChange1();
         Change change2 = getChange2();

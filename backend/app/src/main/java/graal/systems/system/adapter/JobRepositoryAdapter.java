@@ -11,6 +11,7 @@ package graal.systems.system.adapter;
  * #L%
  */
 
+import graal.systems.security.rbac.ReadableRows;
 import graal.systems.system.*;
 import graal.systems.core.Tenant;
 import org.springframework.data.domain.Page;
@@ -31,7 +32,7 @@ public interface JobRepositoryAdapter {
 
     Flux<Job> findJobsWithUserScope(Tenant tenant, Optional<String> type);
 
-    Mono<Page<Job>> findJobsWithUserScope(Tenant tenant, Optional<String> type, Pageable pageRequest);
+    Mono<Page<Job>> findJobsWithUserScope(Tenant tenant, Optional<String> type, Pageable pageRequest, ReadableRows readable);
 
     Mono<Job> findJobByJobId(Tenant tenant, String jobId);
 
@@ -101,7 +102,8 @@ public interface JobRepositoryAdapter {
 
     Mono<RunStats> getStatsByProject(Tenant tenant, Project project);
 
-    Mono<Page<Job>> findJobsWithUserScopeByProject(Tenant tenant, Project project, Optional<String> type, Pageable pageRequest);
+    Mono<Page<Job>> findJobsWithUserScopeByProject(Tenant tenant, Project project, Optional<String> type, Pageable pageRequest,
+                                                   ReadableRows readable);
 
     Mono<Void> deleteRunForProject(Tenant tenant, Project project);
 

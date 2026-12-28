@@ -351,6 +351,8 @@ type ExtraState = {
   taskActions: unknown[];
   /** Bodies received by `POST /datawarehouses/{id}/queries` (`queryDataWarehouse`). */
   queries: Array<{ sql?: string; limit?: number; page?: number }>;
+  /** Warehouses created after the tenant's Trino: `GET /datawarehouses` lists them before it. */
+  newerWarehouses: Array<Record<string, unknown>>;
   activities: Activity[];
   comments: Map<string, Array<Record<string, unknown>>>;
   /** Subscriptions, key `<type>:<id>` (one per resource: the fake's caller is unique). */
@@ -454,6 +456,7 @@ function seedExtra(now: Date = new Date('2026-09-24T14:32:00+02:00')): ExtraStat
     workspaceActions: [],
     taskActions: [],
     queries: [],
+    newerWarehouses: [],
     activities: [
       {
         id: 'act_0003',
@@ -533,6 +536,7 @@ export const fakeExtra = {
   workspaceActions: () => extra.workspaceActions,
   taskActions: () => extra.taskActions,
   queries: () => extra.queries,
+  newerWarehouses: () => extra.newerWarehouses,
   comments: (activityId: string) => extra.comments.get(activityId) ?? [],
   follows: () => extra.follows,
   sessions: () => extra.sessions,
@@ -967,7 +971,7 @@ const ROUTES: Route[] = [
     method: 'GET',
     pattern: /^\/datawarehouses$/,
     operationId: 'findDataWarehouses',
-    handle: (request) => ok('datawarehouse', pageOf(request, [WAREHOUSE])),
+    handle: (request) => ok('datawarehouse', pageOf(request, [...extra.newerWarehouses, WAREHOUSE])),
   },
   {
     method: 'GET',

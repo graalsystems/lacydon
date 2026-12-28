@@ -11,6 +11,7 @@ package graal.systems.system.domain;
  * #L%
  */
 
+import graal.systems.security.rbac.ReadableRows;
 import graal.systems.system.*;
 import graal.systems.system.adapter.*;
 import graal.systems.system.port.QuotaManagerInputPort;
@@ -33,12 +34,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.stereotype.Service;
-import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.nio.charset.StandardCharsets;
@@ -78,11 +77,8 @@ public class StreamManager implements StreamManagerInputPort {
 
     @Override
     public Mono<Page<Stream>> findStreams(Tenant tenant, Pageable pageable) {
-        return this.streamRepositoryAdapter.findStreams(tenant, pageable)
-                .flatMap(i -> Flux.fromIterable(i.getContent())
-                        .filterWhen(b -> this.rbacService.hasPermission(tenant, b, CommonActions.STREAM_READ))
-                        .collectList()
-                        .map(r -> new PageImpl<>(r, i.getPageable(), i.getTotalElements())));
+        return ReadableRows.ask(this.rbacService, tenant, CommonActions.STREAM, CommonActions.STREAM_READ)
+                .flatMap(readable -> this.streamRepositoryAdapter.findStreams(tenant, pageable, readable));
     }
 
     @Override

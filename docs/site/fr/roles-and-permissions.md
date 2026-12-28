@@ -46,6 +46,11 @@ sur soi-même pour un job ou un workflow, liste ce que vos rôles de projet perm
 sorte que les écrans le proposent. Le partage d'un seul job ou d'un seul workflow n'en fait pas
 partie : ce droit se cherche sur l'objet lui-même ou sur l'organisation.
 
+Les listes paginées des jobs, des workflows, des espaces de travail, des endpoints, des expériences, des
+entrepôts, des flux, des appareils, des enrôlements et des ponts contiennent ce que vous pouvez lire, du
+plus récent au plus ancien, et leur total ne compte que ces lignes : avec un rôle sur un seul job, ce job
+est sur la première page.
+
 Un rôle donné sur un seul job ou un seul workflow, avec le droit de le modifier, suffit pour
 l'enregistrer. Deux cas demandent plus : ajouter à un job un secret ou une connexion de données du projet
 prend `project/read`, et les étapes d'un workflow doivent être de celles que vous pouvez lancer vous-même

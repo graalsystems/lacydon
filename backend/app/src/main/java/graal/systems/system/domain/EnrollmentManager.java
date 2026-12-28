@@ -11,6 +11,7 @@ package graal.systems.system.domain;
  * #L%
  */
 
+import graal.systems.security.rbac.ReadableRows;
 import graal.systems.system.CryptoUtils;
 import graal.systems.system.Enrollment;
 import graal.systems.system.StandardErrorCodes;
@@ -49,10 +50,8 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
-import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.util.function.Tuple2;
 import reactor.util.function.Tuples;
@@ -122,11 +121,8 @@ public class EnrollmentManager implements EnrollmentManagerInputPort {
 
     @Override
     public Mono<Page<Enrollment>> findEnrollments(Tenant tenant, Pageable pageable) {
-        return this.enrollmentRepositoryAdapter.findAllEnrollments(tenant, pageable)
-                .flatMap(i -> Flux.fromIterable(i.getContent())
-                        .filterWhen(b -> this.rbacService.hasPermission(tenant, b, CommonActions.ENROLLMENT_READ))
-                        .collectList()
-                        .map(r -> new PageImpl<>(r, i.getPageable(), i.getTotalElements())));
+        return ReadableRows.ask(this.rbacService, tenant, CommonActions.ENROLLMENT, CommonActions.ENROLLMENT_READ)
+                .flatMap(readable -> this.enrollmentRepositoryAdapter.findAllEnrollments(tenant, pageable, readable));
     }
 
     @Override

@@ -129,6 +129,9 @@ class ExperimentManagerCreateTest {
         Mockito.verify(this.rbac).doIfAnyPermissions(ArgumentMatchers.any(), asked.capture(), ArgumentMatchers.<Mono<Object>>any());
         assertThat(asked.getValue()).extracting(Scope::getType, Scope::getId, Scope::getPermission)
                 .containsExactlyInAnyOrder(tuple("experiment", "exp-1", "/experiment/edit"), tuple("project", "prj-1", "/experiment/edit"));
+        // A run is not a resource: nothing is assigned on its id.
+        Mockito.verify(this.rbac, Mockito.never()).assignForCurrentUser(ArgumentMatchers.any(), ArgumentMatchers.any(),
+                ArgumentMatchers.any(), ArgumentMatchers.any());
     }
 
     @Test

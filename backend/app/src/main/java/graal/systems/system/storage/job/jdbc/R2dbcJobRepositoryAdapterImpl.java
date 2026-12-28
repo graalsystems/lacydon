@@ -11,6 +11,7 @@ package graal.systems.system.storage.job.jdbc;
  * #L%
  */
 
+import graal.systems.security.rbac.ReadableRows;
 import graal.systems.core.NothingWrittenException;
 import graal.systems.system.StandardErrorCodes;
 import tools.jackson.core.type.TypeReference;
@@ -26,7 +27,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.stereotype.Service;
@@ -127,8 +127,6 @@ public class R2dbcJobRepositoryAdapterImpl implements JobRepositoryAdapter {
         return job;
     };
 
-    public BiFunction<Row, RowMetadata, Long> totalMapper = (row, meta) -> row.get("total", Long.class);
-
     private final DatabaseClient databaseClient;
     @Getter
     private final ObjectMapper objectMapper;
@@ -173,39 +171,16 @@ public class R2dbcJobRepositoryAdapterImpl implements JobRepositoryAdapter {
     }
 
     @Override
-    public Mono<Page<Job>> findJobsWithUserScopeByProject(Tenant tenant, Project project, Optional<String> type, Pageable pageable) {
+    public Mono<Page<Job>> findJobsWithUserScopeByProject(Tenant tenant, Project project, Optional<String> type, Pageable pageable,
+                                                          ReadableRows readable) {
         // BOUND filters, never concatenated into the SQL (SQL injection found on 2026-10-06).
-        java.util.Map<String, Object> filters = new java.util.HashMap<>();
-        String resultsSql = "select * from s_system.job where tenant_id = :tenant_id and project_id = :project_id and scope = 'user'";
-        String countSql = "select count(*) as total from s_system.job where tenant_id = :tenant_id and project_id = :project_id and scope = 'user'";
-
+        java.util.Map<String, Object> values = new java.util.HashMap<>(java.util.Map.of("tenant_id", tenant.getId(), "project_id", project.getId()));
+        String from = "from s_system.job where tenant_id = :tenant_id and project_id = :project_id and scope = 'user'";
         if (type.isPresent()) {
-            resultsSql += " and options::json ->> 'type' = :f_type";
-            filters.put("f_type", type.get());
-            countSql += " and options::json ->> 'type' = :f_type";
+            from += " and options::json ->> 'type' = :f_type";
+            values.put("f_type", type.get());
         }
-        resultsSql += " order by created desc";
-        resultsSql += " limit :limit offset :offset";
-        return Mono.zip(
-                        this.databaseClient
-                                .sql(resultsSql)
-                                .bindValues(filters)
-                                .bind("tenant_id", tenant.getId())
-                                .bind("project_id", project.getId())
-                                .bind("limit", pageable.getPageSize())
-                                .bind("offset", pageable.getOffset())
-                                .map(this.jobMapper)
-                                .all()
-                                .collectList(),
-                        this.databaseClient
-                                .sql(countSql)
-                                .bindValues(filters)
-                                .bind("tenant_id", tenant.getId())
-                                .bind("project_id", project.getId())
-                                .map(this.totalMapper)
-                                .one()
-                )
-                .map(r -> new PageImpl<>(r.getT1(), pageable, r.getT2())); // TODO
+        return ReadablePages.read(this.databaseClient, from, values, readable, true, "created desc, id", pageable, this.jobMapper);
     }
 
     @Override
@@ -371,38 +346,15 @@ public class R2dbcJobRepositoryAdapterImpl implements JobRepositoryAdapter {
                 .all();
     }
 
-    public Mono<Page<Job>> findJobsWithUserScope(Tenant tenant, Optional<String> type, Pageable pageable) {
+    public Mono<Page<Job>> findJobsWithUserScope(Tenant tenant, Optional<String> type, Pageable pageable, ReadableRows readable) {
         // BOUND filters, never concatenated into the SQL (SQL injection found on 2026-10-06).
-        java.util.Map<String, Object> filters = new java.util.HashMap<>();
-        String resultsSql = "select * from s_system.job where tenant_id = :tenant_id and scope = 'user'";
-        String countSql = "select count(*) as total from s_system.job where tenant_id = :tenant_id and scope = 'user'";
-
+        java.util.Map<String, Object> values = new java.util.HashMap<>(java.util.Map.of("tenant_id", tenant.getId()));
+        String from = "from s_system.job where tenant_id = :tenant_id and scope = 'user'";
         if (type.isPresent()) {
-            resultsSql += " and options::json ->> 'type' = :f_type";
-            filters.put("f_type", type.get());
-            countSql += " and options::json ->> 'type' = :f_type";
+            from += " and options::json ->> 'type' = :f_type";
+            values.put("f_type", type.get());
         }
-        resultsSql += " order by created desc";
-        resultsSql += " limit :limit offset :offset";
-
-        return Mono.zip(
-                        this.databaseClient
-                                .sql(resultsSql)
-                                .bindValues(filters)
-                                .bind("tenant_id", tenant.getId())
-                                .bind("limit", pageable.getPageSize())
-                                .bind("offset", pageable.getOffset())
-                                .map(this.jobMapper)
-                                .all()
-                                .collectList(),
-                        this.databaseClient
-                                .sql(countSql)
-                                .bindValues(filters)
-                                .bind("tenant_id", tenant.getId())
-                                .map(this.totalMapper)
-                                .one()
-                )
-                .map(r -> new PageImpl<>(r.getT1(), pageable, r.getT2())); // TODO
+        return ReadablePages.read(this.databaseClient, from, values, readable, true, "created desc, id", pageable, this.jobMapper);
     }
 
     @Override

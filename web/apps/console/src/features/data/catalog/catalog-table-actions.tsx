@@ -24,8 +24,8 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { isStarting, sessionsQuery } from '@/features/sessions/session-api';
-import { warehousesQuery } from '../warehouses/warehouse-api';
-import { warehouseStatus } from '../warehouses/warehouse-model';
+import { everyWarehouseQuery } from '../warehouses/warehouse-api';
+import { tenantTrino } from '../warehouses/warehouse-model';
 import type { CatalogPath, ContractCatalogTable } from './catalog-api';
 import { GovernanceDialog } from './catalog-governance-view';
 import {
@@ -110,17 +110,11 @@ export function TableActions({
   );
 }
 
-/**
- * The tenant's `trino` warehouse (ADR 0029: it carries the WHOLE tenant): a running one first.
- * No Trino warehouse: the button stays visible, greyed out, and says why.
- */
+/** On the organization's Trino. Without one, the button stays visible, greyed out, and says why. */
 function QueryInEditor({ tenantId, names }: { tenantId: string; names: EngineNames }) {
   const { t } = useTranslation();
-  const warehouses = useQuery(warehousesQuery(tenantId, 0));
-  const trino = (warehouses.data?.items ?? []).filter(
-    (warehouse) => warehouse.options?.type === 'trino' && warehouse.id,
-  );
-  const target = trino.find((warehouse) => warehouseStatus(warehouse.status) === 'running') ?? trino[0];
+  const warehouses = useQuery(everyWarehouseQuery(tenantId));
+  const target = tenantTrino(warehouses.data?.items ?? []);
   // Short label in the header; the tooltip states the action in full.
   const label = (
     <>

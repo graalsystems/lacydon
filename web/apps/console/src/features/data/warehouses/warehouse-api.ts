@@ -2,6 +2,7 @@
 import {
   apiFetch,
   apiRequest,
+  fetchAllPages,
   toPage,
   type JsonPatchOperation,
   type NormalizedPage,
@@ -279,6 +280,7 @@ export const restartDataWarehouse = (warehouseId: string) =>
 export const warehouseKeys = {
   all: (tenant: string) => [tenant, 'datawarehouses'] as const,
   list: (tenant: string, page: number) => [tenant, 'datawarehouses', page] as const,
+  every: (tenant: string) => [tenant, 'datawarehouses', 'every'] as const,
   warehouse: (tenant: string, warehouseId: string) => [tenant, 'datawarehouse', warehouseId] as const,
   tables: (tenant: string, warehouseId: string) => [tenant, 'datawarehouse', warehouseId, 'tables'] as const,
   changes: (tenant: string, warehouseId: string, page: number) =>
@@ -293,6 +295,21 @@ export const warehousesQuery = (tenant: string, page: number) =>
     queryKey: warehouseKeys.list(tenant, page),
     queryFn: ({ signal }) => listDataWarehouses({ page, size: WAREHOUSES_PAGE_SIZE }, signal),
     placeholderData: keepPreviousData,
+  });
+
+/** All the pages, to look for one warehouse: the list is newest first, and the organization's engine is among the oldest. */
+export const everyWarehouseQuery = (tenant: string) =>
+  queryOptions({
+    queryKey: warehouseKeys.every(tenant),
+    queryFn: ({ signal }) =>
+      fetchAllPages((page) =>
+        apiFetch<SpringPage<ContractDataWarehouse>>({
+          url: '/datawarehouses',
+          method: 'GET',
+          params: { page, size: 100 },
+          signal,
+        }),
+      ),
   });
 
 export const warehouseQuery = (tenant: string, warehouseId: string) =>

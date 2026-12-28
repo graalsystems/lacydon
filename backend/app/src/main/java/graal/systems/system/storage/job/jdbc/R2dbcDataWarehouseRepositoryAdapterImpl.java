@@ -11,6 +11,8 @@ package graal.systems.system.storage.job.jdbc;
  * #L%
  */
 
+import java.util.Map;
+import graal.systems.security.rbac.ReadableRows;
 import graal.systems.core.NothingWrittenException;
 import graal.systems.system.StandardErrorCodes;
 import tools.jackson.core.type.TypeReference;
@@ -25,7 +27,6 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.stereotype.Service;
@@ -72,8 +73,6 @@ public class R2dbcDataWarehouseRepositoryAdapterImpl implements DataWarehouseRep
         }));
         return dataWarehouse;
     };
-
-    public BiFunction<Row, RowMetadata, Long> totalMapper = (row, meta) -> row.get("total", Long.class);
 
     @Override
     public Mono<DataWarehouse> updateDataWarehouse(Tenant tenant, DataWarehouse dataWarehouse) {
@@ -192,25 +191,9 @@ public class R2dbcDataWarehouseRepositoryAdapterImpl implements DataWarehouseRep
 
     @Transactional(readOnly = true)
     @Override
-    public Mono<Page<DataWarehouse>> findDataWarehouses(Tenant tenant, Pageable pageable) {
-        String resultsSql = "select * from s_system.datawarehouse where tenant_id = :tenant_id limit :limit offset :offset";
-        String countSql = "select count(*) as total from s_system.datawarehouse where tenant_id = :tenant_id";
-        return Mono.zip(
-                        this.databaseClient
-                                .sql(resultsSql)
-                                .bind("tenant_id", tenant.getId())
-                                .bind("limit", pageable.getPageSize())
-                                .bind("offset", pageable.getOffset())
-                                .map(this.dataWarehouseMapper)
-                                .all()
-                                .collectList(),
-                        this.databaseClient
-                                .sql(countSql)
-                                .bind("tenant_id", tenant.getId())
-                                .map(this.totalMapper)
-                                .one()
-                )
-                .map(r -> new PageImpl<>(r.getT1(), pageable, r.getT2())); // TODO
+    public Mono<Page<DataWarehouse>> findDataWarehouses(Tenant tenant, Pageable pageable, ReadableRows readable) {
+        return ReadablePages.read(this.databaseClient, "from s_system.datawarehouse where tenant_id = :tenant_id",
+                Map.of("tenant_id", tenant.getId()), readable, false, "created desc, id", pageable, this.dataWarehouseMapper);
     }
 
     @Override

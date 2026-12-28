@@ -11,6 +11,7 @@ package graal.systems.system.domain;
  * #L%
  */
 
+import graal.systems.security.rbac.ReadableRows;
 import graal.systems.system.Bridge;
 import graal.systems.system.StandardErrorCodes;
 import graal.systems.system.adapter.BridgeRepositoryAdapter;
@@ -32,12 +33,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.stereotype.Service;
-import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.time.Instant;
@@ -158,13 +157,10 @@ public class BridgeManager implements BridgeManagerInputPort {
 
     @Override
     public Mono<Page<Bridge>> findBridges(Tenant tenant, Pageable pageable) {
-        return this.bridgeRepositoryAdapter.findAllBridges(tenant, pageable)
-                .flatMap(i -> Flux.fromIterable(i.getContent())
-                        .filterWhen(b -> this.rbacService.hasPermission(tenant, b, CommonActions.BRIDGE_READ))
-                        // a configuration saved before the fix (rendering, token included) is never read back
-                        .map(BridgeManager::withoutRenderedConfiguration)
-                        .collectList()
-                        .map(r -> new PageImpl<>(r, i.getPageable(), i.getTotalElements())));
+        return ReadableRows.ask(this.rbacService, tenant, CommonActions.BRIDGE, CommonActions.BRIDGE_READ)
+                .flatMap(readable -> this.bridgeRepositoryAdapter.findAllBridges(tenant, pageable, readable))
+                // a configuration saved before the fix (rendering, token included) is never read back
+                .map(page -> page.map(BridgeManager::withoutRenderedConfiguration));
     }
 
     @Override

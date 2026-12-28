@@ -16,12 +16,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.webflux.error.DefaultErrorAttributes;
 import org.springframework.boot.autoconfigure.web.WebProperties;
 import org.springframework.context.support.GenericApplicationContext;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.http.codec.ServerCodecConfigurer;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.web.reactive.function.server.HandlerStrategies;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.time.Duration;
@@ -39,8 +39,13 @@ class SqlEndpointDescriptionRouteTest {
             Duration.ofHours(1), Duration.ofMinutes(5), Duration.ofSeconds(30), 30);
 
     private static WebTestClient client(boolean serving, List<DataWarehouse> usable) {
+        return client(serving, usable, Mono.empty());
+    }
+
+    private static WebTestClient client(boolean serving, List<DataWarehouse> usable, Mono<DataWarehouse> running) {
         DataWarehouseManagerInputPort warehouses = mock(DataWarehouseManagerInputPort.class);
-        when(warehouses.findDataWarehouses(any(), any())).thenReturn(Mono.just(new PageImpl<>(usable)));
+        when(warehouses.findTenantEngines(any())).thenReturn(Flux.fromIterable(usable));
+        when(warehouses.findTenantTrino(any())).thenReturn(running);
         TenantWebArgumentResolver tenants = mock(TenantWebArgumentResolver.class);
         when(tenants.getTenant(any())).thenReturn(Mono.just(graal.systems.system.lake.LakeEngineFixture.tenant("1")));
         SqlEndpointRelay relay = serving ? mock(SqlEndpointRelay.class) : null;
@@ -79,6 +84,17 @@ class SqlEndpointDescriptionRouteTest {
                 .expectBody().json("{\"host\":\"sql.example.org\",\"port\":443,\"catalog\":\"iceberg\",\"user_name\":\"graal\"}",
                         org.springframework.test.json.JsonCompareMode.STRICT);
         client(true, List.of(trino(false))).get().uri("/api/v1/me/sql-endpoint").exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$.restart_required").isEqualTo(true);
+    }
+
+    @Test
+    @DisplayName("several engines: what is said is about the one that answers the tool, or the oldest when the cluster does not say which")
+    void severalEngines() {
+        DataWarehouse oldest = trino(false);
+        DataWarehouse running = trino(true);
+        client(true, List.of(oldest, running), Mono.just(running)).get().uri("/api/v1/me/sql-endpoint").exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$.restart_required").doesNotExist();
+        client(true, List.of(oldest, running), Mono.never()).get().uri("/api/v1/me/sql-endpoint").exchange().expectStatus().isOk()
                 .expectBody().jsonPath("$.restart_required").isEqualTo(true);
     }
 

@@ -11,6 +11,7 @@ package graal.systems.system.domain;
  * #L%
  */
 
+import graal.systems.security.rbac.ReadableRows;
 import graal.systems.core.Blob;
 import graal.systems.core.reactive.Blocking;
 import graal.systems.core.InternalException;
@@ -42,7 +43,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.core.io.buffer.DataBufferUtils;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
@@ -242,11 +242,8 @@ public class DeviceManager implements DeviceManagerInputPort {
 
     @Override
     public Mono<Page<Device>> findDevices(Tenant tenant, Pageable pageable, Boolean online) {
-        return this.deviceRepositoryAdapter.findAllDevices(tenant, pageable, online)
-                .flatMap(i -> Flux.fromIterable(i.getContent())
-                        .filterWhen(b -> this.rbacService.hasPermission(tenant, b, CommonActions.DEVICE_READ))
-                        .collectList()
-                        .map(r -> new PageImpl<>(r, i.getPageable(), i.getTotalElements())));
+        return ReadableRows.ask(this.rbacService, tenant, CommonActions.DEVICE, CommonActions.DEVICE_READ)
+                .flatMap(readable -> this.deviceRepositoryAdapter.findAllDevices(tenant, pageable, online, readable));
     }
 
     @Override

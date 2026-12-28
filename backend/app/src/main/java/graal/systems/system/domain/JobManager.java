@@ -11,6 +11,7 @@ package graal.systems.system.domain;
  * #L%
  */
 
+import graal.systems.security.rbac.ReadableRows;
 import graal.systems.core.lowcode.LowCodeLanguages;
 import graal.systems.security.rbac.AbstractRbacService;
 import graal.systems.system.*;
@@ -41,7 +42,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.util.Pair;
 import org.springframework.security.core.Authentication;
@@ -813,28 +813,14 @@ public class JobManager implements JobManagerInputPort {
     @Transactional(readOnly = true)
     @Override
     public Mono<Page<Job>> findJobs(Tenant tenant, Optional<String> type, Pageable pageRequest) {
-        return this.jobRepositoryAdapter.findJobsWithUserScope(tenant, type, pageRequest)
-                .flatMap(i -> Flux.fromIterable(i.getContent())
-                        .filterWhen(r -> this.rbacService.hasAnyPermissions(tenant,
-                                List.of(
-                                        Scope.of(CommonActions.JOB, r.getId(), CommonActions.JOB_READ),
-                                        Scope.of(CommonActions.PROJECT, r.getProjectId(), CommonActions.JOB_READ)
-                                )))
-                        .collectList()
-                        .map(r -> new PageImpl<>(r, i.getPageable(), i.getTotalElements())));
+        return ReadableRows.ask(this.rbacService, tenant, CommonActions.JOB, CommonActions.JOB_READ, CommonActions.JOB_READ)
+                .flatMap(readable -> this.jobRepositoryAdapter.findJobsWithUserScope(tenant, type, pageRequest, readable));
     }
 
     @Override
     public Mono<Page<Job>> findJobsByProject(Tenant tenant, Project project, Optional<String> type, Pageable pageRequest) {
-        return this.jobRepositoryAdapter.findJobsWithUserScopeByProject(tenant, project, type, pageRequest)
-                .flatMap(i -> Flux.fromIterable(i.getContent())
-                        .filterWhen(r -> this.rbacService.hasAnyPermissions(tenant,
-                                List.of(
-                                        Scope.of(CommonActions.JOB, r.getId(), CommonActions.JOB_READ),
-                                        Scope.of(CommonActions.PROJECT, r.getProjectId(), CommonActions.JOB_READ)
-                                )))
-                        .collectList()
-                        .map(r -> new PageImpl<>(r, i.getPageable(), i.getTotalElements())));
+        return ReadableRows.ask(this.rbacService, tenant, CommonActions.JOB, CommonActions.JOB_READ, CommonActions.JOB_READ)
+                .flatMap(readable -> this.jobRepositoryAdapter.findJobsWithUserScopeByProject(tenant, project, type, pageRequest, readable));
     }
 
     @Transactional(readOnly = true)

@@ -11,6 +11,7 @@ package graal.systems.system.domain;
  * #L%
  */
 
+import graal.systems.security.rbac.ReadableRows;
 import java.util.function.Function;
 import graal.systems.core.extension.DatabaseKind;
 import graal.systems.core.catalog.TableEngine;
@@ -300,11 +301,18 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
 
     @Override
     public Mono<Page<DataWarehouse>> findDataWarehouses(Tenant tenant, Pageable pageable) {
-        return this.dataWarehouseRepositoryAdapter.findDataWarehouses(tenant, pageable)
-                .flatMap(i -> Flux.fromIterable(i.getContent())
-                        .filterWhen(b -> this.rbacService.hasPermission(tenant, b, CommonActions.DATAWAREHOUSE_READ))
-                        .collectList()
-                        .map(r -> new PageImpl<>(r, i.getPageable(), i.getTotalElements())));
+        return ReadableRows.ask(this.rbacService, tenant, CommonActions.DATAWAREHOUSE, CommonActions.DATAWAREHOUSE_READ)
+                .flatMap(readable -> this.dataWarehouseRepositoryAdapter.findDataWarehouses(tenant, pageable, readable));
+    }
+
+    @Override
+    public Flux<DataWarehouse> findTenantEngines(Tenant tenant) {
+        // Every page: the newest warehouses come first, and the engine is among the oldest.
+        return findDataWarehouses(tenant, org.springframework.data.domain.PageRequest.of(0, 200))
+                .expand(page -> page.hasNext() ? findDataWarehouses(tenant, page.nextPageable()) : Mono.empty())
+                .flatMapIterable(Page::getContent)
+                .collectList()
+                .flatMapIterable(DataWarehouseEngines::tenantTrinoCandidates);
     }
 
     /**
@@ -315,8 +323,7 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
      */
     @Override
     public Mono<DataWarehouse> findTenantTrino(Tenant tenant) {
-        return findDataWarehouses(tenant, org.springframework.data.domain.PageRequest.of(0, 200))
-                .flatMapMany(page -> Flux.fromIterable(DataWarehouseEngines.tenantTrinoCandidates(page.getContent())))
+        return findTenantEngines(tenant)
                 .concatMap(candidate -> withStatus(tenant, candidate).onErrorResume(e -> Mono.empty()))
                 .filter(candidate -> "running".equals(candidate.getStatus()))
                 .next();

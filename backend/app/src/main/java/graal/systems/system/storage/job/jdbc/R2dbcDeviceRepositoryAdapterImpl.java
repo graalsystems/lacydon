@@ -11,6 +11,9 @@ package graal.systems.system.storage.job.jdbc;
  * #L%
  */
 
+import java.util.HashMap;
+import java.util.Map;
+import graal.systems.security.rbac.ReadableRows;
 import graal.systems.core.NothingWrittenException;
 import graal.systems.system.StandardErrorCodes;
 import tools.jackson.core.type.TypeReference;
@@ -28,7 +31,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.bouncycastle.util.encoders.Base64;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.stereotype.Service;
@@ -250,29 +252,16 @@ public class R2dbcDeviceRepositoryAdapterImpl implements DeviceRepositoryAdapter
 
     @Transactional(readOnly = true)
     @Override
-    public Mono<Page<Device>> findAllDevices(Tenant tenant, Pageable pageable) {
-        return findAllDevices(tenant, pageable, null);
-    }
-
-    @Transactional(readOnly = true)
-    @Override
-    public Mono<Page<Device>> findAllDevices(Tenant tenant, Pageable pageable, Boolean online) {
-        // online: a bound boolean, never concatenated; absent, the previous query.
-        String sql = "select * from s_system.device where tenant_id = :tenant_id"
-                + (online == null ? "" : " and online = :online")
-                + " limit :limit offset :offset";
-        DatabaseClient.GenericExecuteSpec spec = this.databaseClient.sql(sql);
+    public Mono<Page<Device>> findAllDevices(Tenant tenant, Pageable pageable, Boolean online, ReadableRows readable) {
+        // online: a bound boolean, never concatenated; absent, every device.
+        Map<String, Object> values = new HashMap<>(Map.of("tenant_id", tenant.getId()));
+        String from = "from s_system.device where tenant_id = :tenant_id";
         if (online != null) {
-            spec = spec.bind("online", online);
+            from += " and online = :online";
+            values.put("online", online);
         }
-        return spec
-                .bind("tenant_id", tenant.getId())
-                .bind("limit", pageable.getPageSize())
-                .bind("offset", pageable.getOffset())
-                .map(this.deviceMapper)
-                .all()
-                .collectList()
-                .map(r -> new PageImpl<>(r, pageable, 0)); // TODO
+        return ReadablePages.read(this.databaseClient, from, values, readable, false, "created desc, id", pageable,
+                this.deviceMapper);
     }
 
     @Transactional(readOnly = true)

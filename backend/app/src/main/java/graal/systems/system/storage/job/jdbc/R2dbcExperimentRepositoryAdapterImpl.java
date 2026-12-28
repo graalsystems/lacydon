@@ -11,6 +11,7 @@ package graal.systems.system.storage.job.jdbc;
  * #L%
  */
 
+import graal.systems.security.rbac.ReadableRows;
 import graal.systems.core.NothingWrittenException;
 import graal.systems.system.StandardErrorCodes;
 import tools.jackson.core.type.TypeReference;
@@ -188,37 +189,17 @@ public class R2dbcExperimentRepositoryAdapterImpl implements ExperimentRepositor
 
     @Transactional(readOnly = true)
     @Override
-    public Mono<Page<Experiment>> findExperiments(Tenant tenant, Project project, Pageable pageable, Optional<String> name) {
+    public Mono<Page<Experiment>> findExperiments(Tenant tenant, Project project, Pageable pageable, Optional<String> name,
+                                                  ReadableRows readable) {
         // BOUND filters, never concatenated into the SQL (SQL injection found on 2026-10-06).
-        java.util.Map<String, Object> filters = new java.util.HashMap<>();
-        String resultsSql = "select * from s_system.experiment where tenant_id = :tenant_id and project_id = :project_id";
-        String countSql = "select count(*) as total from s_system.experiment where tenant_id = :tenant_id and project_id = :project_id";
+        java.util.Map<String, Object> values = new java.util.HashMap<>(java.util.Map.of("tenant_id", tenant.getId(), "project_id", project.getId()));
+        String from = "from s_system.experiment where tenant_id = :tenant_id and project_id = :project_id";
         if (name.isPresent()) {
-            resultsSql += " and name = :f_name";
-            filters.put("f_name", name.get());
-            countSql += " and name = :f_name";
+            from += " and name = :f_name";
+            values.put("f_name", name.get());
         }
-        resultsSql += " limit :limit offset :offset";
-        return Mono.zip(
-                        this.databaseClient
-                                .sql(resultsSql)
-                                .bindValues(filters)
-                                .bind("tenant_id", tenant.getId())
-                                .bind("project_id", project.getId())
-                                .bind("limit", pageable.getPageSize())
-                                .bind("offset", pageable.getOffset())
-                                .map(this.experimentMapper)
-                                .all()
-                                .collectList(),
-                        this.databaseClient
-                                .sql(countSql)
-                                .bindValues(filters)
-                                .bind("tenant_id", tenant.getId())
-                                .bind("project_id", project.getId())
-                                .map(this.totalMapper)
-                                .one()
-                )
-                .map(r -> new PageImpl<>(r.getT1(), pageable, r.getT2()));
+        return ReadablePages.read(this.databaseClient, from, values, readable, true, "created desc, id", pageable,
+                this.experimentMapper);
     }
 
     @Override
@@ -382,7 +363,7 @@ public class R2dbcExperimentRepositoryAdapterImpl implements ExperimentRepositor
 
     @Override
     public Mono<Page<ExperimentRun>> findRunsForExperiment(Tenant tenant, Project project, Experiment experiment, Pageable pageable) {
-        String resultsSql = "select * from s_system.experiment_run where tenant_id = :tenant_id and project_id = :project_id and experiment_id = :experiment_id limit :limit offset :offset";
+        String resultsSql = "select * from s_system.experiment_run where tenant_id = :tenant_id and project_id = :project_id and experiment_id = :experiment_id order by start desc, id limit :limit offset :offset";
         String countSql = "select count(*) as total from s_system.experiment_run where tenant_id = :tenant_id and project_id = :project_id and experiment_id = :experiment_id";
         return Mono.zip(
                         this.databaseClient

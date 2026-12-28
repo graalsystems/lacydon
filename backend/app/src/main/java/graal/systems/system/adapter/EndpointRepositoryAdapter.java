@@ -11,6 +11,7 @@ package graal.systems.system.adapter;
  * #L%
  */
 
+import graal.systems.security.rbac.ReadableRows;
 import graal.systems.system.Endpoint;
 import graal.systems.system.Project;
 import graal.systems.core.Tenant;
@@ -21,7 +22,7 @@ import reactor.core.publisher.Mono;
 
 public interface EndpointRepositoryAdapter {
 
-    Mono<Page<Endpoint>> findEndpoints(Tenant tenant, Project project, Pageable pageable);
+    Mono<Page<Endpoint>> findEndpoints(Tenant tenant, Project project, Pageable pageable, ReadableRows readable);
 
     Mono<Endpoint> findEndpointById(Tenant tenant, Project project, String id);
 

@@ -11,6 +11,7 @@ package graal.systems.system.storage.job.jdbc;
  * #L%
  */
 
+import graal.systems.security.rbac.ReadableRows;
 import org.springframework.test.context.ActiveProfiles;
 import com.ninja_squad.dbsetup.DbSetup;
 import com.ninja_squad.dbsetup.DbSetupTracker;
@@ -81,13 +82,13 @@ public class R2dbcWorkspaceRepositoryAdapterImplIntegrationTests {
         Workspace workspace3 = this.workspaceRepositoryAdapter.createWorkspace(tenant, getWorkspace()).block();
 
         // When
-        Page<Workspace> result = this.workspaceRepositoryAdapter.findWorkspaces(tenant, PageRequest.of(0, 2)).block();
+        Page<Workspace> result = this.workspaceRepositoryAdapter.findWorkspaces(tenant, PageRequest.of(0, 2), ReadableRows.ALL).block();
 
         // Then
         assertThat(result.getTotalElements()).isEqualTo(3);
         assertThat(result.getTotalPages()).isEqualTo(2);
         assertThat(result.getSize()).isEqualTo(2);
-        assertThat(result.getContent()).containsExactly(workspace1, workspace2);
+        assertThat(result.getContent()).containsExactly(workspace3, workspace2);
     }
 
     @Test

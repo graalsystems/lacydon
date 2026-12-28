@@ -11,6 +11,7 @@ package graal.systems.system.domain;
  * #L%
  */
 
+import graal.systems.security.rbac.ReadableRows;
 import graal.systems.core.AuthenticationType;
 import graal.systems.core.InternalAuthentication;
 import graal.systems.core.Metadata;
@@ -42,12 +43,10 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.stereotype.Service;
-import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import tools.jackson.databind.JsonNode;
 
@@ -107,15 +106,10 @@ public class EndpointManager implements EndpointManagerInputPort {
 
     @Override
     public Mono<Page<Endpoint>> findEndpoints(Tenant tenant, Project project, Pageable pageable) {
-        return this.endpointRepositoryAdapter.findEndpoints(tenant, project, pageable)
-                .flatMap(i -> Flux.fromIterable(i.getContent())
-                        .filterWhen(b -> this.rbacService.hasAnyPermissions(tenant, readScopes(project, b.getId())))
-                        .map(e -> {
-                            setPublicUrl(project, e);
-                            return e;
-                        })
-                        .collectList()
-                        .map(r -> new PageImpl<>(r, i.getPageable(), i.getTotalElements())));
+        return ReadableRows.ask(this.rbacService, tenant, CommonActions.ENDPOINT, CommonActions.ENDPOINT_READ,
+                        CommonActions.ENDPOINT_READ)
+                .flatMap(readable -> this.endpointRepositoryAdapter.findEndpoints(tenant, project, pageable, readable))
+                .doOnNext(page -> page.getContent().forEach(e -> setPublicUrl(project, e)));
     }
 
     /** The row, under the read permission, without querying the cluster. */

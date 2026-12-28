@@ -11,6 +11,7 @@ package graal.systems.system.domain;
  * #L%
  */
 
+import graal.systems.security.rbac.ReadableRows;
 import graal.systems.system.*;
 import graal.systems.system.StandardErrorCodes;
 import graal.systems.system.adapter.*;
@@ -29,7 +30,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.security.core.context.SecurityContext;
@@ -104,11 +104,8 @@ public class WorkflowManager implements WorkflowManagerInputPort {
 
     @Override
     public Mono<Page<Workflow>> findWorkflows(Tenant tenant, Pageable pageable) {
-        return this.workflowRepositoryAdapter.findWorkflows(tenant, pageable)
-                .flatMap(i -> Flux.fromIterable(i.getContent())
-                        .filterWhen(b -> this.rbacService.hasAnyPermissions(tenant, readScopes(b)))
-                        .collectList()
-                        .map(r -> new PageImpl<>(r, i.getPageable(), i.getTotalElements())));
+        return readableWorkflows(tenant)
+                .flatMap(readable -> this.workflowRepositoryAdapter.findWorkflows(tenant, pageable, readable));
     }
 
     @Override
@@ -123,6 +120,12 @@ public class WorkflowManager implements WorkflowManagerInputPort {
     public Flux<Workflow> findWorkflowsByIds(Tenant tenant, List<String> ids) {
         return this.workflowRepositoryAdapter.findWorkflowsByIds(tenant, ids)
                 .filterWhen(i -> this.rbacService.hasAnyPermissions(tenant, readScopes(i)));
+    }
+
+    /** The same rule as {@link #readScopes}, asked once for a list. */
+    private Mono<ReadableRows> readableWorkflows(Tenant tenant) {
+        return ReadableRows.ask(this.rbacService, tenant, CommonActions.WORKFLOW, CommonActions.WORKFLOW_READ,
+                CommonActions.WORKFLOW_READ);
     }
 
     /** {@code /workflow/read} on the workflow or on its project (a workflow without a project: the workflow only). */
@@ -325,15 +328,8 @@ public class WorkflowManager implements WorkflowManagerInputPort {
 
     @Override
     public Mono<Page<Workflow>> findWorkflowsByProject(Tenant tenant, Project project, Pageable pageRequest) {
-        return this.workflowRepositoryAdapter.findWorkflowsByProject(tenant, project, pageRequest)
-                .flatMap(i -> Flux.fromIterable(i.getContent())
-                        .filterWhen(r -> this.rbacService.hasAnyPermissions(tenant,
-                                List.of(
-                                        Scope.of(CommonActions.WORKFLOW, r.getId(), CommonActions.WORKFLOW_READ),
-                                        Scope.of(CommonActions.PROJECT, r.getProjectId(), CommonActions.WORKFLOW_READ)
-                                )))
-                        .collectList()
-                        .map(r -> new PageImpl<>(r, i.getPageable(), i.getTotalElements())));
+        return readableWorkflows(tenant)
+                .flatMap(readable -> this.workflowRepositoryAdapter.findWorkflowsByProject(tenant, project, pageRequest, readable));
     }
 
     @Override

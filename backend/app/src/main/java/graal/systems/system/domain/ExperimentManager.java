@@ -11,6 +11,7 @@ package graal.systems.system.domain;
  * #L%
  */
 
+import graal.systems.security.rbac.ReadableRows;
 import graal.systems.system.*;
 import graal.systems.system.adapter.ActivityRepositoryAdapter;
 import graal.systems.system.adapter.ExperimentRepositoryAdapter;
@@ -55,15 +56,9 @@ public class ExperimentManager implements ExperimentManagerInputPort {
 
     @Override
     public Mono<Page<Experiment>> findExperiments(Tenant tenant, Project project, Pageable pageable, Optional<String> name) {
-        return this.experimentRepositoryAdapter.findExperiments(tenant, project, pageable, name)
-                .flatMap(i -> Flux.fromIterable(i.getContent())
-                        .filterWhen(b -> this.rbacService.hasAnyPermissions(tenant,
-                                List.of(
-                                        Scope.of(CommonActions.EXPERIMENT, b.getId(), CommonActions.EXPERIMENT_READ),
-                                        Scope.of(CommonActions.PROJECT, project.getId(), CommonActions.EXPERIMENT_READ)
-                                )))
-                        .collectList()
-                        .map(r -> new PageImpl<>(r, i.getPageable(), i.getTotalElements())));
+        return ReadableRows.ask(this.rbacService, tenant, CommonActions.EXPERIMENT, CommonActions.EXPERIMENT_READ,
+                        CommonActions.EXPERIMENT_READ)
+                .flatMap(readable -> this.experimentRepositoryAdapter.findExperiments(tenant, project, pageable, name, readable));
     }
 
 
@@ -244,7 +239,6 @@ public class ExperimentManager implements ExperimentManagerInputPort {
                             }
                             return Mono.error(StandardErrorCodes.QUOTA_EXCEEDED.wrapAsException("experiment runs", b.getT2(), b.getT3(), b.getT4()));
                         })
-                        .flatMap(p -> this.rbacService.assignForCurrentUser(tenant, CommonRoles.EXPERIMENT_OWNER, CommonActions.EXPERIMENT, p.getId()).thenReturn(p))
         );
     }
 
@@ -279,15 +273,16 @@ public class ExperimentManager implements ExperimentManagerInputPort {
 
     @Override
     public Mono<Page<ExperimentRun>> findRunsForExperiment(Tenant tenant, Project project, Experiment experiment, Pageable pageable) {
-        return this.experimentRepositoryAdapter.findRunsForExperiment(tenant, project, experiment, pageable)
-                .flatMap(i -> Flux.fromIterable(i.getContent())
-                        .filterWhen(b -> this.rbacService.hasAnyPermissions(tenant,
-                                List.of(
-                                        Scope.of(CommonActions.EXPERIMENT, b.getId(), CommonActions.EXPERIMENT_READ),
-                                        Scope.of(CommonActions.PROJECT, project.getId(), CommonActions.EXPERIMENT_READ)
-                                )))
-                        .collectList()
-                        .map(r -> new PageImpl<>(r, i.getPageable(), i.getTotalElements())));
+        // The runs are those of one experiment: the right on it, or on its project, opens all of them.
+        return this.rbacService.hasAnyPermissions(tenant,
+                        List.of(
+                                Scope.of(CommonActions.EXPERIMENT, experiment.getId(), CommonActions.EXPERIMENT_READ),
+                                Scope.of(CommonActions.PROJECT, project.getId(), CommonActions.EXPERIMENT_READ)
+                        ))
+                .defaultIfEmpty(false)
+                .flatMap(may -> may
+                        ? this.experimentRepositoryAdapter.findRunsForExperiment(tenant, project, experiment, pageable)
+                        : Mono.just(new PageImpl<>(List.of(), pageable, 0)));
     }
 
     @Override

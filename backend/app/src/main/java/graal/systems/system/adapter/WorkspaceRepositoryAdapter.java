@@ -11,6 +11,7 @@ package graal.systems.system.adapter;
  * #L%
  */
 
+import graal.systems.security.rbac.ReadableRows;
 import graal.systems.system.Workspace;
 import graal.systems.core.Tenant;
 import org.springframework.data.domain.Page;
@@ -22,7 +23,7 @@ import java.time.Instant;
 
 public interface WorkspaceRepositoryAdapter {
 
-    Mono<Page<Workspace>> findWorkspaces(Tenant tenant, Pageable pageable);
+    Mono<Page<Workspace>> findWorkspaces(Tenant tenant, Pageable pageable, ReadableRows readable);
 
     Mono<Workspace> findWorkspaceById(Tenant tenant, String id);
 

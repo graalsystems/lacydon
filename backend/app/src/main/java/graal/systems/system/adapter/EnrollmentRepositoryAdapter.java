@@ -11,6 +11,7 @@ package graal.systems.system.adapter;
  * #L%
  */
 
+import graal.systems.security.rbac.ReadableRows;
 import graal.systems.system.Enrollment;
 import graal.systems.core.Tenant;
 import org.springframework.data.domain.Page;
@@ -22,7 +23,7 @@ public interface EnrollmentRepositoryAdapter {
 
     Flux<Enrollment> findAllEnrollments(Tenant tenant);
 
-    Mono<Page<Enrollment>> findAllEnrollments(Tenant tenant, Pageable pageable);
+    Mono<Page<Enrollment>> findAllEnrollments(Tenant tenant, Pageable pageable, ReadableRows readable);
 
     Mono<Enrollment> findEnrollmentById(Tenant tenant, String id);
 

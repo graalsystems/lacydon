@@ -11,6 +11,7 @@ package graal.systems.system.adapter;
  * #L%
  */
 
+import graal.systems.security.rbac.ReadableRows;
 import graal.systems.system.*;
 import graal.systems.core.Tenant;
 import org.springframework.data.domain.Page;
@@ -22,7 +23,8 @@ import java.util.Optional;
 
 public interface ExperimentRepositoryAdapter {
 
-    Mono<Page<Experiment>> findExperiments(Tenant tenant, Project project, Pageable pageable, Optional<String> name);
+    Mono<Page<Experiment>> findExperiments(Tenant tenant, Project project, Pageable pageable, Optional<String> name,
+                                           ReadableRows readable);
 
     Mono<Experiment> findExperimentById(Tenant tenant, Project project, String id);
 

@@ -11,6 +11,8 @@ package graal.systems.system.storage.job.jdbc;
  * #L%
  */
 
+import java.util.Map;
+import graal.systems.security.rbac.ReadableRows;
 import graal.systems.core.NothingWrittenException;
 import graal.systems.system.StandardErrorCodes;
 import tools.jackson.core.type.TypeReference;
@@ -26,7 +28,6 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.stereotype.Service;
@@ -71,10 +72,6 @@ public class R2dbcEndpointRepositoryAdapterImpl implements EndpointRepositoryAda
         endpoint.setUri(JsonUtils.parseJson(getObjectMapper(), row.get("uri", String.class), new TypeReference<>() {
         }));
         return endpoint;
-    };
-
-    public BiFunction<Row, RowMetadata, Long> totalMapper = (row, meta) -> {
-        return row.get("total", Long.class);
     };
 
     @Override
@@ -194,27 +191,10 @@ public class R2dbcEndpointRepositoryAdapterImpl implements EndpointRepositoryAda
 
     @Transactional(readOnly = true)
     @Override
-    public Mono<Page<Endpoint>> findEndpoints(Tenant tenant, Project project, Pageable pageable) {
-        String resultsSql = "select * from s_system.endpoint where tenant_id = :tenant_id and project_id = :project_id limit :limit offset :offset";
-        String countSql = "select count(*) as total from s_system.endpoint where tenant_id = :tenant_id and project_id = :project_id";
-        return Mono.zip(
-                        this.databaseClient
-                                .sql(resultsSql)
-                                .bind("tenant_id", tenant.getId())
-                                .bind("project_id", project.getId())
-                                .bind("limit", pageable.getPageSize())
-                                .bind("offset", pageable.getOffset())
-                                .map(this.endpointMapper)
-                                .all()
-                                .collectList(),
-                        this.databaseClient
-                                .sql(countSql)
-                                .bind("tenant_id", tenant.getId())
-                                .bind("project_id", project.getId())
-                                .map(this.totalMapper)
-                                .one()
-                )
-                .map(r -> new PageImpl<>(r.getT1(), pageable, r.getT2())); // TODO
+    public Mono<Page<Endpoint>> findEndpoints(Tenant tenant, Project project, Pageable pageable, ReadableRows readable) {
+        return ReadablePages.read(this.databaseClient, "from s_system.endpoint where tenant_id = :tenant_id and project_id = :project_id",
+                Map.of("tenant_id", tenant.getId(), "project_id", project.getId()), readable, true, "created desc, id", pageable,
+                this.endpointMapper);
     }
 
     @Override

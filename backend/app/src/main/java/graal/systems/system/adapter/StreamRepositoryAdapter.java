@@ -11,6 +11,7 @@ package graal.systems.system.adapter;
  * #L%
  */
 
+import graal.systems.security.rbac.ReadableRows;
 import graal.systems.system.Stream;
 import graal.systems.core.Tenant;
 import org.springframework.data.domain.Page;
@@ -20,7 +21,7 @@ import reactor.core.publisher.Mono;
 
 public interface StreamRepositoryAdapter {
 
-    Mono<Page<Stream>> findStreams(Tenant tenant, Pageable pageable);
+    Mono<Page<Stream>> findStreams(Tenant tenant, Pageable pageable, ReadableRows readable);
 
     Mono<Stream> findStreamById(Tenant tenant, String id);
 

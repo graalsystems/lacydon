@@ -2,14 +2,14 @@
 import {
   ApiError,
   apiFetch,
+  fetchAllPages,
   getAccessToken,
   getCurrentTenant,
-  toPage,
   type JsonPatchOperation,
   type NormalizedPage,
   type SpringPage,
 } from '@graal/api';
-import { keepPreviousData, queryOptions } from '@tanstack/react-query';
+import { queryOptions } from '@tanstack/react-query';
 import type { ContractLogEntry } from '../shared/log-lines';
 
 /**
@@ -60,12 +60,16 @@ export type WorkspaceInput = {
 
 const enc = encodeURIComponent;
 const workspaceUrl = (id: string) => `/workspaces/${enc(id)}`;
-/** Large enough for a tenant to fit in one page; the filter by type is in memory. */
-export const WORKSPACES_PAGE_SIZE = 100;
 
-export const listWorkspaces = (params: { page: number; size: number }, signal?: AbortSignal) =>
-  apiFetch<SpringPage<ContractWorkspace>>({ url: '/workspaces', method: 'GET', params, signal }).then(
-    (payload): NormalizedPage<ContractWorkspace> => toPage(payload),
+/** All the pages: the search, the sort and the filter by type are in memory. */
+export const listWorkspaces = (signal?: AbortSignal): Promise<NormalizedPage<ContractWorkspace>> =>
+  fetchAllPages((page) =>
+    apiFetch<SpringPage<ContractWorkspace>>({
+      url: '/workspaces',
+      method: 'GET',
+      params: { page, size: 100 },
+      signal,
+    }),
   );
 
 export const getWorkspace = (id: string, signal?: AbortSignal) =>
@@ -112,7 +116,7 @@ export const uploadToWorkspace = (id: string, path: string, files: readonly File
 
 export const workspaceKeys = {
   all: (tenant: string) => [tenant, 'workspaces'] as const,
-  list: (tenant: string, page: number) => [tenant, 'workspaces', page] as const,
+  list: (tenant: string) => [tenant, 'workspaces', 'every'] as const,
   workspace: (tenant: string, id: string) => [tenant, 'workspace', id] as const,
   logs: (tenant: string, id: string) => [tenant, 'workspace', id, 'logs'] as const,
 };
@@ -130,11 +134,10 @@ const isStarting = isTransitioning;
 export const isUp = (status: string | undefined) =>
   status === 'running' || status === 'starting' || status === 'pending';
 
-export const workspacesQuery = (tenant: string, page = 0) =>
+export const workspacesQuery = (tenant: string) =>
   queryOptions({
-    queryKey: workspaceKeys.list(tenant, page),
-    queryFn: ({ signal }) => listWorkspaces({ page, size: WORKSPACES_PAGE_SIZE }, signal),
-    placeholderData: keepPreviousData,
+    queryKey: workspaceKeys.list(tenant),
+    queryFn: ({ signal }) => listWorkspaces(signal),
     refetchInterval: (query) =>
       query.state.data?.items.some((workspace) => isStarting(workspace.status)) ? WORKSPACE_POLL_MS : false,
   });

@@ -9,6 +9,7 @@ package graal.systems.system.mlflow;
  * #L%
  */
 
+import graal.systems.security.rbac.ReadableRows;
 import graal.systems.core.Metadata;
 import graal.systems.core.Tenant;
 import graal.systems.system.Experiment;
@@ -74,13 +75,19 @@ public class MlflowExperimentRepositoryAdapter implements ExperimentRepositoryAd
     // --- experiments -----------------------------------------------------------------------------
 
     @Override
-    public Mono<Page<Experiment>> findExperiments(Tenant tenant, Project project, Pageable pageable, Optional<String> name) {
+    public Mono<Page<Experiment>> findExperiments(Tenant tenant, Project project, Pageable pageable, Optional<String> name,
+                                                  ReadableRows readable) {
+        if (readable.isEmpty()) {
+            return Mono.just(new PageImpl<>(List.of(), pageable, 0));
+        }
         String wanted = name.map(n -> n.trim().toLowerCase(Locale.ROOT)).filter(n -> !n.isEmpty()).orElse(null);
         return searchExperiments(scope(tenant.getId(), project.getId()))
                 .concatMap(node -> Mono.justOrEmpty(toExperiment(tenant.getId(), node)))
                 .filter(e -> project.getId().equals(e.getProjectId()))
                 .filter(e -> wanted == null || e.getName().toLowerCase(Locale.ROOT).contains(wanted))
-                .sort(Comparator.comparing(Experiment::getCreated, Comparator.nullsLast(Comparator.reverseOrder())))
+                .filter(e -> readable.covers(e.getId(), e.getProjectId()))
+                .sort(Comparator.comparing(Experiment::getCreated, Comparator.nullsLast(Comparator.<Instant>reverseOrder()))
+                        .thenComparing(Experiment::getId))
                 .collectList()
                 .map(all -> page(all, pageable));
     }
@@ -255,6 +262,8 @@ public class MlflowExperimentRepositoryAdapter implements ExperimentRepositoryAd
     public Mono<Page<ExperimentRun>> findRunsForExperiment(Tenant tenant, Project project, Experiment experiment, Pageable pageable) {
         return searchRuns(experiment.getId())
                 .map(node -> toRun(project.getId(), node))
+                .sort(Comparator.comparing(ExperimentRun::getStart, Comparator.nullsLast(Comparator.<Instant>reverseOrder()))
+                        .thenComparing(ExperimentRun::getId))
                 .collectList()
                 .map(all -> page(all, pageable));
     }

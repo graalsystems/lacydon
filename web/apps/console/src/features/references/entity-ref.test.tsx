@@ -81,14 +81,14 @@ describe('EntityRef', () => {
   it('a PAGINATED list that does not contain it hands over to the detail', async () => {
     stub([
       {
-        match: /\/workspaces\?/u,
-        body: { content: [{ id: 'wks_other', name: 'other' }], number: 0, size: 1, total: 2, pages: 2 },
+        match: /\/datawarehouses\?/u,
+        body: { content: [{ id: 'dw_other', name: 'other' }], number: 0, size: 1, total: 2, pages: 2 },
       },
-      { match: /\/workspaces\/wks_notebook$/u, body: { id: 'wks_notebook', name: 'notebook-previsions' } },
+      { match: /\/datawarehouses\/dw_finance$/u, body: { id: 'dw_finance', name: 'finance' } },
     ]);
-    renderWithProviders(<EntityRef tenantId={TENANT} kind="workspace" id="wks_notebook" />);
-    const link = await screen.findByRole('link', { name: 'notebook-previsions' });
-    expect(link.getAttribute('href')).toBe(`/${TENANT}/workspaces/wks_notebook`);
+    renderWithProviders(<EntityRef tenantId={TENANT} kind="warehouse" id="dw_finance" />);
+    const link = await screen.findByRole('link', { name: 'finance' });
+    expect(link.getAttribute('href')).toBe(`/${TENANT}/sql/dw_finance`);
   });
 
   it('a “principal” is looked up among users, then among identities', async () => {

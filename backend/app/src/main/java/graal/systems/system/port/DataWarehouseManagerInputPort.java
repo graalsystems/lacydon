@@ -31,6 +31,9 @@ public interface DataWarehouseManagerInputPort {
     /** The page of {@code GET /datawarehouses}: each state as in the detail, {@code unknown} if the infrastructure does not answer in time. */
     Mono<Page<DataWarehouse>> findDataWarehousesWithStatus(Tenant tenant, Pageable pageable);
 
+    /** The dedicated Trinos of the tenant that the caller can read, the oldest first, WITHOUT state. */
+    Flux<DataWarehouse> findTenantEngines(Tenant tenant);
+
     /** The tenant's Trino: the oldest {@code running} dedicated Trino (ADR 0104, lot 2); empty if there is none. */
     Mono<DataWarehouse> findTenantTrino(Tenant tenant);
 

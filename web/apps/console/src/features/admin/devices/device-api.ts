@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { apiFetch, toPage, type JsonPatchOperation, type NormalizedPage, type SpringPage } from '@graal/api';
+import {
+  apiFetch,
+  fetchAllPages,
+  toPage,
+  type JsonPatchOperation,
+  type NormalizedPage,
+  type SpringPage,
+} from '@graal/api';
 import { keepPreviousData, queryOptions } from '@tanstack/react-query';
 
 /**
@@ -102,13 +109,16 @@ export const patchDevice = (id: string, operations: JsonPatchOperation[]) =>
 
 export const deleteDevice = (id: string) => apiFetch<void>({ url: `/devices/${enc(id)}`, method: 'DELETE' });
 
-export const listEnrollments = (signal?: AbortSignal) =>
-  apiFetch<SpringPage<ContractEnrollment>>({
-    url: '/enrollments',
-    method: 'GET',
-    params: { page: 0, size: 100 },
-    signal,
-  }).then((payload): NormalizedPage<ContractEnrollment> => toPage(payload));
+/** All the pages: the screen searches and sorts in memory. */
+export const listEnrollments = (signal?: AbortSignal): Promise<NormalizedPage<ContractEnrollment>> =>
+  fetchAllPages((page) =>
+    apiFetch<SpringPage<ContractEnrollment>>({
+      url: '/enrollments',
+      method: 'GET',
+      params: { page, size: 100 },
+      signal,
+    }),
+  );
 
 export type EnrollmentInput = { description?: string; metadata?: Record<string, unknown> };
 
@@ -121,6 +131,7 @@ export const deleteEnrollment = (id: string) =>
 export const deviceKeys = {
   devices: (tenant: string, page: number, online?: boolean) =>
     [tenant, 'devices', page, online ?? 'all'] as const,
+  every: (tenant: string) => [tenant, 'devices', 'every'] as const,
   /**
    * Waiting for a new site online ("Add an edge site") — OUTSIDE the `devices` prefix:
    * its arrival invalidates the lists without restarting itself.
@@ -136,6 +147,21 @@ export const devicesQuery = (tenant: string, page: number, online?: boolean) =>
     queryFn: ({ signal }) =>
       listDevices({ page, size: DEVICES_PAGE_SIZE, ...(online === undefined ? {} : { online }) }, signal),
     placeholderData: keepPreviousData,
+  });
+
+/** All the pages, for a field that offers the devices. */
+export const everyDeviceQuery = (tenant: string) =>
+  queryOptions({
+    queryKey: deviceKeys.every(tenant),
+    queryFn: ({ signal }) =>
+      fetchAllPages((page) =>
+        apiFetch<SpringPage<ContractDevice>>({
+          url: '/devices',
+          method: 'GET',
+          params: { page, size: 100 },
+          signal,
+        }),
+      ),
   });
 
 export const deviceQuery = (tenant: string, id: string) =>

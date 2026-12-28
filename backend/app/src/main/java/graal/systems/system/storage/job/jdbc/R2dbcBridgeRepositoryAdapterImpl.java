@@ -11,6 +11,8 @@ package graal.systems.system.storage.job.jdbc;
  * #L%
  */
 
+import java.util.Map;
+import graal.systems.security.rbac.ReadableRows;
 import graal.systems.core.NothingWrittenException;
 import graal.systems.system.StandardErrorCodes;
 import tools.jackson.core.type.TypeReference;
@@ -25,7 +27,6 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.stereotype.Service;
@@ -159,17 +160,9 @@ public class R2dbcBridgeRepositoryAdapterImpl implements BridgeRepositoryAdapter
 
     @Transactional(readOnly = true)
     @Override
-    public Mono<Page<Bridge>> findAllBridges(Tenant tenant, Pageable pageable) {
-        String sql = "select * from s_system.bridge where tenant_id = :tenant_id limit :limit offset :offset";
-        return this.databaseClient
-                .sql(sql)
-                .bind("tenant_id", tenant.getId())
-                .bind("limit", pageable.getPageSize())
-                .bind("offset", pageable.getOffset())
-                .map(this.bridgeMapper)
-                .all()
-                .collectList()
-                .map(r -> new PageImpl<>(r, pageable, 0)); // TODO
+    public Mono<Page<Bridge>> findAllBridges(Tenant tenant, Pageable pageable, ReadableRows readable) {
+        return ReadablePages.read(this.databaseClient, "from s_system.bridge where tenant_id = :tenant_id",
+                Map.of("tenant_id", tenant.getId()), readable, false, "created desc, id", pageable, this.bridgeMapper);
     }
 
     @Transactional(readOnly = true)

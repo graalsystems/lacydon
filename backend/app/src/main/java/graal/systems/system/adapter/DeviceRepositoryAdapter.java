@@ -11,6 +11,7 @@ package graal.systems.system.adapter;
  * #L%
  */
 
+import graal.systems.security.rbac.ReadableRows;
 import graal.systems.system.Device;
 import graal.systems.core.Tenant;
 import org.springframework.data.domain.Page;
@@ -22,16 +23,8 @@ public interface DeviceRepositoryAdapter {
 
     Flux<Device> findAllDevices(Tenant tenant);
 
-    Mono<Page<Device>> findAllDevices(Tenant tenant, Pageable pageable);
-
-    /**
-     * Like {@link #findAllDevices(Tenant, Pageable)}, filtered in the database on {@code online} (lot E4):
-     * {@code true} = online according to the last presence, {@code false} = offline (a {@code kubeconfig}
-     * device, which emits no presence, is neither); {@code null} = all.
-     */
-    default Mono<Page<Device>> findAllDevices(Tenant tenant, Pageable pageable, Boolean online) {
-        return findAllDevices(tenant, pageable);
-    }
+    /** A page of what may be read, filtered in the database on {@code online} too (lot E4); {@code null}: every state. */
+    Mono<Page<Device>> findAllDevices(Tenant tenant, Pageable pageable, Boolean online, ReadableRows readable);
 
     Mono<Device> findDeviceById(Tenant tenant, String id);
 

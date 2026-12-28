@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 package graal.systems.system.domain;
 
+import java.util.stream.Stream;
+import graal.systems.security.rbac.GrantedResources;
+import graal.systems.security.rbac.ReadableRows;
 import graal.systems.core.Tenant;
 import graal.systems.core.date.DefaultInstantFactory;
 import graal.systems.security.rbac.RbacService;
@@ -47,6 +50,9 @@ class WorkflowReadProjectTest {
                 .thenAnswer(i -> Mono.just(granted.test(i.getArgument(1))));
         Mockito.when(rbac.doIfAnyPermissions(any(Tenant.class), anyList(), any(Mono.class)))
                 .thenAnswer(i -> granted.test(i.getArgument(1)) ? i.getArgument(2) : Mono.error(new IllegalStateException("refused")));
+        Mockito.when(rbac.grantedResources(any(Tenant.class), any(), any()))
+                .thenAnswer(i -> Mono.just("project".equals(i.getArgument(1)) && "/workflow/read".equals(i.getArgument(2))
+                        ? GrantedResources.of(List.of("project-1")) : GrantedResources.NONE));
         return rbac;
     }
 
@@ -59,8 +65,13 @@ class WorkflowReadProjectTest {
     @DisplayName("the list returns the workflows of the project on which one has /workflow/read, and only those")
     void listByProject() {
         WorkflowRepositoryAdapter workflows = Mockito.mock(WorkflowRepositoryAdapter.class);
-        Mockito.when(workflows.findWorkflows(any(), any())).thenReturn(Mono.just(new PageImpl<>(
-                List.of(workflow("wf-1", "project-1"), workflow("wf-2", "project-2")), PageRequest.of(0, 10), 2)));
+        // The adapter keeps the rows it is told to keep, as its query does.
+        Mockito.when(workflows.findWorkflows(any(), any(), any())).thenAnswer(i -> {
+            ReadableRows readable = i.getArgument(2);
+            return Mono.just(new PageImpl<>(Stream.of(workflow("wf-1", "project-1"), workflow("wf-2", "project-2"))
+                    .filter(w -> readable.covers(w.getId(), w.getProjectId()))
+                    .toList(), i.getArgument(1), 1));
+        });
         StepVerifier.create(manager(workflows, projectOneOnly()).findWorkflows(new Tenant(), PageRequest.of(0, 10)))
                 .assertNext(p -> assertThat(p.getContent()).extracting(Workflow::getId).containsExactly("wf-1"))
                 .verifyComplete();

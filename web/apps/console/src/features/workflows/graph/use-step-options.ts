@@ -2,8 +2,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { infrastructuresQuery, jobsQuery, workflowsQuery } from '@/api/queries';
 import type { FieldOption } from '@/components/patterns';
-import { devicesQuery } from '@/features/admin/devices/device-api';
-import { endpointsQuery } from '@/features/admin/endpoints/endpoint-api';
+import { everyDeviceQuery } from '@/features/admin/devices/device-api';
+import { everyEndpointQuery } from '@/features/admin/endpoints/endpoint-api';
 import { gatewayModelsQuery, type GatewayModel } from '@/features/ai/llm/llm-api';
 import { ragIndexesQuery } from '@/features/ai/rag/rag-api';
 import { bucketsQuery } from '@/features/data/buckets/bucket-api';
@@ -44,11 +44,11 @@ export function useStepOptions(
   const jobs = useQuery({ ...jobsQuery(tenantId, projectId), enabled: on('jobs') });
   const workflows = useQuery({ ...workflowsQuery(tenantId, projectId, 0, 100), enabled: on('workflows') });
   const connections = useQuery({ ...connectionsQuery(tenantId, projectId), enabled: on('httpConnections') });
-  const endpoints = useQuery({ ...endpointsQuery(tenantId, projectId, 0), enabled: on('endpoints') });
+  const endpoints = useQuery({ ...everyEndpointQuery(tenantId, projectId), enabled: on('endpoints') });
   const ragIndexes = useQuery({ ...ragIndexesQuery(tenantId, projectId), enabled: on('ragIndexes') });
   const buckets = useQuery({ ...bucketsQuery(tenantId), enabled: on('buckets') });
   const infrastructures = useQuery({ ...infrastructuresQuery(tenantId), enabled: on('infrastructures') });
-  const devices = useQuery({ ...devicesQuery(tenantId, 0), enabled: on('devices') });
+  const devices = useQuery({ ...everyDeviceQuery(tenantId), enabled: on('devices') });
   const llmModels = useQuery({ ...gatewayModelsQuery(tenantId), enabled: on('llmModels') });
   return {
     jobs: toOptions(jobs.data?.items),

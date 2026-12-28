@@ -11,6 +11,7 @@ package graal.systems.system.storage.job.jdbc;
  * #L%
  */
 
+import graal.systems.security.rbac.ReadableRows;
 import graal.systems.core.NothingWrittenException;
 import graal.systems.system.StandardErrorCodes;
 import tools.jackson.core.type.TypeReference;
@@ -28,7 +29,6 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.stereotype.Service;
@@ -106,8 +106,6 @@ public class R2dbcWorkflowRepositoryAdapterImpl implements WorkflowRepositoryAda
         return workflow;
     };
 
-    public BiFunction<Row, RowMetadata, Long> totalMapper = (row, meta) -> row.get("total", Long.class);
-
     @Override
     public Mono<RunStats> getStatsByProject(Tenant tenant, Project project) {
         String sql = "select status, count(*) as result from s_system.workflow_run as run left join s_system.workflow on workflow.id = workflow_id where run.tenant_id = :tenant_id and run.project_id = :project_id group by status";
@@ -161,31 +159,10 @@ public class R2dbcWorkflowRepositoryAdapterImpl implements WorkflowRepositoryAda
     }
 
     @Override
-    public Mono<Page<Workflow>> findWorkflowsByProject(Tenant tenant, Project project, Pageable pageable) {
-        String resultsSql = "select * from s_system.workflow where tenant_id = :tenant_id and project_id = :project_id";
-        String countSql = "select count(*) as total from s_system.workflow where tenant_id = :tenant_id and project_id = :project_id";
-
-        resultsSql += " order by created desc";
-        resultsSql += " limit :limit offset :offset";
-
-        return Mono.zip(
-                        this.databaseClient
-                                .sql(resultsSql)
-                                .bind("tenant_id", tenant.getId())
-                                .bind("project_id", project.getId())
-                                .bind("limit", pageable.getPageSize())
-                                .bind("offset", pageable.getOffset())
-                                .map(this.workflowMapper)
-                                .all()
-                                .collectList(),
-                        this.databaseClient
-                                .sql(countSql)
-                                .bind("tenant_id", tenant.getId())
-                                .bind("project_id", project.getId())
-                                .map(this.totalMapper)
-                                .one()
-                )
-                .map(r -> new PageImpl<>(r.getT1(), pageable, r.getT2())); // TODO
+    public Mono<Page<Workflow>> findWorkflowsByProject(Tenant tenant, Project project, Pageable pageable, ReadableRows readable) {
+        return ReadablePages.read(this.databaseClient, "from s_system.workflow where tenant_id = :tenant_id and project_id = :project_id",
+                Map.of("tenant_id", tenant.getId(), "project_id", project.getId()), readable, true, "created desc, id", pageable,
+                this.workflowMapper);
     }
 
     @Override
@@ -518,17 +495,9 @@ public class R2dbcWorkflowRepositoryAdapterImpl implements WorkflowRepositoryAda
 
     @Transactional(readOnly = true)
     @Override
-    public Mono<Page<Workflow>> findWorkflows(Tenant tenant, Pageable pageable) {
-        String sql = "select * from s_system.workflow where tenant_id = :tenant_id limit :limit offset :offset";
-        return this.databaseClient
-                .sql(sql)
-                .bind("tenant_id", tenant.getId())
-                .bind("limit", pageable.getPageSize())
-                .bind("offset", pageable.getOffset())
-                .map(this.workflowMapper)
-                .all()
-                .collectList()
-                .map(r -> new PageImpl<>(r, pageable, 0)); // TODO
+    public Mono<Page<Workflow>> findWorkflows(Tenant tenant, Pageable pageable, ReadableRows readable) {
+        return ReadablePages.read(this.databaseClient, "from s_system.workflow where tenant_id = :tenant_id",
+                Map.of("tenant_id", tenant.getId()), readable, true, "created desc, id", pageable, this.workflowMapper);
     }
 
     @Transactional(readOnly = true)

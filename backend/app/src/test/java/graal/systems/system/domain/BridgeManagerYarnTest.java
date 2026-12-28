@@ -235,9 +235,10 @@ class BridgeManagerYarnTest {
 
         Bridge stored = complete();
         stored.setConfiguration(new java.util.HashMap<>(Map.of("graal-yarn.tokens", "SkVUT04=")));
-        Mockito.when(repo.findAllBridges(eq(this.tenant), any())).thenReturn(Mono.just(
+        Mockito.when(repo.findAllBridges(eq(this.tenant), any(), eq(graal.systems.security.rbac.ReadableRows.ALL))).thenReturn(Mono.just(
                 new org.springframework.data.domain.PageImpl<>(List.of(stored))));
-        Mockito.when(this.rbac.hasPermission(eq(this.tenant), any(Bridge.class), eq(CommonActions.BRIDGE_READ))).thenReturn(Mono.just(true));
+        Mockito.when(this.rbac.grantedResources(this.tenant, CommonActions.BRIDGE, CommonActions.BRIDGE_READ))
+                .thenReturn(Mono.just(graal.systems.security.rbac.GrantedResources.ALL));
         java.lang.reflect.Field f;
         try {
             f = BridgeManager.class.getDeclaredField("yarnBridgeClient");

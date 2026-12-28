@@ -141,7 +141,8 @@ public class R2dbcChangeRepositoryAdapterImpl implements ChangeRepositoryAdapter
     @Transactional(readOnly = true)
     @Override
     public Mono<Page<Change>> findChanges(Tenant tenant, DataWarehouse dataWarehouse, Pageable pageable) {
-        String resultsSql = "select * from s_system.change where tenant_id = :tenant_id and datawarehouse_id = :datawarehouse_id limit :limit offset :offset";
+        String resultsSql = "select * from s_system.change where tenant_id = :tenant_id and datawarehouse_id = :datawarehouse_id "
+                + "order by executed, \"order\", id limit :limit offset :offset";
         String countSql = "select count(*) as total from s_system.change where tenant_id = :tenant_id and datawarehouse_id = :datawarehouse_id";
         return Mono.zip(
                         this.databaseClient

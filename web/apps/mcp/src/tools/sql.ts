@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
+import { fetchAllPages, type SpringPage } from '@graal/api';
 import { z } from 'zod';
 import { MEDIA } from '../api/media.ts';
 import { PreconditionError } from '../api/errors.ts';
 import { defineTool, type ToolContext } from './types.ts';
-import { id, items, pick } from './shared.ts';
+import { id, pick } from './shared.ts';
 
 /**
  * `query_sql` (ADR 0020 §5, ADR 0033 amended on 2026-10-06): a READ SQL query on a
@@ -72,7 +73,17 @@ type QueryResult = {
   elapsed_ms?: number;
 };
 
-type Warehouse = { id?: string; name?: string; type?: string; options?: { type?: unknown } | null };
+type Warehouse = {
+  id?: string;
+  name?: string;
+  type?: string;
+  status?: string;
+  created?: string;
+  infrastructure_id?: unknown;
+  options?: { type?: unknown; host?: unknown } | null;
+};
+
+const isText = (value: unknown) => typeof value === 'string' && value.trim() !== '';
 
 /**
  * Rank of a default candidate warehouse (lower = preferred), `undefined` if it is not Trino.
@@ -81,40 +92,53 @@ type Warehouse = { id?: string; name?: string; type?: string; options?: { type?:
  * and the console (`warehouseEngine(options.type)`, `warehouseKind(type)`). On dev (2026-10-15),
  * the platform warehouse is `{ type: 'managed', options: { type: 'trino' } }`: looking for
  * `type === 'trino'` did not find it. The top-level `type: 'trino'` (old shape) is still
- * accepted as a last resort.
+ * accepted as a last resort. A managed one with an infrastructure and a host is the tenant's own engine
+ * (`DataWarehouseEngines#isDedicatedTrino`); without them it is a schema of the platform's former Trino (ADR 0104).
  */
 export function trinoRank(warehouse: Warehouse): number | undefined {
   if (typeof warehouse.id !== 'string' || !warehouse.id) return undefined;
   const engine = warehouse.options?.type;
-  if (engine === 'trino') return warehouse.type === 'managed' ? 0 : 1;
-  if (warehouse.type === 'trino' && (engine === undefined || engine === null)) return 2;
+  if (engine === 'trino') {
+    if (warehouse.type !== 'managed') return 2;
+    return isText(warehouse.infrastructure_id) && isText(warehouse.options?.host) ? 0 : 1;
+  }
+  if (warehouse.type === 'trino' && (engine === undefined || engine === null)) return 3;
   return undefined;
 }
 
-/** The platform's Trino warehouse for the tenant, when the caller does not name one. */
+/**
+ * The tenant's Trino, when the caller does not name a warehouse: among those of the best rank, a running one, and the
+ * oldest of them, as graal-api chooses it (`DataWarehouseManager#findTenantTrino`, ADR 0104). Every page is read: the
+ * list is newest first, and the engine is among the oldest.
+ */
 async function defaultWarehouse(
   context: ToolContext,
 ): Promise<{ id: string; name?: string; type?: string; engine: 'trino' }> {
-  const { data } = await context.api.call<unknown>({
-    method: 'GET',
-    path: '/datawarehouses',
-    query: { page: 0, size: 200 },
-    accept: MEDIA.datawarehouse,
+  const { items: all } = await fetchAllPages<Warehouse>(async (page) => {
+    const { data } = await context.api.call<SpringPage<Warehouse>>({
+      method: 'GET',
+      path: '/datawarehouses',
+      query: { page, size: 200 },
+      accept: MEDIA.datawarehouse,
+    });
+    return data;
   });
-  let best: { warehouse: Warehouse & { id: string }; rank: number } | undefined;
-  for (const warehouse of items<Warehouse>(data).items) {
-    const rank = trinoRank(warehouse);
-    if (rank !== undefined && (!best || rank < best.rank)) {
-      best = { warehouse: warehouse as Warehouse & { id: string }, rank };
-    }
-  }
+  const created = (warehouse: Warehouse) => Date.parse(warehouse.created ?? '') || Number.MAX_SAFE_INTEGER;
+  const [best] = all
+    .filter((warehouse): warehouse is Warehouse & { id: string } => trinoRank(warehouse) !== undefined)
+    .toSorted(
+      (a, b) =>
+        (trinoRank(a) ?? 0) - (trinoRank(b) ?? 0) ||
+        Number(b.status === 'running') - Number(a.status === 'running') ||
+        created(a) - created(b),
+    );
   if (!best) {
     throw new PreconditionError(
       `Tenant "${context.tenant.tenant}" has no Trino warehouse readable by the agent.`,
       'Name a warehouse (`datawarehouse_id`, see `list_datawarehouses`), or ask for the /datawarehouse/read role on the tenant’s one.',
     );
   }
-  const { id, name, type } = best.warehouse;
+  const { id, name, type } = best;
   return { id, ...(name ? { name } : {}), ...(type ? { type } : {}), engine: 'trino' };
 }
 

@@ -11,6 +11,7 @@ package graal.systems.system.domain;
  * #L%
  */
 
+import graal.systems.security.rbac.ReadableRows;
 import graal.systems.system.StandardErrorCodes;
 import graal.systems.system.Workspace;
 import graal.systems.system.adapter.ProjectRepositoryAdapter;
@@ -34,7 +35,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.security.core.context.SecurityContext;
@@ -91,11 +91,9 @@ public class WorkspaceManager implements WorkspaceManagerInputPort {
 
     @Override
     public Mono<Page<Workspace>> findWorkspaces(Tenant tenant, Pageable pageable) {
-        return this.workspaceRepositoryAdapter.findWorkspaces(tenant, pageable)
-                .flatMap(i -> Flux.fromIterable(i.getContent())
-                        .filterWhen(b -> this.rbacService.hasAnyPermissions(tenant, scopes(b.getId(), b.getProjectId(), CommonActions.WORKSPACE_READ, CommonActions.PROJECT_READ)))
-                        .collectList()
-                        .map(r -> new PageImpl<>(r, i.getPageable(), i.getTotalElements())));
+        return ReadableRows.ask(this.rbacService, tenant, CommonActions.WORKSPACE, CommonActions.WORKSPACE_READ,
+                        CommonActions.PROJECT_READ)
+                .flatMap(readable -> this.workspaceRepositoryAdapter.findWorkspaces(tenant, pageable, readable));
     }
 
     @Override

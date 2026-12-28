@@ -46,6 +46,10 @@ yourself for a job or a workflow, lists what your project roles let you do on it
 it. Sharing one job or one workflow is not part of it: that right is looked for on the object itself or
 on the organization.
 
+The paginated lists of jobs, workflows, workspaces, endpoints, experiments, warehouses, streams,
+devices, enrollments and bridges hold what you may read, newest first, and their total counts those
+rows only: a role on a single job puts that job on the first page.
+
 A role given on one job or one workflow, with the right to edit it, is enough to save it. Two cases ask
 for more: a secret or a data connection of the project added to a job takes `project/read`, and the steps
 of a workflow must be ones you may run yourself (`run/create` on each job they start, for example).

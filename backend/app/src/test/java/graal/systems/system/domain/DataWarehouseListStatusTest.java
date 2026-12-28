@@ -9,6 +9,7 @@ package graal.systems.system.domain;
  * #L%
  */
 
+import graal.systems.security.rbac.GrantedResources;
 import graal.systems.core.Tenant;
 import graal.systems.core.date.DefaultInstantFactory;
 import graal.systems.security.rbac.RbacService;
@@ -73,10 +74,10 @@ class DataWarehouseListStatusTest {
 
         Mockito.when(rbac.doIfPermission(any(Tenant.class), anyString(), anyString(), anyString(), any(Mono.class)))
                 .thenAnswer(i -> i.getArgument(4));
-        Mockito.when(rbac.hasPermission(any(Tenant.class), any(Object.class), anyString())).thenReturn(Mono.just(true));
+        Mockito.when(rbac.grantedResources(any(Tenant.class), anyString(), anyString())).thenReturn(Mono.just(GrantedResources.ALL));
         Mockito.when(this.sql.isTrinoConfigured()).thenReturn(true);
         Mockito.when(this.sql.engineStarting(any())).thenReturn(Mono.just(false));
-        Mockito.when(this.repo.findDataWarehouses(any(), any())).thenAnswer(i -> {
+        Mockito.when(this.repo.findDataWarehouses(any(), any(), any())).thenAnswer(i -> {
             List<DataWarehouse> content = new ArrayList<>();
             this.stored.values().forEach(s -> content.add(s.get()));
             return Mono.just(new PageImpl<>(content, PAGE, content.size()));
@@ -226,6 +227,27 @@ class DataWarehouseListStatusTest {
         // Deadline alone, by 4: 10 × 300 ms = 3 s. Under the 500 ms budget: less than 2 s.
         assertThat(page.getContent()).hasSize(40).allSatisfy(dw -> assertThat(dw.getStatus()).isEqualTo("unknown"));
         assertThat(took).isLessThan(Duration.ofSeconds(2));
+    }
+
+    @Test
+    @DisplayName("the engine of the tenant is found behind more warehouses than a page holds, the newest being listed first")
+    void theEngineIsLookedForOnEveryPage() {
+        for (int i = 0; i < 450; i++) {
+            store("external-" + i, DataWarehouseListStatusTest::externalPostgres);
+        }
+        store("engine", DataWarehouseListStatusTest::dedicatedTrino);
+        Mockito.when(this.repo.findDataWarehouses(any(), any(), any())).thenAnswer(i -> {
+            Pageable asked = i.getArgument(1);
+            List<DataWarehouse> page = this.stored.values().stream().skip(asked.getOffset()).limit(asked.getPageSize())
+                    .map(Supplier::get).toList();
+            return Mono.just(new PageImpl<>(page, asked, this.stored.size()));
+        });
+        Mockito.when(this.engines.findStatus(any(), any())).thenReturn(Mono.just("running"));
+
+        assertThat(this.manager.findTenantEngines(this.tenant).collectList().block(Duration.ofSeconds(10)))
+                .extracting(DataWarehouse::getId).containsExactly("engine");
+        assertThat(this.manager.findTenantTrino(this.tenant).block(Duration.ofSeconds(10)))
+                .extracting(DataWarehouse::getId).isEqualTo("engine");
     }
 
     @Test

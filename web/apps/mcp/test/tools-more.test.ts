@@ -1754,6 +1754,48 @@ describe('query_sql: read SQL on a warehouse (ADR 0020 §5)', () => {
     expect(payload.datawarehouse).toMatchObject({ id: 'dwh_trino', type: 'managed' });
   });
 
+  it('several dedicated Trino, newest first as the API lists them: the oldest one that runs', async () => {
+    const trino = (id: string, status: string, created: string) => ({
+      id,
+      type: 'managed',
+      infrastructure_id: 'inf_1',
+      status,
+      created,
+      options: { type: 'trino', host: `${id}.graal-dw.svc` },
+    });
+    // A schema of the platform's former Trino: older, and always `running`.
+    const schema = {
+      id: 'dwh_schema',
+      type: 'managed',
+      status: 'running',
+      created: '2026-08-01T08:00:00Z',
+      options: { type: 'trino' },
+    };
+    fake.respond(
+      'findDataWarehouses',
+      warehouses([
+        trino('dwh_new', 'starting', '2026-12-28T08:00:00Z'),
+        trino('dwh_second', 'running', '2026-11-02T08:00:00.5Z'),
+        trino('dwh_trino', 'running', '2026-10-15T08:00:00Z'),
+        trino('dwh_first', 'stopped', '2026-10-01T08:00:00Z'),
+        schema,
+      ]),
+    );
+    const { payload, isError } = await call(harness, 'query_sql', { sql: 'SELECT 1' });
+    expect(isError, JSON.stringify(payload)).toBe(false);
+    expect(payload.datawarehouse).toMatchObject({ id: 'dwh_trino' });
+  });
+
+  it('looks for it beyond the first page: it is among the oldest', async () => {
+    for (let n = 0; n < 200; n += 1)
+      fakeExtra
+        .newerWarehouses()
+        .push({ id: `dwh_pg_${n}`, type: 'external', options: { type: 'postgresql' } });
+    const { payload, isError } = await call(harness, 'query_sql', { sql: 'SELECT 1' });
+    expect(isError, JSON.stringify(payload)).toBe(false);
+    expect(payload.datawarehouse).toMatchObject({ id: 'dwh_trino' });
+  });
+
   it('old shape alone (`type: trino`, without `options.type`): still accepted', async () => {
     fake.respond('findDataWarehouses', warehouses([{ id: 'dwh_trino', name: 'trino-conso', type: 'trino' }]));
     const { payload, isError } = await call(harness, 'query_sql', { sql: 'SELECT 1' });
