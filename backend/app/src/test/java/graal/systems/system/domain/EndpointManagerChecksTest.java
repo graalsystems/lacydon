@@ -74,7 +74,7 @@ class EndpointManagerChecksTest {
     }
 
     @Test
-    @DisplayName("update: model, version, type, infrastructure and instance type immutable; replicas from 0 to 10")
+    @DisplayName("update: model, version, type, infrastructure and instance type immutable; a name of 255 characters at most, no U+0000; replicas from 0 to 10")
     void updateChecks() {
         Endpoint old = with(e -> e.setReplicas(1));
         assertThat(code(EndpointManager.checkUpdate(old, with(e -> e.setReplicas(0))))).isNull();
@@ -88,6 +88,14 @@ class EndpointManagerChecksTest {
             Endpoint changed = with(change.andThen(e -> e.setReplicas(1)));
             assertThat(code(EndpointManager.checkUpdate(old, changed))).isEqualTo("ENDPOINT_INVALID");
         }
+        for (String name : java.util.Arrays.asList(null, "n".repeat(256), "a\0b")) {
+            assertThat(code(EndpointManager.checkUpdate(old, with(e -> e.setName(name))))).as(String.valueOf(name)).isEqualTo("ENDPOINT_INVALID");
+        }
+        assertThat(code(EndpointManager.checkUpdate(old, with(e -> e.setDescription("a\0b"))))).isEqualTo("ENDPOINT_INVALID");
+        assertThat(code(EndpointManager.checkUpdate(old, with(e -> {
+            e.setReplicas(1);
+            e.setName("n".repeat(255));
+        })))).isNull();
         assertThat(code(EndpointManager.checkUpdate(old, with(e -> e.setReplicas(11))))).isEqualTo("WRONG_TYPE_PARAMETER");
         assertThatThrownBy(() -> EndpointManager.checkUpdate(old, with(e -> e.setReplicas(null))).block()).isInstanceOf(InternalException.class);
     }

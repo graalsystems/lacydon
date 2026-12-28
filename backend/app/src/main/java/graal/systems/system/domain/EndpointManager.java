@@ -297,6 +297,14 @@ public class EndpointManager implements EndpointManagerInputPort {
                 return Mono.error(StandardErrorCodes.ENDPOINT_INVALID.wrapAsException(field.getKey() + " cannot be changed; create a new endpoint"));
             }
         }
+        // What the row cannot hold is refused here: the cluster is asked before the row is written.
+        String name = newEndpoint.getName();
+        if (name == null || name.length() > 255) {
+            return Mono.error(StandardErrorCodes.ENDPOINT_INVALID.wrapAsException("name is required (255 characters at most)"));
+        }
+        if ((name + newEndpoint.getDescription()).indexOf('\0') >= 0) {
+            return Mono.error(StandardErrorCodes.ENDPOINT_INVALID.wrapAsException("the character U+0000 can not be stored"));
+        }
         Integer replicas = newEndpoint.getReplicas();
         if (replicas == null || replicas < 0 || replicas > MAX_REPLICAS) {
             return Mono.error(SharedErrorCodes.WRONG_TYPE_PARAMETER.wrapAsException("replicas", "an integer from 0 to " + MAX_REPLICAS, String.valueOf(replicas)));
@@ -319,20 +327,22 @@ public class EndpointManager implements EndpointManagerInputPort {
                         Scope.of(CommonActions.PROJECT, project.getId(), CommonActions.ENDPOINT_EDIT)
                 ),
                 checkUpdate(oldEndpoint, newEndpoint)
-                        .then(this.endpointRepositoryAdapter.updateEndpoint(tenant, project, newEndpoint))
-                        .flatMap(j -> (Objects.equals(oldEndpoint.getReplicas(), j.getReplicas()) || j.getModelId() == null
+                        // The cluster before the row: refused or silent, the row still says what runs and the same request may be
+                        // sent again. With the row first, the second attempt had nothing left to change and answered 200.
+                        .then(Mono.defer(() -> Objects.equals(oldEndpoint.getReplicas(), newEndpoint.getReplicas()) || newEndpoint.getModelId() == null
                                 ? Mono.<Void>empty()
-                                : this.endpointSchedulerAdapter.update(tenant, project, j))
-                                .then(ReactiveSecurityContextHolder.getContext()
-                                        .map(SecurityContext::getAuthentication)
-                                        .flatMap(a -> {
-                                            InternalAuthentication authentication = (InternalAuthentication) a;
-                                            if (AuthenticationType.USER.equals(authentication.getType())) {
-                                                return this.activityRepositoryAdapter.updateEndpoint(tenant, authentication.getUser(), project, oldEndpoint, newEndpoint);
-                                            }
-                                            return Mono.<Void>empty();
-                                        })
-                                        .onErrorResume(e -> Mono.empty()))
+                                : this.endpointSchedulerAdapter.update(tenant, project, newEndpoint)))
+                        .then(Mono.defer(() -> this.endpointRepositoryAdapter.updateEndpoint(tenant, project, newEndpoint)))
+                        .flatMap(j -> ReactiveSecurityContextHolder.getContext()
+                                .map(SecurityContext::getAuthentication)
+                                .flatMap(a -> {
+                                    InternalAuthentication authentication = (InternalAuthentication) a;
+                                    if (AuthenticationType.USER.equals(authentication.getType())) {
+                                        return this.activityRepositoryAdapter.updateEndpoint(tenant, authentication.getUser(), project, oldEndpoint, newEndpoint);
+                                    }
+                                    return Mono.<Void>empty();
+                                })
+                                .onErrorResume(e -> Mono.empty())
                                 .then(this.searchOperationAdapter.update(tenant, j))
                                 .then(Mono.fromSupplier(() -> {
                                     setPublicUrl(project, j);
