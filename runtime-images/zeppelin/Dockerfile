@@ -51,7 +51,7 @@ ARG ZEPPELIN_SHA512=08469f0839e2949ff9ea0c04ca94d4ef6906345e6f057368f17ac58f3768
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         tini=0.19.0-1 \
-        curl=8.5.0-2ubuntu10.17 \
+        curl=8.5.0-2ubuntu10.18 \
         python3=3.12.3-0ubuntu2.1 \
         python-is-python3=3.11.4-1 \
     && rm -rf /var/lib/apt/lists/* \
