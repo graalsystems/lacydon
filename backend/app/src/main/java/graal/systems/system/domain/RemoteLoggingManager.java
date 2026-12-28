@@ -20,11 +20,13 @@ import graal.systems.system.port.InfrastructureManagerInputPort;
 import graal.systems.system.port.RunRetentionManagerInputPort;
 import graal.systems.system.port.JobManagerInputPort;
 import graal.systems.system.port.LoggingManagerInputPort;
+import graal.systems.core.SystemAuthentications;
 import graal.systems.core.Tenant;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -54,6 +56,11 @@ public class RemoteLoggingManager implements LoggingManagerInputPort {
     @lombok.Setter
     @Autowired(required = false)
     private graal.systems.system.adapter.DeviceRepositoryAdapter deviceRepositoryAdapter;
+
+    /** The Keycloak origin, for the tenant's system identity. Empty: the internal origin. */
+    @lombok.Setter
+    @Value("${keycloak.issuers:}")
+    private String issuers;
 
     /**
      * Lot L3 (ADR 0083 §4): the pod if it exists, the database otherwise — same contract, same permissions (the
@@ -121,7 +128,8 @@ public class RemoteLoggingManager implements LoggingManagerInputPort {
             return Mono.error(new RuntimeException("Need at least an infrastructure or a device"));
         }
 
-        return withTargetAndMetadata
+        // Where the run is, not a right of the reader, who has already read the job and the run (JobHandler).
+        return SystemAuthentications.runAsSystem(withTargetAndMetadata, tenant.getId(), this.issuers)
                 .flatMap(i -> {
                     RemoteLoggingManagerAdapter remoteLoggingManagerAdapter = this.remoteLoggingManagerAdapters.stream()
                             .filter(e -> e.isSupported(tenant, i))

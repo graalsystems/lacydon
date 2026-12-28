@@ -9,17 +9,25 @@ package graal.systems.system.domain;
  * #L%
  */
 
+import graal.systems.core.AuthenticationType;
+import graal.systems.core.InternalAuthentication;
+import graal.systems.core.SharedErrorCodes;
+import graal.systems.core.SystemAuthentications;
 import graal.systems.core.Tenant;
+import graal.systems.system.Infrastructure;
 import graal.systems.system.Job;
 import graal.systems.system.JobRun;
 import graal.systems.system.LogEntry;
 import graal.systems.system.PagedLogs;
 import graal.systems.system.adapter.JobSchedulerAdapter;
+import graal.systems.system.adapter.RemoteLoggingManagerAdapter;
+import graal.systems.system.port.InfrastructureManagerInputPort;
 import graal.systems.system.port.RunRetentionManagerInputPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
@@ -128,6 +136,28 @@ class RemoteLoggingManagerTest {
         StepVerifier.create(this.manager.getLogs(this.tenant, this.job, this.run, null)).expectNext(live).verifyComplete();
 
         Mockito.verifyNoInteractions(this.retention);
+    }
+
+    @Test
+    @DisplayName("a log kept by a logging service: read for somebody who has read the job and the run, and does not read the infrastructure")
+    void theInfrastructureIsNotAskedOfTheReader() {
+        Infrastructure infrastructure = new Infrastructure();
+        this.run.setInfrastructureId("infra-1");
+        InfrastructureManagerInputPort infrastructures = Mockito.mock(InfrastructureManagerInputPort.class);
+        Mockito.when(infrastructures.findInfrastructureById(this.tenant, "infra-1")).thenReturn(ReactiveSecurityContextHolder.getContext()
+                .flatMap(context -> SystemAuthentications.isSystem(context.getAuthentication()) ? Mono.just(infrastructure)
+                        : Mono.error(SharedErrorCodes.UNAUTHORIZED.wrapAsException("/infrastructure/read"))));
+        PagedLogs kept = page("line of the logging service");
+        RemoteLoggingManagerAdapter service = Mockito.mock(RemoteLoggingManagerAdapter.class);
+        Mockito.when(service.isSupported(this.tenant, infrastructure)).thenReturn(true);
+        Mockito.when(service.getLogs(this.tenant, this.job, this.run, infrastructure, null)).thenReturn(Mono.just(kept));
+        RemoteLoggingManager remote = new RemoteLoggingManager(List.of(service), this.scheduler, null, infrastructures, null,
+                new RemoteLoggingProperties(), this.retention, Mockito.mock(RunLogArchiver.class));
+
+        StepVerifier.create(remote.getLogs(this.tenant, this.job, this.run, null)
+                        .contextWrite(ReactiveSecurityContextHolder.withAuthentication(new InternalAuthentication(
+                                "t-1", AuthenticationType.USER, null, "claire", List.of(), false, null))))
+                .expectNext(kept).verifyComplete();
     }
 
     @Test

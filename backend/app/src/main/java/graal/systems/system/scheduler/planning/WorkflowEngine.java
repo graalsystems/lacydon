@@ -475,12 +475,15 @@ public class WorkflowEngine implements SmartLifecycle {
      * the retry ({@code retries}) then applies as for any failure.
      */
     private Mono<WorkflowRunStep> timeout(Tenant tenant, Workflow workflow, Task task, WorkflowRunStep step, Instant now) {
-        String error = "timeout: step exceeded " + task.getTimeoutSeconds() + " s (attempt " + step.attempt() + "), run killed";
-        log.warn("workflow run {}: step '{}' attempt {}: {}", step.workflowRunId(), step.taskName(), step.attempt(), error);
-        Mono<Void> kill = task instanceof WorkflowTask
+        Mono<Boolean> kill = task instanceof WorkflowTask
                 ? killChild(tenant, step.jobId(), step.jobRunId())
                 : kill(tenant, step.jobId(), step.jobRunId());
-        return kill.then(Mono.defer(() -> finishStep(tenant, workflow, step, WorkflowRunStep.FAILED, error, null, now)));
+        return kill.flatMap(stopped -> {
+            String error = "timeout: step exceeded " + task.getTimeoutSeconds() + " s (attempt " + step.attempt() + "), "
+                    + (stopped ? "run killed" : "its run could not be stopped and may still be running");
+            log.warn("workflow run {}: step '{}' attempt {}: {}", step.workflowRunId(), step.taskName(), step.attempt(), error);
+            return finishStep(tenant, workflow, step, WorkflowRunStep.FAILED, error, null, now);
+        });
     }
 
     private Mono<WorkflowRunStep> finishStep(Tenant tenant, Workflow workflow, WorkflowRunStep step, String finished, String error,
@@ -1273,7 +1276,7 @@ public class WorkflowEngine implements SmartLifecycle {
                                 .then(this.wake(child.getId()))
                                 .then(this.steps.runStatus(tenant.getId(), run.getId())
                                         .filter(status -> !"running".equals(status))
-                                        .flatMap(status -> killChild(tenant, task.getRef(), child.getId()))))
+                                        .flatMap(status -> killChild(tenant, task.getRef(), child.getId()).then())))
                         .doOnSuccess(v -> log.info("workflow run {}: sub-workflow '{}' attempt {} launched", run.getId(), instance.name(), attempt))
                         .onErrorResume(e -> failLaunch(run, instance.name(), attempt, e)))
                 .then();
@@ -1393,19 +1396,26 @@ public class WorkflowEngine implements SmartLifecycle {
 
     /** Kills the runs (job, sub-workflow runs) of the attempts still in progress of a workflow run (stop, timeout). */
     public Mono<Void> killInFlight(Tenant tenant, WorkflowDag dag, Iterable<WorkflowRunStep> steps) {
+        return killSteps(tenant, dag, steps).then();
+    }
+
+    /** {@link #killInFlight}: one that could not be stopped does not spare the next ones; {@code true}: every one was. */
+    private Mono<Boolean> killSteps(Tenant tenant, WorkflowDag dag, Iterable<WorkflowRunStep> steps) {
         return Flux.fromIterable(steps)
                 .filter(step -> WorkflowRunStep.RUNNING.equals(step.status()) || WorkflowRunStep.STARTING.equals(step.status()))
                 .concatMap(step -> (step.jobId() == null || step.jobRunId() == null
                         // A step without a run (external, wait, for_each parent row): nothing to kill, it stops.
-                        ? Mono.<Void>empty()
+                        ? Mono.just(true)
                         : dag != null && dag.taskOf(step.taskName()) instanceof WorkflowTask
                         ? killChild(tenant, step.jobId(), step.jobRunId())
                         : kill(tenant, step.jobId(), step.jobRunId()))
                         // The step itself: the workflow run is already finished, no tick will re-read it — it
                         // stayed "running" under a "killed" run (measured on dev on 2026-10-27).
-                        .then(this.steps.markFinished(step.workflowRunId(), step.taskName(), step.attempt(),
-                                WorkflowRunStep.FAILED, "stopped with its workflow run", this.instantFactory.now())))
-                .then();
+                        .flatMap(stopped -> this.steps.markFinished(step.workflowRunId(), step.taskName(), step.attempt(),
+                                WorkflowRunStep.FAILED, stopped ? "stopped with its workflow run"
+                                        : "its workflow run was stopped, but its own run could not be: it may still be running", this.instantFactory.now())
+                                .thenReturn(stopped)))
+                .reduce(true, Boolean::logicalAnd);
     }
 
     /** Stop of a workflow run (PATCH status=killed, deletion): its steps in progress are killed. */
@@ -1415,6 +1425,10 @@ public class WorkflowEngine implements SmartLifecycle {
 
     /** Stop of a run of the workflow {@code workflow}: its steps in progress are killed, sub-workflows included. */
     public Mono<Void> stop(Tenant tenant, Workflow workflow, String workflowRunId) {
+        return stopSteps(tenant, workflow, workflowRunId).then();
+    }
+
+    private Mono<Boolean> stopSteps(Tenant tenant, Workflow workflow, String workflowRunId) {
         WorkflowDag dag;
         try {
             dag = workflow == null ? null : WorkflowDag.of(workflow);
@@ -1423,19 +1437,19 @@ public class WorkflowEngine implements SmartLifecycle {
         }
         WorkflowDag known = dag;
         return SystemAuthentications.runAsSystem(this.steps.findSteps(workflowRunId).collectList()
-                .flatMap(all -> killInFlight(tenant, known, latest(all).values())), tenant.getId(), this.issuers);
+                .flatMap(all -> killSteps(tenant, known, latest(all).values())), tenant.getId(), this.issuers);
     }
 
-    /** Stops the run of a sub-workflow, then its own steps in progress. */
-    private Mono<Void> killChild(Tenant tenant, String workflowId, String workflowRunId) {
+    /** Stops the run of a sub-workflow, then its own steps in progress; {@code false}: one of them, at any depth, could not be. */
+    private Mono<Boolean> killChild(Tenant tenant, String workflowId, String workflowRunId) {
         return this.steps.finishRun(tenant.getId(), workflowRunId, "killed", this.instantFactory.now())
                 .then(this.workflows.findWorkflowById(tenant, workflowId)
                         .map(Optional::of)
                         .defaultIfEmpty(Optional.empty()))
-                .flatMap(sub -> stop(tenant, sub.orElse(null), workflowRunId))
+                .flatMap(sub -> stopSteps(tenant, sub.orElse(null), workflowRunId))
                 .onErrorResume(e -> {
                     log.warn("sub-workflow run {}/{} not stopped: {}", workflowId, workflowRunId, e.toString());
-                    return Mono.empty();
+                    return Mono.just(false);
                 });
     }
 
@@ -1444,7 +1458,8 @@ public class WorkflowEngine implements SmartLifecycle {
         return SystemAuthentications.runAsSystem(this.scriptJobs.forget(tenant, workflow), tenant.getId(), this.issuers);
     }
 
-    private Mono<Void> kill(Tenant tenant, String jobId, String jobRunId) {
+    /** Stops the job run of a step; {@code false} when it could not be: its cluster does not answer, or refuses. */
+    private Mono<Boolean> kill(Tenant tenant, String jobId, String jobRunId) {
         return this.jobManager.findJobByJobId(tenant, jobId)
                 .flatMap(job -> this.jobManager.findRunByJobIdAndRunId(tenant, jobId, jobRunId)
                         .filter(old -> old.getStatus() == null || !(SUCCESS.contains(old.getStatus().toLowerCase(Locale.ROOT))
@@ -1454,10 +1469,10 @@ public class WorkflowEngine implements SmartLifecycle {
                             next.setStatus("killed");
                             return this.jobManager.updateRun(tenant, job, old, next);
                         }))
-                .then()
+                .thenReturn(true)
                 .onErrorResume(e -> {
                     log.warn("run {}/{} not killed: {}", jobId, jobRunId, e.toString());
-                    return Mono.empty();
+                    return Mono.just(false);
                 });
     }
 

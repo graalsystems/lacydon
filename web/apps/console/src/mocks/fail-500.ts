@@ -30,6 +30,17 @@ export function failHandlers() {
         { status: 501, headers: { 'Content-Type': 'application/vnd.graal.systems.v1.error+json' } },
       );
     }),
+    // 2026-12-28: `sessionStorage['graal.mock.run-not-stopped'] = '1'`: the cluster of a run refuses to stop it (502).
+    http.patch(`${base}/jobs/:jobId/runs/:runId`, ({ params }) => {
+      if (!read('graal.mock.run-not-stopped')) return undefined;
+      return HttpResponse.json(
+        {
+          code: 'RUN_NOT_STOPPED',
+          message: `The run ${String(params['runId'])} was not stopped (http_403): its program may still be running. Try again later; if its cluster no longer exists, delete the run`,
+        },
+        { status: 502, headers: { 'Content-Type': 'application/vnd.graal.systems.v1.error+json' } },
+      );
+    }),
     http.all(`${base}/*`, ({ request }) => {
       const target = read('graal.mock.fail-500');
       if (!target || !new URL(request.url).pathname.endsWith(target)) return undefined;

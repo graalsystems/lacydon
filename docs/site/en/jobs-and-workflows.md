@@ -43,7 +43,9 @@ A run carries a status (`queued`, `pending`, `running`, `succeeded`, `failed`, `
 `retrying`, `skipped`) and a duration. That is what the job list shows. The API returns the end
 status of a run as `complete`, `failed` or `killed`; the console shows it as "succeeded", "failed"
 or "cancelled". To cancel a run through the API, set its status to `killed`: the API refuses any
-other value.
+other value. When the cluster of the run does not answer, or refuses to stop it, the cancel fails with the reason
+and the run keeps its status: its program may still be running. Cancelling a run of a workflow goes through all the
+same: a step that could not be stopped says so.
 
 A job also carries its **maximum duration** (`timeout_seconds`) and its **number of retries**
 (`max_retries`): a run that fails is restarted automatically up to that number.
@@ -67,7 +69,7 @@ A workflow or a job is triggered:
 
 **Backfills** replay a scheduled job or workflow over a range of past dates, 1 to 5 runs at a time;
 each run receives the logical date it processes in the `GRAAL_LOGICAL_DATE` variable, and a running
-backfill can be cancelled.
+backfill can be cancelled. A date whose run could not be stopped stays `launched` until that run ends.
 
 **Alerts** notify by email or by webhook when a run fails.
 

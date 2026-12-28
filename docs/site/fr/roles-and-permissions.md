@@ -23,6 +23,9 @@ rôle qui ne contient pas `run/create` ne lance pas de run, quel que soit son no
 
 `run/cancel` annule le run d'un job ou d'un workflow et n'y change rien d'autre.
 
+Lancer un run demande aussi `infrastructure/read` sur l'infrastructure où il part. Le suivre, lire son
+journal et l'annuler ne le demandent pas : un rôle sur le projet suffit.
+
 ## Les rôles
 
 Un rôle est un ensemble nommé de permissions. Ceux d'une installation type :

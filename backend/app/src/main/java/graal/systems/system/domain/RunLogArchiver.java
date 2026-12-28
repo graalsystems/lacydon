@@ -8,6 +8,7 @@ import graal.systems.system.JobRun;
 import graal.systems.system.LogCursor;
 import graal.systems.system.LogEntry;
 import graal.systems.system.PagedLogs;
+import graal.systems.system.RunStatuses;
 import graal.systems.system.StandardErrorCodes;
 import graal.systems.system.adapter.JobRepositoryAdapter;
 import graal.systems.system.adapter.JobSchedulerAdapter;
@@ -134,12 +135,18 @@ public class RunLogArchiver implements RunLogArchiveInputPort {
         return logs;
     }
 
-    /** The whole log: the archive if there is one, otherwise what Kubernetes still keeps. */
+    /**
+     * The whole log: the archive if there is one, otherwise what Kubernetes still keeps. A run that is NOT over is read live
+     * first: its archive, if any, was written by a cancel that could not stop it.
+     */
     public Mono<List<LogEntry>> fullLog(Tenant tenant, Job job, JobRun run) {
         Optional<RunLogArchiveAdapter> archive = archiveFor(tenant);
         Mono<List<LogEntry>> archived = archive.isEmpty() ? Mono.empty()
                 : archive.get().read(tenant, job.getProjectId(), run.getId()).onErrorResume(e -> Mono.empty());
-        return archived.switchIfEmpty(Mono.defer(() -> readLive(tenant, job, run)));
+        Mono<List<LogEntry>> live = Mono.defer(() -> readLive(tenant, job, run));
+        return RunStatuses.isTerminal(run.getStatus()) ? archived.switchIfEmpty(live)
+                : live.flatMap(entries -> entries.isEmpty() ? archived.defaultIfEmpty(entries) : Mono.just(entries))
+                        .onErrorResume(e -> archived.switchIfEmpty(Mono.error(e)));
     }
 
     /** Best effort, like the archive: an orphan archive costs space, not a run. */

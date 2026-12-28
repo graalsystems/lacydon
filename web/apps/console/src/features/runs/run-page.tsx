@@ -135,7 +135,7 @@ export function RunPage({
       toast.success(t('run.cancelled'));
       await queryClient.invalidateQueries({ queryKey: queryKeys.run(tenantId, jobId, runId) });
     },
-    onError: () => toast.error(t('run.cancelFailed')),
+    onError: (error) => toast.error(t('run.cancelFailed'), { description: errorDetail(error) }),
   });
 
   const launcher = useRunLauncher<ContractRun>({

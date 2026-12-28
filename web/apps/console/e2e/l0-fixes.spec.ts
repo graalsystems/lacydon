@@ -214,6 +214,21 @@ test.describe('run detail: tabs wired to the contract', () => {
     expect(errors).toEqual([]);
   });
 
+  test('a cancel that could not stop the program says why, and the run is still running', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => sessionStorage.setItem('graal.mock.run-not-stopped', '1'));
+    const errors = watchConsole(page, true); // the 502 itself, which the browser writes in the console
+    await signIn(page, RUN_URL);
+    await expect(page.getByTestId('run-detail')).toContainText('En cours');
+    await page.getByTestId('run-cancel').click();
+    await expect(page.getByText('L’annulation du run a échoué.')).toBeVisible();
+    await expect(page.getByText(/was not stopped \(http_403\).*may still be running/u)).toBeVisible();
+    await expect(page.getByTestId('run-detail')).toContainText('En cours');
+    await expect(page.getByTestId('run-cancel')).toBeEnabled();
+    expect(errors).toEqual([]);
+  });
+
   test('Cancel stops the run; Rerun creates a new run', async ({ page }) => {
     const errors = watchConsole(page);
     await signIn(page, RUN_URL);

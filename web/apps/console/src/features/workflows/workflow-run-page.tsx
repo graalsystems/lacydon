@@ -24,6 +24,7 @@ import {
 import {
   asPage,
   Can,
+  errorDetail,
   ResourceDetailPage,
   ResourceListPage,
   StatusBadge,
@@ -99,7 +100,7 @@ export function WorkflowRunPage({
       toast.success(t('workflows.run.killed'));
       await queryClient.invalidateQueries({ queryKey: queryKeys.workflowRun(tenantId, workflowId, runId) });
     },
-    onError: () => toast.error(t('workflows.run.killFailed')),
+    onError: (error) => toast.error(t('workflows.run.killFailed'), { description: errorDetail(error) }),
   });
 
   const remove = useMutation({

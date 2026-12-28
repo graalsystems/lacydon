@@ -25,6 +25,7 @@ import org.mockito.Mockito;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import reactor.core.publisher.Mono;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
@@ -137,8 +138,9 @@ class RunLogArchiverTest {
     }
 
     @Test
-    @DisplayName("whole log: the archive if it exists, otherwise Kubernetes")
+    @DisplayName("whole log of a finished run: the archive if it exists, otherwise Kubernetes")
     void fullLogPrefersTheArchive() {
+        run.setStatus("complete");
         when(archive.read(any(), eq("prj"), eq("run"))).thenReturn(Mono.just(List.of(LogLines.entry(T, "driver", "archived", "info"))));
         assertThat(archiver.fullLog(tenant, job, run).block()).extracting(LogEntry::getMessage).containsExactly("archived");
         verify(scheduler, never()).getLogs(any(), any(), any(), any());
@@ -147,5 +149,25 @@ class RunLogArchiverTest {
         when(scheduler.getLogs(any(), any(), any(), isNull())).thenReturn(Mono.just(page("c1", "direct")));
         when(scheduler.getLogs(any(), any(), any(), eq("c1"))).thenReturn(Mono.just(page("c1")));
         assertThat(archiver.fullLog(tenant, job, run).block()).extracting(LogEntry::getMessage).containsExactly("direct");
+    }
+
+    @Test
+    @DisplayName("whole log of a run that is not over: Kubernetes first, the archive of a cancel that failed only without it")
+    void fullLogOfARunThatGoesOnIsReadLive() {
+        run.setStatus("running");
+        when(archive.read(any(), eq("prj"), eq("run"))).thenReturn(Mono.just(List.of(LogLines.entry(T, "driver", "before the cancel", "info"))));
+        when(scheduler.getLogs(any(), any(), any(), isNull())).thenReturn(Mono.just(page("c1", "before the cancel", "since")));
+        when(scheduler.getLogs(any(), any(), any(), eq("c1"))).thenReturn(Mono.just(page("c1")));
+        assertThat(archiver.fullLog(tenant, job, run).block()).extracting(LogEntry::getMessage).containsExactly("before the cancel", "since");
+
+        when(scheduler.getLogs(any(), any(), any(), isNull())).thenReturn(Mono.error(new IllegalStateException("apiserver")));
+        assertThat(archiver.fullLog(tenant, job, run).block()).extracting(LogEntry::getMessage).containsExactly("before the cancel");
+        when(scheduler.getLogs(any(), any(), any(), isNull())).thenReturn(Mono.just(page(null)));
+        assertThat(archiver.fullLog(tenant, job, run).block()).extracting(LogEntry::getMessage).containsExactly("before the cancel");
+
+        when(archive.read(any(), any(), any())).thenReturn(Mono.empty());
+        assertThat(archiver.fullLog(tenant, job, run).block()).as("nothing anywhere").isEmpty();
+        when(scheduler.getLogs(any(), any(), any(), isNull())).thenReturn(Mono.error(new IllegalStateException("apiserver")));
+        assertThatThrownBy(() -> archiver.fullLog(tenant, job, run).block()).hasMessageContaining("apiserver");
     }
 }

@@ -519,8 +519,10 @@ public class JobManager implements JobManagerInputPort {
             String before = oldJobRun.getStatus();
             newJobRun.setStatus(before);
             // The log first: the cleanup deletes the pods, and with them everything Kubernetes kept of it.
+            // A program that could not be stopped fails the cancel: nothing is written, the run keeps its status.
+            Mono<Void> stop = cleanForKilledRun(tenant, job, newJobRun);
             res = archiveBeforeKill(tenant, job, oldJobRun)
-                    .then(cleanForKilledRun(tenant, job, newJobRun))
+                    .then(graal.systems.system.RunStatuses.isTerminal(before) ? withoutStopFailure(newJobRun, stop) : stop)
                     .then(Mono.fromSupplier(() -> {
                         newJobRun.setStatus(statusAfterKill(before));
                         return newJobRun;
@@ -620,6 +622,17 @@ public class JobManager implements JobManagerInputPort {
             return otherwise;
         }
         return cleanOnTarget(tenant, job, run, otherwise);
+    }
+
+    /**
+     * The cleanup of a run that is over, or whose row goes away: there is no status left to keep true. What its cluster
+     * did not delete is logged; for a deleted run, the periodic cleanup, where it is enabled, deletes it later.
+     */
+    private static Mono<Void> withoutStopFailure(JobRun run, Mono<Void> cleanup) {
+        return cleanup.onErrorResume(graal.systems.core.BadGatewayException.class, e -> {
+            log.warn("Run {} ({}): objects left where it ran — {}", run.getId(), run.getStatus(), e.getMessage());
+            return Mono.empty();
+        });
     }
 
     /** The live runs of a job being deleted, removed from their agent devices; the rest goes through {@code cleanForJob}. */
@@ -2049,7 +2062,7 @@ public class JobManager implements JobManagerInputPort {
                                         Scope.of(CommonActions.PROJECT, j.getProjectId(), CommonActions.RUN_DELETE)),
                         Mono.just(j)))
                 .flatMap(j -> this.jobRepositoryAdapter.findRunByJobIdAndRunId(tenant, jobId, runId)
-                        .flatMap(r -> cleanForDeletedRun(tenant, j, r, Mono.defer(() -> this.jobSchedulerAdapter.cleanForRun(tenant, j, r)))
+                        .flatMap(r -> cleanForDeletedRun(tenant, j, r, withoutStopFailure(r, Mono.defer(() -> this.jobSchedulerAdapter.cleanForRun(tenant, j, r))))
                                 .then(this.jobRepositoryAdapter.deleteRunForJob(tenant, j, r))
                                 .then(Mono.defer(() -> this.runRetentionManagerInputPort.forgetRun(tenant, r.getId())))
                                 .then(this.runLogArchiver == null ? Mono.<Void>empty() : this.runLogArchiver.delete(tenant, j, r))

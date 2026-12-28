@@ -233,6 +233,8 @@ public enum StandardErrorCodes {
     SECRET_STORE_UNAVAILABLE("SECRET_STORE_UNAVAILABLE", "The external secret store (%s) cannot be reached: %s"),
     SECRET_STORE_DENIED("SECRET_STORE_DENIED", "The external secret store (%s) refused the request: %s"),
     SECRET_STORE_VALUE_MISSING("SECRET_STORE_VALUE_MISSING", "The external secret store (%s) has no value %s"),
+    // 2026-12-28: a cancel whose program could not be stopped. 502 (badGateway); the reason is a fixed word, never an exception's text.
+    RUN_NOT_STOPPED("RUN_NOT_STOPPED", "The run %s was not stopped (%s): its program may still be running. Try again later; if its cluster no longer exists, delete the run"),
     // ADR 0101 (2026-11-01): temporary credentials of a run. 503 + Retry-After (outage, cap, circuit breaker), 400 otherwise.
     RUN_STORAGE_CREDENTIALS_UNAVAILABLE("RUN_STORAGE_CREDENTIALS_UNAVAILABLE", "Temporary object storage credentials for the run are unavailable (%s), retry in %s seconds"),
     RUN_STORAGE_CREDENTIALS_REFUSED("RUN_STORAGE_CREDENTIALS_REFUSED", "Temporary object storage credentials for the run were refused (%s)"),
@@ -295,7 +297,7 @@ public enum StandardErrorCodes {
         return new graal.systems.core.ConflictException(getError(args));
     }
 
-    /** The tenant's EXTERNAL vault does not serve: 502 (ADR 0095). */
+    /** What graal asks of another system failed there: 502 (the tenant's external vault, ADR 0095; the cluster of a run). */
     public graal.systems.core.BadGatewayException badGateway(Object... args) {
         return new graal.systems.core.BadGatewayException(getError(args));
     }

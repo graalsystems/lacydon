@@ -143,6 +143,21 @@ public class KubernetesUtils {
                 .then();
     }
 
+    /**
+     * Deletes what holds the PROGRAM of a run: its Job, or the Deployment of a {@code continuous} one (their pods go with them).
+     * In ERROR when it could not: the program may go on. The rest of a run's objects runs nothing and is for
+     * {@link #deleteResourcesWithLabels}; the Deployments are only asked for where one holds the program, a kubeconfig made for
+     * ordinary jobs may grant nothing on them.
+     */
+    public Mono<Void> deleteProgramWithLabels(KubernetesClient kubernetesClient, String namespace, Map<String, String> labels, boolean continuous) {
+        return Mono.<Void>fromRunnable(() -> {
+                    int jobs = deleteEach(kubernetesClient.batch().v1().jobs().inNamespace(namespace), labels);
+                    int deployments = continuous ? deleteEach(kubernetesClient.apps().deployments().inNamespace(namespace), labels) : 0;
+                    log.info("{} jobs and {} deployments deleted for {}", jobs, deployments, labels);
+                })
+                .subscribeOn(Schedulers.boundedElastic());
+    }
+
     /** Each type, in isolation; returns those that could not be deleted (failure, or cleanup interrupted before them). */
     private static List<String> deleteEachKind(KubernetesClient kubernetesClient, String namespace, Map<String, String> labels) {
         List<String> failed = new java.util.ArrayList<>();

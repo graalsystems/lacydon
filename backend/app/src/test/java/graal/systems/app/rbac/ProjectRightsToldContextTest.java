@@ -60,8 +60,8 @@ class ProjectRightsToldContextTest extends FullContextTest {
                         + "('ph-role-edit', 'custom', 'ph edit', 'test', now(), now(), '{}')",
                 "insert into s_iam.permission(id, role_id, permission) values "
                         + "('ph-perm-job', 'ph-role-edit', '/job/edit'), ('ph-perm-wf', 'ph-role-edit', '/workflow/edit')");
-        // Every member may read the infrastructure the runs are on, so that starting and cancelling a run are
-        // decided on the job and the project alone.
+        // These members may read the infrastructure the runs are on, so that starting a run is decided on the job and
+        // the project alone.
         FullContext.sql(
                 "insert into s_system.infrastructure(id, tenant_id, type, location, country, name, description, target, labels, "
                         + "created, updated, allowed_instance_types, metadata, locked) values ('ph-infrastructure', '" + TENANT
@@ -359,6 +359,29 @@ class ProjectRightsToldContextTest extends FullContextTest {
                 "update s_system.workflow_run set status = 'pending' where id = 'ph-wfrun-canceller'");
         agrees("canceller", "job", "ph-job-canceller");
         agrees("canceller", "workflow", "ph-wf-canceller");
+    }
+
+    @Test
+    @Timeout(60)
+    @DisplayName("a role on the project is enough to follow a run and to cancel it, wherever it runs; starting one asks for the infrastructure")
+    void theInfrastructureIsAskedToStartOnly() {
+        cancelRole();
+        for (String who : List.of("follower", "starter")) {
+            member(who);
+            resources(who);
+        }
+        assign("follower", "ph-role-cancel", "project", PROJECT);
+        assign("starter", SHIPPED.get("contrib"), "project", PROJECT);
+        String run = "/jobs/ph-job-follower/runs/ph-run-follower";
+        for (String status : List.of("running", "unknown")) {
+            FullContext.sql("update s_system.run set status = '" + status + "' where id = 'ph-run-follower'");
+            assertThat(accepted(call(HttpMethod.GET, "follower", run, "jobrun", null, null))).as("the run, %s", status).isTrue();
+            assertThat(accepted(call(HttpMethod.GET, "follower", run + "/logs", "log", null, null))).as("its log, %s", status).isTrue();
+        }
+        assertThat(accepted(patchedRun("follower", "job", "follower", "follower", KILL))).as("cancelled").isTrue();
+
+        assertThat(accepted(call(HttpMethod.POST, "starter", "/jobs/ph-job-starter/runs", "jobrun", media("jobrun"),
+                "{\"name\":\"again\",\"infrastructure_id\":\"ph-infrastructure\"}"))).as("started").isFalse();
     }
 
     @Test

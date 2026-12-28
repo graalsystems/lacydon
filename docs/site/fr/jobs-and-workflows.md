@@ -44,7 +44,9 @@ Un run porte un statut (`en file`, `en attente`, `en cours`, `réussi`, `échec`
 `nouvelle tentative`, `ignoré`) et une durée. C'est ce que montre la liste des jobs. L'API rend le
 statut de fin d'un run sous la forme `complete`, `failed` ou `killed` ; la console l'affiche
 « réussi », « échec » ou « annulé ». Pour annuler un run par l'API, mettez son statut à `killed` :
-l'API refuse toute autre valeur.
+l'API refuse toute autre valeur. Quand le cluster du run ne répond pas, ou refuse de l'arrêter, l'annulation échoue
+avec la raison et le run garde son statut : son programme tourne peut-être encore. L'annulation d'un run de workflow
+aboutit quand même : une étape qui n'a pas pu être arrêtée le dit.
 
 Un job porte aussi son **délai maximal** (`timeout_seconds`) et son **nombre de reprises**
 (`max_retries`) : un run qui échoue est relancé automatiquement jusqu'à ce nombre.
@@ -68,7 +70,8 @@ Un workflow ou un job se déclenche :
 
 Les **backfills** rejouent un job ou un workflow planifié sur une plage de dates passées, de 1 à 5
 exécutions à la fois ; chaque run reçoit la date logique qu'il traite dans la variable
-`GRAAL_LOGICAL_DATE`, et un backfill en cours peut être annulé.
+`GRAAL_LOGICAL_DATE`, et un backfill en cours peut être annulé. Une date dont le run n'a pas pu être arrêté reste
+`launched` jusqu'à la fin de ce run.
 
 Les **alertes** préviennent par courriel ou par webhook quand un run échoue.
 

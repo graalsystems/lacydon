@@ -5251,6 +5251,12 @@ paths:
           schema:
             type: string
       responses:
+        '502':
+          description: "Bad Gateway: a cancel whose program could not be stopped (code RUN_NOT_STOPPED), because the cluster of the run did not answer or refused. The run keeps its status."
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
         '503':
           description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
           headers:

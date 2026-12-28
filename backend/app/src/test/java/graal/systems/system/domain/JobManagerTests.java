@@ -475,6 +475,48 @@ public class JobManagerTests {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("a run whose program could not be stopped keeps its status: its cancel fails with the reason, nothing is written nor billed")
+    public void aRunThatCouldNotBeStoppedIsNotKilled() {
+        UsageRepositoryAdapter usages = Mockito.mock(UsageRepositoryAdapter.class);
+        this.jobManager.setUsageRepositoryAdapter(usages);
+        Job job = new Job();
+        job.setId("j1");
+        Mockito.when(this.rbacService.doIfAnyPermissions(Mockito.eq(this.tenant), Mockito.anyList(), Mockito.<Mono<JobRun>>any()))
+                .thenAnswer(a -> a.getArgument(2));
+        graal.systems.core.BadGatewayException refusal = graal.systems.system.StandardErrorCodes.RUN_NOT_STOPPED.badGateway("r1", "http_403");
+        Mockito.when(this.jobSchedulerAdapter.cleanForRun(Mockito.eq(this.tenant), Mockito.eq(job), Mockito.any())).thenReturn(Mono.error(refusal));
+        JobRun[] runs = killedRun(java.time.Instant.now().minusSeconds(600));
+
+        StepVerifier.create(this.jobManager.updateRun(this.tenant, job, runs[0], runs[1]))
+                .expectErrorSatisfies(e -> org.assertj.core.api.Assertions.assertThat(e).isSameAs(refusal))
+                .verify();
+
+        Mockito.verify(this.jobSchedulerAdapter).cleanForRun(Mockito.eq(this.tenant), Mockito.eq(job), Mockito.any());
+        Mockito.verify(this.jobRepositoryAdapter, Mockito.never()).updateExistingRun(Mockito.any(), Mockito.any(), Mockito.any());
+        Mockito.verify(this.jobRepositoryAdapter, Mockito.never()).transitionRun(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.anyBoolean());
+        Mockito.verifyNoInteractions(usages);
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("a run already over has nothing left to stop: its cancel answers whatever its cluster says, and it stays as it ended")
+    public void cancellingAFinishedRunDoesNotDependOnItsCluster() {
+        Job job = new Job();
+        job.setId("j1");
+        Mockito.when(this.rbacService.doIfAnyPermissions(Mockito.eq(this.tenant), Mockito.anyList(), Mockito.<Mono<JobRun>>any()))
+                .thenAnswer(a -> a.getArgument(2));
+        Mockito.when(this.jobRepositoryAdapter.updateExistingRun(Mockito.eq(this.tenant), Mockito.eq(job), Mockito.any())).thenAnswer(a -> Mono.just(a.getArgument(2)));
+        Mockito.when(this.jobSchedulerAdapter.cleanForRun(Mockito.eq(this.tenant), Mockito.eq(job), Mockito.any()))
+                .thenReturn(Mono.error(graal.systems.system.StandardErrorCodes.RUN_NOT_STOPPED.badGateway("r1", "unreachable")));
+        JobRun[] runs = killedRun(java.time.Instant.now().minusSeconds(600));
+        runs[0].setStatus("complete");
+
+        org.assertj.core.api.Assertions.assertThat(this.jobManager.updateRun(this.tenant, job, runs[0], runs[1]).block().getStatus()).isEqualTo("complete");
+
+        Mockito.verify(this.jobSchedulerAdapter).cleanForRun(Mockito.eq(this.tenant), Mockito.eq(job), Mockito.any());
+        Mockito.verify(this.jobRepositoryAdapter).updateExistingRun(Mockito.eq(this.tenant), Mockito.eq(job), Mockito.any());
+    }
+
+    @Test
     public void killingARunArchivesItsLogBeforeCleanup() {
         // Cleanup deletes the pods: without a prior archive, the log of a cancelled run was lost.
         Job job = new Job();

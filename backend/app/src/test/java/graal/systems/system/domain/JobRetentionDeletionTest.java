@@ -117,6 +117,25 @@ class JobRetentionDeletionTest {
     }
 
     @Test
+    @DisplayName("deleting a run whose cluster does not answer: the run goes, the periodic cleanup deletes what is left there")
+    void deletingARunDoesNotDependOnItsCluster() {
+        JobRun run = new JobRun();
+        run.setId("r1");
+        run.setStatus("running");
+        Mockito.when(this.jobs.findRunByJobIdAndRunId(this.tenant, "j1", "r1")).thenReturn(Mono.just(run));
+        Mockito.when(this.scheduler.cleanForRun(any(), any(), any()))
+                .thenReturn(Mono.error(graal.systems.system.StandardErrorCodes.RUN_NOT_STOPPED.badGateway("r1", "unreachable")));
+
+        StepVerifier.create(this.manager.deleteRunByJobIdAndRunId(this.tenant, "j1", "r1"))
+                .expectNext(run)
+                .verifyComplete();
+
+        Mockito.verify(this.scheduler).cleanForRun(this.tenant, this.job, run);
+        Mockito.verify(this.jobs).deleteRunForJob(this.tenant, this.job, run);
+        Mockito.verify(this.retention).forgetRun(this.tenant, "r1");
+    }
+
+    @Test
     @DisplayName("deleting a run requires /job/edit or /run/delete: a plain reader is refused, nothing is killed (2026-12-11)")
     void aReaderCannotDeleteARun() {
         JobRun run = new JobRun();

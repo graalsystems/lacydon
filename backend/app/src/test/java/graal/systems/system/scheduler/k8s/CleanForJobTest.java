@@ -46,6 +46,7 @@ import reactor.core.publisher.Mono;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 import tools.jackson.databind.ObjectMapper;
@@ -66,6 +67,10 @@ class CleanForJobTest {
     private final Map<String, AtomicInteger> cleaned = new ConcurrentHashMap<>();
     private final Set<String> hanging = ConcurrentHashMap.newKeySet();
     private final Set<String> failing = ConcurrentHashMap.newKeySet();
+    /** The programs stopped, {@code namespace[ continuous]}; those a cluster refuses to stop, and those it never answers for. */
+    private final List<String> stopped = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private final Map<String, RuntimeException> stuck = new ConcurrentHashMap<>();
+    private final Set<String> mute = ConcurrentHashMap.newKeySet();
     private final List<Infrastructure> infrastructureList = new ArrayList<>();
     private final List<Device> deviceList = new ArrayList<>();
     private final JobManagerInputPort jobs = Mockito.mock(JobManagerInputPort.class);
@@ -77,6 +82,7 @@ class CleanForJobTest {
     private boolean readableBySystemOnly;
     private final List<String> readers = new java.util.concurrent.CopyOnWriteArrayList<>();
     private KubernetesUtils utils;
+    private KubernetesClient client = Mockito.mock(KubernetesClient.class);
 
     private static KubernetesTarget target(String id) {
         KubernetesTarget target = new KubernetesTarget();
@@ -121,6 +127,10 @@ class CleanForJobTest {
                 .delayElements(infrastructureDelay));
         DeviceManagerInputPort devices = Mockito.mock(DeviceManagerInputPort.class);
         when(devices.findAllDevices(any())).thenAnswer(i -> readable("devices", i.getArgument(0), this.deviceList));
+        when(infrastructures.findInfrastructureById(any(), anyString())).thenAnswer(i -> readableOne("infrastructure", i.getArgument(0),
+                this.infrastructureList, found -> found.getId().equals(i.getArgument(1))));
+        when(devices.findDeviceById(any(), anyString())).thenAnswer(i -> readableOne("device", i.getArgument(0),
+                this.deviceList, found -> found.getId().equals(i.getArgument(1))));
         KubernetesUtils utils = Mockito.mock(KubernetesUtils.class);
         this.utils = utils;
         org.mockito.stubbing.Answer<Mono<Void>> cleanupAnswer = i -> {
@@ -134,17 +144,27 @@ class CleanForJobTest {
         // other.
         when(utils.deleteResourcesWithLabelsOrFail(any(), anyString(), any())).thenAnswer(cleanupAnswer);
         when(utils.deleteAllResourcesWithLabels(any(), anyString(), any())).thenAnswer(cleanupAnswer);
+        when(utils.deleteResourcesWithLabels(any(), anyString(), any())).thenAnswer(cleanupAnswer);
+        // A RUN: its program first, then the rest through deleteResourcesWithLabels.
+        when(utils.deleteProgramWithLabels(any(), anyString(), any(), anyBoolean())).thenAnswer(i -> {
+            String namespace = i.getArgument(1);
+            if (this.stuck.containsKey(namespace)) {
+                return Mono.error(this.stuck.get(namespace));
+            }
+            return this.mute.contains(namespace) ? Mono.never()
+                    : Mono.fromRunnable(() -> this.stopped.add(namespace + (i.<Boolean>getArgument(3) ? " continuous" : "")));
+        });
         NamespaceUtils namespaces = Mockito.mock(NamespaceUtils.class);
         when(namespaces.getRunNamespace(any(), any())).thenAnswer(i -> ((KubernetesTarget) i.getArgument(1)).getNamespace());
         KubernetesClientFactory factory = new KubernetesClientFactory() {
             @Override
             public <T> Mono<T> usingKubeClientWhen(KubernetesTarget t, Function<KubernetesClient, Mono<T>> toExecute) {
-                return Mono.defer(() -> toExecute.apply(Mockito.mock(KubernetesClient.class)));
+                return Mono.defer(() -> toExecute.apply(CleanForJobTest.this.client));
             }
 
             @Override
             public <T> Mono<T> usingKubeClient(KubernetesTarget t, Function<KubernetesClient, T> toExecute) {
-                return Mono.fromCallable(() -> toExecute.apply(Mockito.mock(KubernetesClient.class)));
+                return Mono.fromCallable(() -> toExecute.apply(CleanForJobTest.this.client));
             }
 
             @Override
@@ -179,6 +199,20 @@ class CleanForJobTest {
                 .defaultIfEmpty("anonymous")
                 .doOnNext(who -> this.readers.add(kind + ": " + who))
                 .flatMapMany(who -> !this.readableBySystemOnly || who.startsWith("system of ") ? Flux.fromIterable(targets) : Flux.empty());
+    }
+
+    /** One target: the port refuses whoever does not read it, and names the right. */
+    private <T> Mono<T> readableOne(String kind, graal.systems.core.Tenant tenant, List<T> targets, java.util.function.Predicate<T> wanted) {
+        return readable(kind, tenant, targets).filter(wanted).next()
+                .switchIfEmpty(Mono.error(() -> graal.systems.core.SharedErrorCodes.UNAUTHORIZED.wrapAsException("/" + kind + "/read")));
+    }
+
+    /** {@code call} as a person of the organization, not as the system. */
+    private static <T> T asClaire(Mono<T> call) {
+        graal.systems.core.InternalAuthentication caller = new graal.systems.core.InternalAuthentication(
+                TemplateModels.tenant().getId(), graal.systems.core.AuthenticationType.USER, null, "claire", List.of(), false, null);
+        return call.contextWrite(org.springframework.security.core.context.ReactiveSecurityContextHolder.withAuthentication(caller))
+                .block(Duration.ofSeconds(10));
     }
 
     private static Job job() {
@@ -243,6 +277,129 @@ class CleanForJobTest {
                 KubernetesUtils.TENANT_ID, TemplateModels.tenant().getId(),
                 KubernetesUtils.PROJECT_ID, job().getProjectId(),
                 KubernetesUtils.JOB_ID, job().getId())));
+    }
+
+    @Test
+    @DisplayName("a run cancelled or deleted by somebody who does not read its infrastructure or its device: its pods go")
+    void aRunOnATargetTheCallerCannotReadIsCleaned() {
+        infrastructure("a");
+        infrastructure("b");
+        device("d1");
+        this.readableBySystemOnly = true;
+        KubernetesJobSchedulerAdapter scheduler = scheduler(Duration.ZERO);
+
+        asClaire(scheduler.cleanForRun(TemplateModels.tenant(), job(), run("a", null)));
+        asClaire(scheduler.cleanForRun(TemplateModels.tenant(), job(), run(null, "d1")));
+
+        assertThat(this.readers).containsExactly("infrastructure: system of energie-demo", "device: system of energie-demo");
+        assertThat(this.stopped).containsExactly("ns-a", "ns-d1");
+        assertThat(List.of(cleanedOn("a"), cleanedOn("b"), cleanedOn("d1"))).containsExactly(1, 0, 1);
+        // Bounded to the tenant, the project, the job and the run.
+        Map<String, String> labels = Map.of(
+                KubernetesUtils.TENANT_ID, TemplateModels.tenant().getId(),
+                KubernetesUtils.PROJECT_ID, job().getProjectId(),
+                KubernetesUtils.JOB_ID, job().getId(),
+                KubernetesUtils.RUN_ID, "r-a-null");
+        Mockito.verify(this.utils).deleteProgramWithLabels(any(), Mockito.eq("ns-a"), Mockito.eq(labels), Mockito.eq(false));
+        Mockito.verify(this.utils).deleteResourcesWithLabels(any(), Mockito.eq("ns-a"), Mockito.eq(labels));
+    }
+
+    private static Job continuousJob() {
+        Job job = job();
+        job.setContinuous(true);
+        return job;
+    }
+
+    /** The refusal of a cancel whose program could not be stopped: 502, a fixed word, nothing of what the cluster wrote. */
+    private static void assertNotStopped(Mono<Void> cancel, String reason) {
+        assertThatThrownBy(() -> cancel.block(Duration.ofSeconds(10)))
+                .isInstanceOf(graal.systems.core.BadGatewayException.class)
+                .hasMessageContaining("was not stopped (" + reason + ")").hasMessageContaining("may still be running")
+                .hasMessageNotContaining("10.0.0.7").hasMessageNotContaining("graal-ci")
+                .satisfies(e -> assertThat(((graal.systems.core.InternalException) e).getError().getCode()).isEqualTo("RUN_NOT_STOPPED"));
+    }
+
+    private static KubernetesClientException refused(int code) {
+        return new KubernetesClientException("User \"graal-ci\" cannot delete at https://10.0.0.7:6443", code, null);
+    }
+
+    @Test
+    @DisplayName("a cancel fails when what holds the program is still there, says why in a fixed word, and leaves the rest around the program")
+    void aProgramThatCouldNotBeStoppedFailsTheCancel() {
+        infrastructure("a");
+        device("d1");
+        KubernetesJobSchedulerAdapter scheduler = scheduler(Duration.ZERO);
+
+        this.stuck.put("ns-a", refused(403));
+        assertNotStopped(scheduler.cleanForRun(TemplateModels.tenant(), job(), run("a", null)), "http_403");
+        this.stuck.put("ns-a", new KubernetesClientException("GET https://10.0.0.7:6443", new java.net.ConnectException("refused")));
+        assertNotStopped(scheduler.cleanForRun(TemplateModels.tenant(), job(), run("a", null)), "unreachable");
+        this.stuck.put("ns-d1", refused(401));
+        assertNotStopped(scheduler.cleanForRun(TemplateModels.tenant(), continuousJob(), run(null, "d1")), "http_401");
+        assertThat(List.of(cleanedOn("a"), cleanedOn("d1"))).as("the network policies of a program that may go on").containsExactly(0, 0);
+
+        this.stuck.clear();
+        scheduler.cleanForRun(TemplateModels.tenant(), continuousJob(), run(null, "d1")).block(Duration.ofSeconds(10));
+        assertThat(this.stopped).as("asked again, the cluster answers").containsExactly("ns-d1 continuous");
+        assertThat(cleanedOn("d1")).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("a cancel succeeds once the program is stopped: what is left runs nothing, whether the cluster refuses it or no longer answers")
+    void whatRunsNothingDoesNotFailTheCancel() {
+        infrastructure("a");
+        infrastructure("b");
+        KubernetesJobSchedulerAdapter scheduler = scheduler(Duration.ZERO);
+        scheduler.leftoversTimeout = Duration.ofMillis(300);
+        this.failing.add("ns-a");
+        this.hanging.add("ns-b");
+
+        scheduler.cleanForRun(TemplateModels.tenant(), job(), run("a", null)).block(Duration.ofSeconds(10));
+        scheduler.cleanForRun(TemplateModels.tenant(), job(), run("b", null)).block(Duration.ofSeconds(10));
+
+        assertThat(this.stopped).containsExactly("ns-a", "ns-b");
+    }
+
+    @Test
+    @DisplayName("a cancel does not wait for a silent cluster, nor for a device whose address is no longer allowed")
+    void aCancelIsBoundedAndSaysThatNobodyAnswered() {
+        infrastructure("mute");
+        device("d1");
+        KubernetesJobSchedulerAdapter scheduler = scheduler(Duration.ZERO);
+        scheduler.jobCleanupTimeout = Duration.ofSeconds(1);
+        this.mute.add("ns-mute");
+        assertNotStopped(scheduler.cleanForRun(TemplateModels.tenant(), job(), run("mute", null)), "no answer within 1 s");
+
+        graal.systems.system.domain.DeviceApiserverPolicy policy = Mockito.mock(graal.systems.system.domain.DeviceApiserverPolicy.class);
+        when(policy.violation(any())).thenReturn(Optional.of("10.0.0.7 is not in the allowlist"));
+        scheduler.setDeviceApiserverPolicy(policy);
+        assertNotStopped(scheduler.cleanForRun(TemplateModels.tenant(), job(), run(null, "d1")), "server_not_allowed");
+        assertThat(this.stopped).as("the device is not reached").isEmpty();
+    }
+
+    @Test
+    @DisplayName("the log and the status of a run are read where it is, for somebody who does not read the infrastructure")
+    void theLogAndTheStatusOfARunOnATargetTheCallerCannotRead() {
+        infrastructure("a");
+        this.readableBySystemOnly = true;
+        io.fabric8.kubernetes.client.server.mock.KubernetesMockServer server = crudServer();
+        try (KubernetesClient cluster = server.createClient()) {
+            JobRun run = run("a", null);
+            io.fabric8.kubernetes.api.model.batch.v1.Job program = new io.fabric8.kubernetes.api.model.batch.v1.JobBuilder()
+                    .withNewMetadata().withName(graal.systems.core.Utils.sig40("job-" + job().getId() + "-" + run.getId()) + "-job").withNamespace("ns-a").endMetadata()
+                    .withNewStatus().withActive(1).endStatus().build();
+            cluster.batch().v1().jobs().inNamespace("ns-a").resource(program).create();
+            cluster.batch().v1().jobs().inNamespace("ns-a").resource(program).updateStatus();
+            this.client = cluster;
+            KubernetesJobSchedulerAdapter scheduler = scheduler(Duration.ZERO);
+
+            assertThat(asClaire(scheduler.getLogs(TemplateModels.tenant(), job(), run, null)).getLogs()).isEmpty();
+            assertThat(asClaire(scheduler.findRemoteStatusByJobAndRun(TemplateModels.tenant(), job(), run))).isEqualTo("running");
+
+            assertThat(this.readers).containsExactly("infrastructure: system of energie-demo", "infrastructure: system of energie-demo");
+        } finally {
+            server.destroy();
+        }
     }
 
     @Test

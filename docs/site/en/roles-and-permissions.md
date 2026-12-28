@@ -23,6 +23,9 @@ does not contain `run/create` does not start runs, whatever its name.
 
 `run/cancel` cancels a run of a job or of a workflow and changes nothing else of it.
 
+Starting a run also takes `infrastructure/read` on the infrastructure it goes to. Following a run, reading
+its log and cancelling it do not: a role on the project is enough.
+
 ## Roles
 
 A role is a named set of permissions. Those of a typical installation:

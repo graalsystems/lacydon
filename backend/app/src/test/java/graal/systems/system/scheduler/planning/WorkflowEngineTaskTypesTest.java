@@ -10,6 +10,7 @@ import graal.systems.system.Event;
 import graal.systems.system.Job;
 import graal.systems.system.JobRun;
 import graal.systems.system.RunningWorkflowRun;
+import graal.systems.system.StandardErrorCodes;
 import graal.systems.system.Workflow;
 import graal.systems.system.WorkflowRun;
 import graal.systems.system.WorkflowRunStep;
@@ -514,5 +515,36 @@ class WorkflowEngineTaskTypesTest {
         engine.stop(this.tenant, parent, "wr-root").block();
         assertThat(this.store.runs.get(child)).isEqualTo("killed");
         assertThat(this.statuses.values()).containsOnly("killed");
+        assertThat(runStep("wr-root", "child").error()).isEqualTo("stopped with its workflow run");
+    }
+
+    @Test
+    @DisplayName("stopping the parent: a step of the child that could not be stopped is said by the parent too, and does not spare the others")
+    void aStepOfTheChildThatCouldNotBeStoppedIsSaidByTheParent() {
+        declare("wf-child", workflow(job("e1"), job("e2")));
+        Workflow parent = declare("wf-1", workflow(sub("child", "wf-child")));
+        start("wf-1");
+        WorkflowEngine engine = engine();
+        tick(engine);
+        tick(engine);
+        String child = runStep("wr-root", "child").jobRunId();
+        assertThat(jobsLances()).containsExactlyInAnyOrder("job-e1", "job-e2");
+        Mockito.when(this.jobs.updateRun(any(), any(Job.class), any(), any())).thenAnswer(inv -> {
+            JobRun next = inv.getArgument(3);
+            if (inv.<Job>getArgument(1).getId().equals("job-e1")) {
+                return Mono.error(StandardErrorCodes.RUN_NOT_STOPPED.badGateway(next.getId(), "http_403"));
+            }
+            this.statuses.put(next.getId(), next.getStatus());
+            return Mono.just(next);
+        });
+
+        this.store.runs.put("wr-root", "killed");
+        engine.stop(this.tenant, parent, "wr-root").block();
+
+        String mayStillRun = "its workflow run was stopped, but its own run could not be: it may still be running";
+        assertThat(runStep(child, "e1").error()).isEqualTo(mayStillRun);
+        assertThat(runStep(child, "e2").error()).isEqualTo("stopped with its workflow run");
+        assertThat(this.statuses.values()).containsOnly("killed").hasSize(1);
+        assertThat(runStep("wr-root", "child").error()).isEqualTo(mayStillRun);
     }
 }

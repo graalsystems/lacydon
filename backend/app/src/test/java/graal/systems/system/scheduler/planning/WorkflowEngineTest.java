@@ -360,6 +360,7 @@ class WorkflowEngineTest {
         assertThat(this.statuses.values()).containsOnly("killed");
         assertThat(this.store.steps.values()).extracting(WorkflowRunStep::status).as("the killed steps do not stay running")
                 .containsOnly(WorkflowRunStep.FAILED);
+        assertThat(this.store.steps.values()).extracting(WorkflowRunStep::error).containsOnly("stopped with its workflow run");
         this.store.runs.put("wr-1", "killed");
         tick(engine);
         assertThat(jobsLances()).hasSize(2);
@@ -591,10 +592,30 @@ class WorkflowEngineTest {
         tick(engine);
         assertThat(this.statuses.values()).containsOnly("killed");
         assertThat(step("a").status()).isEqualTo(WorkflowRunStep.FAILED);
-        assertThat(step("a").error()).contains("timeout").contains("60");
+        assertThat(step("a").error()).isEqualTo("timeout: step exceeded 60 s (attempt 1), run killed");
         tick(engine);
         assertThat(jobsLances()).as("b is not launched: the failure stops the rest").containsExactly("job-a");
         assertThat(this.store.runs.get("wr-1")).isEqualTo("failed");
+    }
+
+    @Test
+    @DisplayName("a step whose run could not be stopped says that it may still be running, after its timeout as after the stop of its workflow run")
+    void aStepThatCouldNotBeStoppedSaysSo() {
+        JobTask b = job("b");
+        b.setTimeoutSeconds(60);
+        given(workflow(job("a"), b));
+        Mockito.when(this.jobs.updateRun(any(), any(Job.class), any(), any()))
+                .thenReturn(Mono.error(StandardErrorCodes.RUN_NOT_STOPPED.badGateway("r", "http_403")));
+        WorkflowEngine engine = engine();
+        tick(engine);
+        later(Duration.ofSeconds(90));
+        tick(engine);
+        assertThat(step("b").status()).isEqualTo(WorkflowRunStep.FAILED);
+        assertThat(step("b").error()).isEqualTo("timeout: step exceeded 60 s (attempt 1), its run could not be stopped and may still be running");
+
+        engine.stop(this.tenant, "wr-1").block();
+        assertThat(step("a").status()).isEqualTo(WorkflowRunStep.FAILED);
+        assertThat(step("a").error()).isEqualTo("its workflow run was stopped, but its own run could not be: it may still be running");
     }
 
     @Test

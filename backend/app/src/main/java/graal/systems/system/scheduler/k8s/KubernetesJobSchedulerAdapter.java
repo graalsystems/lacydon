@@ -3085,7 +3085,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     @SneakyThrows
     @Override
     public Mono<String> findRemoteStatusByJobAndRun(Tenant tenant, Job job, JobRun jobRun) {
-        return getTarget(tenant, jobRun.getInfrastructureId(), jobRun.getDeviceId())
+        return asTenantSystem(tenant, getTarget(tenant, jobRun.getInfrastructureId(), jobRun.getDeviceId()))
                 .flatMap(i -> {
                     if (graal.systems.system.DeviceModes.isAgent(i)) {
                         // ADR 0085: the status of a device agent run comes from its events, not from an apiserver.
@@ -3156,6 +3156,8 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     static final java.time.Duration JOB_CLEANUP_TIMEOUT = java.time.Duration.ofSeconds(30);
     /** {@link #JOB_CLEANUP_TIMEOUT}, adjustable by tests. */
     java.time.Duration jobCleanupTimeout = JOB_CLEANUP_TIMEOUT;
+    /** What a stopped run leaves besides its program (ConfigMaps, Services, NetworkPolicies…): its cancel waits no longer for it. */
+    java.time.Duration leftoversTimeout = java.time.Duration.ofSeconds(10);
 
     /**
      * The Kubernetes cleanup of a job being deleted (2026-11-24, ADR 0114 clarification of 2026-11-24):
@@ -3245,6 +3247,15 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                 graal.systems.core.SystemAuthentications.system(tenant.getId(), this.issuers)));
     }
 
+    /**
+     * {@code target}, where a run already is, read under the tenant's system identity. Whoever follows, cancels or
+     * deletes a run has been checked on its job and its project. Asked for {@code /infrastructure/read} as well, a
+     * member whose role is on the project alone was refused. Starting a run still asks for it.
+     */
+    private <T> Mono<T> asTenantSystem(Tenant tenant, Mono<T> target) {
+        return graal.systems.core.SystemAuthentications.runAsSystem(target, tenant.getId(), this.issuers);
+    }
+
     /** The Keycloak origin, for the tenant's system identity ({@link #cleanForJob}). Empty: the internal origin. */
     @Setter
     @Value("${keycloak.issuers:}")
@@ -3297,47 +3308,67 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
         });
     }
 
+    /**
+     * Stops a run: its objects are deleted where it runs. In ERROR ({@code RUN_NOT_STOPPED}, 502) when its PROGRAM may go on:
+     * its cluster did not answer, or did not delete the object that holds it ({@link #stopOnTarget}). Until 2026-12-28 each
+     * failure was logged and swallowed: the run was written "killed" while its pods went on, and nothing looked at it again (the
+     * periodic cleanup only deletes the objects of runs the database no longer knows). An infrastructure or a device that
+     * no longer exists in graal has nothing left to ask: the run is stopped, as far as graal can tell.
+     */
     @Override
     public Mono<Void> cleanForRun(Tenant tenant, Job job, JobRun jobRun) {
         if (StringUtils.isNotBlank(jobRun.getInfrastructureId())) {
-            return this.infrastructureManagerInputPort.findInfrastructureById(tenant, jobRun.getInfrastructureId())
+            return asTenantSystem(tenant, this.infrastructureManagerInputPort.findInfrastructureById(tenant, jobRun.getInfrastructureId()))
                     .switchIfEmpty(Mono.fromRunnable(() -> log.warn("Cleanup of run {}: infrastructure {} not found, nothing deleted", jobRun.getId(), jobRun.getInfrastructureId())))
                     .flatMap(i -> {
                         log.info("Cleanup of run {} on infrastructure {} (Job, pods, ConfigMaps…)", jobRun.getId(), i.getId());
-                        KubernetesTarget target = (KubernetesTarget) i.getTarget();
-                        return cleanForRun(tenant, job, jobRun, target)
-                                .onErrorResume(error -> {
-                                    log.warn("Can not clean target for run {}/{} on {}/{}", jobRun.getId(), jobRun.getName(), i.getId(), i.getName(), error);
-                                    return Mono.just(false).then();
-                                });
+                        return stopOnTarget(tenant, job, jobRun, "infrastructure " + i.getId() + " (" + i.getName() + ")", (KubernetesTarget) i.getTarget());
                     });
         } else if (StringUtils.isNotBlank(jobRun.getDeviceId())) {
-            return this.deviceManagerInputPort.findDeviceById(tenant, jobRun.getDeviceId())
+            return asTenantSystem(tenant, this.deviceManagerInputPort.findDeviceById(tenant, jobRun.getDeviceId()))
                     .filter(d -> d.getTarget() instanceof KubernetesTarget)
-                    .filter(d -> deviceReachable(d, "Cleanup of run " + jobRun.getId()))
                     .flatMap(i -> {
+                        if (!deviceReachable(i, "Cleanup of run " + jobRun.getId())) {
+                            return Mono.error(StandardErrorCodes.RUN_NOT_STOPPED.badGateway(jobRun.getId(), "server_not_allowed"));
+                        }
                         log.debug("Delete for run {}/{} on {}/{}", jobRun.getId(), jobRun.getName(), i.getId(), i.getName());
-                        KubernetesTarget target = (KubernetesTarget) i.getTarget();
-                        return cleanForRun(tenant, job, jobRun, target)
-                                .onErrorResume(error -> {
-                                    log.warn("Can not clean target for run {}/{} on {}/{}", jobRun.getId(), jobRun.getName(), i.getId(), i.getName(), error);
-                                    return Mono.just(false).then();
-                                });
+                        return stopOnTarget(tenant, job, jobRun, "device " + i.getId() + " (" + i.getName() + ")", (KubernetesTarget) i.getTarget());
                     });
         }
         log.warn("Cleanup of run {}: neither infrastructure nor device, nothing deleted", jobRun.getId());
         return Mono.just(false).then();
     }
-    private Mono<Void> cleanForRun(Tenant tenant, Job job, JobRun jobRun, KubernetesTarget target) {
+
+    /**
+     * {@link #cleanForRun} on its target, in two steps, each bounded: somebody waits for the answer of their cancel. First what
+     * holds the program: a failure is that of the cancel, and the rest stays, network policies included, for the program that may
+     * go on. Then the rest, which runs nothing: whatever happens to it, the run is stopped.
+     */
+    private Mono<Void> stopOnTarget(Tenant tenant, Job job, JobRun jobRun, String where, KubernetesTarget target) {
         return this.kubernetesClientFactory.usingKubeClientWhen(target, kubernetesClient -> {
-            String namespace = this.namespaceUtils.getRunNamespace(tenant, target);
-            Map<String, String> labels = new HashMap<>();
-            labels.put(KubernetesUtils.TENANT_ID, tenant.getId());
-            labels.put(KubernetesUtils.PROJECT_ID, job.getProjectId());
-            labels.put(KubernetesUtils.JOB_ID, job.getId());
-            labels.put(KubernetesUtils.RUN_ID, jobRun.getId());
-            return this.kubernetesUtils.deleteResourcesWithLabels(kubernetesClient, namespace, labels);
-        });
+                    String namespace = this.namespaceUtils.getRunNamespace(tenant, target);
+                    Map<String, String> labels = new HashMap<>();
+                    labels.put(KubernetesUtils.TENANT_ID, tenant.getId());
+                    labels.put(KubernetesUtils.PROJECT_ID, job.getProjectId());
+                    labels.put(KubernetesUtils.JOB_ID, job.getId());
+                    labels.put(KubernetesUtils.RUN_ID, jobRun.getId());
+                    return this.kubernetesUtils.deleteProgramWithLabels(kubernetesClient, namespace, labels, job.isContinuous())
+                            .timeout(this.jobCleanupTimeout)
+                            .then(Mono.defer(() -> this.kubernetesUtils.deleteResourcesWithLabels(kubernetesClient, namespace, labels))
+                                    .timeout(this.leftoversTimeout)
+                                    .onErrorResume(error -> {
+                                        log.warn("Run {}/{} stopped on {}, some of its objects may be left (namespace {}, labels {}): {}",
+                                                jobRun.getId(), jobRun.getName(), where, namespace, labels, String.valueOf(error.getMessage()));
+                                        return Mono.empty();
+                                    }));
+                })
+                .onErrorMap(error -> {
+                    String reason = error instanceof java.util.concurrent.TimeoutException
+                            ? "no answer within " + this.jobCleanupTimeout.toSeconds() + " s" : KubernetesInfrastructureAccessCheck.reason(error);
+                    log.warn("Run {}/{} NOT stopped on {}: {} — {}", jobRun.getId(), jobRun.getName(), where, reason,
+                            KubernetesInfrastructureAccessCheck.detail(error));
+                    return StandardErrorCodes.RUN_NOT_STOPPED.badGateway(jobRun.getId(), reason);
+                });
     }
 
     @Override
@@ -3349,7 +3380,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
         } catch (RuntimeException e) {
             return Mono.error(StandardErrorCodes.INVALID_LOG_CURSOR.wrapAsException(e.getMessage()));
         }
-        return getTarget(tenant, jobRun.getInfrastructureId(), jobRun.getDeviceId())
+        return asTenantSystem(tenant, getTarget(tenant, jobRun.getInfrastructureId(), jobRun.getDeviceId()))
                 .flatMap(i -> {
                     KubernetesTarget target = (KubernetesTarget) i.getTarget();
                     String key = Utils.sig40(job.getId(), jobRun.getId());
