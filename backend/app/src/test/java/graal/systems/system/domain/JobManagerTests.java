@@ -375,6 +375,30 @@ public class JobManagerTests {
         org.assertj.core.api.Assertions.assertThat(JobManager.statusAfterKill("pending")).isEqualTo("killed");
     }
 
+    @Test
+    @org.junit.jupiter.api.DisplayName("a run is cancelled with \"killed\" alone: with any other status, nothing is stopped nor written")
+    public void aStatusIsNotSetByHand() {
+        Job job = new Job();
+        job.setId("j1");
+        Mockito.when(this.rbacService.doIfAnyPermissions(Mockito.eq(this.tenant), Mockito.anyList(), Mockito.<Mono<JobRun>>any()))
+                .thenAnswer(a -> a.getArgument(2));
+        for (String status : java.util.Arrays.asList("cancelled", "KILLED", "complete", "failed", "pending", "", null)) {
+            JobRun old = new JobRun();
+            old.setId("r1");
+            old.setStatus("running");
+            JobRun patched = new JobRun();
+            patched.setId("r1");
+            patched.setStatus(status);
+
+            StepVerifier.create(this.jobManager.updateRun(this.tenant, job, old, patched))
+                    .expectErrorSatisfies(e -> org.assertj.core.api.Assertions.assertThat(e).as("status %s", status)
+                            .hasMessageContaining("To cancel a run, set its status to \"killed\""))
+                    .verify();
+        }
+        Mockito.verify(this.jobSchedulerAdapter, Mockito.never()).cleanForRun(Mockito.any(), Mockito.any(), Mockito.any());
+        Mockito.verify(this.jobRepositoryAdapter, Mockito.never()).updateExistingRun(Mockito.any(), Mockito.any(), Mockito.any());
+    }
+
     /** A killed run, as the handler reads it back (started_at included) then the PATCH {@code status: killed}. */
     private JobRun[] killedRun(java.time.Instant startedAt) {
         JobRun old = new JobRun();

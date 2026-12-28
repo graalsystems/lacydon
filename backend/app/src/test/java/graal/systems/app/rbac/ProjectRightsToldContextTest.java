@@ -302,10 +302,14 @@ class ProjectRightsToldContextTest extends FullContextTest {
     }
 
     private int patchRun(String who, String type, String resource, String run, String... operations) {
+        return patchedRun(who, type, resource, run, operations).getStatus().value();
+    }
+
+    private EntityExchangeResult<String> patchedRun(String who, String type, String resource, String run, String... operations) {
         boolean job = type.equals("job");
         return call(HttpMethod.PATCH, who, (job ? "/jobs/ph-job-" : "/workflows/ph-wf-") + resource + "/runs/"
                 + (job ? "ph-run-" : "ph-wfrun-") + run, job ? "jobrun" : "workflowrun", PATCH,
-                "[" + String.join(",", operations) + "]").getStatus().value();
+                "[" + String.join(",", operations) + "]");
     }
 
     private static String replace(String path, String value) {
@@ -397,6 +401,29 @@ class ProjectRightsToldContextTest extends FullContextTest {
                 assertThat(patchRun("canceller", type, "canceller", "canceller", KILL)).as("%s %s", type, status).isEqualTo(403);
                 assertThat(row(table, id)).isEqualTo(finished);
             }
+        }
+    }
+
+    @Test
+    @Timeout(120)
+    @DisplayName("whoever may edit cancels a run with \"killed\": any other status is refused, and the run keeps its own")
+    void aStatusIsNotSetByHand() {
+        canceller("holder");
+        assign("holder", SHIPPED.get("contrib"), "project", PROJECT);
+        for (String type : List.of("job", "workflow")) {
+            String table = type.equals("job") ? "run" : "workflow_run";
+            String id = (type.equals("job") ? "ph-run-" : "ph-wfrun-") + "holder";
+            String before = row(table, id);
+            for (String status : List.of("\"cancelled\"", "\"KILLED\"", "\"complete\"", "\"\"", "null")) {
+                EntityExchangeResult<String> refused = patchedRun("holder", type, "holder", "holder", replace("/status", status));
+                assertThat(refused.getStatus().value()).as("%s, %s: %s", type, status, refused.getResponseBody()).isEqualTo(400);
+                assertThat(JSON.readTree(refused.getResponseBody()).path("message").asString())
+                        .endsWith("To cancel a run, set its status to \"killed\"");
+                assertThat(row(table, id)).as("%s, %s", type, status).isEqualTo(before);
+            }
+            assertThat(patchRun("holder", type, "holder", "holder", replace("/description", "\"said by hand\""))).as(type).isEqualTo(200);
+            assertThat(patchRun("holder", type, "holder", "holder", KILL)).as(type).isEqualTo(200);
+            assertThat(row(table, id)).startsWith("killed|ph-run|said by hand|");
         }
     }
 

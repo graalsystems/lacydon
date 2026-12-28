@@ -42,7 +42,8 @@ A job that is started produces a **run**. While it executes, four things are rea
 A run carries a status (`queued`, `pending`, `running`, `succeeded`, `failed`, `cancelled`,
 `retrying`, `skipped`) and a duration. That is what the job list shows. The API returns the end
 status of a run as `complete`, `failed` or `killed`; the console shows it as "succeeded", "failed"
-or "cancelled".
+or "cancelled". To cancel a run through the API, set its status to `killed`: the API refuses any
+other value.
 
 A job also carries its **maximum duration** (`timeout_seconds`) and its **number of retries**
 (`max_retries`): a run that fails is restarted automatically up to that number.

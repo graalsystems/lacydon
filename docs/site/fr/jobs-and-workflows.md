@@ -43,7 +43,8 @@ Un job lancé produit un **run**. Pendant son exécution, quatre choses sont lis
 Un run porte un statut (`en file`, `en attente`, `en cours`, `réussi`, `échec`, `annulé`,
 `nouvelle tentative`, `ignoré`) et une durée. C'est ce que montre la liste des jobs. L'API rend le
 statut de fin d'un run sous la forme `complete`, `failed` ou `killed` ; la console l'affiche
-« réussi », « échec » ou « annulé ».
+« réussi », « échec » ou « annulé ». Pour annuler un run par l'API, mettez son statut à `killed` :
+l'API refuse toute autre valeur.
 
 Un job porte aussi son **délai maximal** (`timeout_seconds`) et son **nombre de reprises**
 (`max_retries`) : un run qui échoue est relancé automatiquement jusqu'à ce nombre.

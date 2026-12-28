@@ -446,8 +446,18 @@ public class JobManager implements JobManagerInputPort {
             accepted.add(Scope.of(CommonActions.JOB, job.getId(), CommonActions.RUN_CANCEL));
             accepted.add(Scope.of(CommonActions.PROJECT, job.getProjectId(), CommonActions.RUN_CANCEL));
         }
-        return this.rbacService.doIfAnyPermissions(tenant, accepted, UserLabels.verify(newJobRun.getMetadata(), StandardErrorCodes.JOB_INVALID)
+        return this.rbacService.doIfAnyPermissions(tenant, accepted, checkStatus(oldJobRun.getStatus(), newJobRun.getStatus(), StandardErrorCodes.JOB_INVALID)
+                .then(UserLabels.verify(newJobRun.getMetadata(), StandardErrorCodes.JOB_INVALID))
                 .then(Mono.defer(() -> internalUpdateRun(tenant, job, oldJobRun, newJobRun))));
+    }
+
+    /**
+     * The status of a run says what the platform saw of it. A caller sets one alone, "killed", which stops the run: any
+     * other word, "cancelled" included, was written as it came while the program went on.
+     */
+    static Mono<Void> checkStatus(String before, String after, StandardErrorCodes refusal) {
+        return java.util.Objects.equals(before, after) || KILLED.equals(after) ? Mono.empty()
+                : Mono.error(refusal.wrapAsException("the status of a run follows what the run does. To cancel a run, set its status to \"killed\""));
     }
 
     private static final tools.jackson.databind.json.JsonMapper RUN_DOCUMENTS =

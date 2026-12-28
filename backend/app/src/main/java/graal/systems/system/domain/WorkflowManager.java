@@ -347,7 +347,8 @@ public class WorkflowManager implements WorkflowManagerInputPort {
             accepted.add(Scope.of(CommonActions.PROJECT, workflow.getProjectId(), CommonActions.RUN_CANCEL));
         }
         return this.rbacService.doIfAnyPermissions(tenant, accepted,
-                internalUpdateRun(tenant, workflow, oldWorkflowRun, newWorkflowRun));
+                JobManager.checkStatus(oldWorkflowRun.getStatus(), newWorkflowRun.getStatus(), StandardErrorCodes.WORKFLOW_INVALID)
+                        .then(Mono.defer(() -> internalUpdateRun(tenant, workflow, oldWorkflowRun, newWorkflowRun))));
     }
 
     private Mono<WorkflowRun> internalUpdateRun(Tenant tenant, Workflow workflow, WorkflowRun oldWorkflowRun, WorkflowRun newWorkflowRun) {
