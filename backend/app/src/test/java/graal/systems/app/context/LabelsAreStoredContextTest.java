@@ -26,6 +26,9 @@ import org.springframework.test.web.reactive.server.EntityExchangeResult;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -41,8 +44,10 @@ class LabelsAreStoredContextTest extends FullContextTest {
     static final String PROJECT_A = "c7-project-a";
     static final String WS = "lbl-ws";
     static final String ENDPOINT = "lbl-endpoint";
+    static final String BUCKET = "lbl-bucket";
     static final MediaType WORKSPACE = MediaType.parseMediaType("application/vnd.graal.systems.v1.workspace+json");
     static final MediaType DATA_ENDPOINT = MediaType.parseMediaType("application/vnd.graal.systems.v1.endpoint+json");
+    static final MediaType DATA_BUCKET = MediaType.parseMediaType("application/vnd.graal.systems.v1.bucket+json");
     static final MediaType PATCH = MediaType.parseMediaType("application/json-patch+json");
 
     private WorkspaceManager manager;
@@ -54,6 +59,9 @@ class LabelsAreStoredContextTest extends FullContextTest {
         FullContext.sql(
                 "delete from s_system.workspace where id = '" + WS + "' or name like 'lbl-%'",
                 "delete from s_system.endpoint where id = '" + ENDPOINT + "'",
+                "delete from s_system.bucket where id = '" + BUCKET + "'",
+                "insert into s_system.bucket(id, tenant_id, name, scope, locked, created, updated, uri, labels, metadata) values "
+                        + "('" + BUCKET + "', '" + TENANT_A + "', '" + BUCKET + "', 'user', false, now(), now(), '{\"type\":\"generic\"}', '{}', '{}')",
                 "insert into s_system.workspace(id, tenant_id, created, name, description, owner, type, version, updated, infrastructure_id, instance_type, metadata) values "
                         + "('" + WS + "', '" + TENANT_A + "', now(), 'code', 'lbl', 'c7-user-a', 'vscode', '1', now(), 'lbl-infra', 'Standard_General_G1_v1', '{}')",
                 "insert into s_system.endpoint(id, tenant_id, project_id, created, updated, name, description, owner, type, version, "
@@ -114,6 +122,7 @@ class LabelsAreStoredContextTest extends FullContextTest {
                 "delete from s_iam.role_assignment where resource_type = 'workspace' and resource_id in "
                         + "(select id from s_system.workspace where name like 'lbl-%')",
                 "delete from s_system.workspace where id = '" + WS + "' or name like 'lbl-%'",
+                "delete from s_system.bucket where id = '" + BUCKET + "'",
                 "delete from s_system.quota where id like 'lbl-%'");
     }
 
@@ -181,5 +190,23 @@ class LabelsAreStoredContextTest extends FullContextTest {
         assertThat(FullContext.queryString("select labels::jsonb ->> 'domain' from s_system.endpoint where id = '" + ENDPOINT + "'"))
                 .as("en base").isEqualTo("energie");
         assertThat(get(path, DATA_ENDPOINT)).contains("\"domain\":\"energie\"");
+    }
+
+    @Test
+    @DisplayName("endpoint and bucket: more than 255 characters of labels are kept, as for every other resource (before: 500)")
+    void manyLabels() {
+        String labels = IntStream.range(0, 40).mapToObj(i -> "\"label-" + i + "\":\"value-" + i + "\"").collect(Collectors.joining(",", "{", "}"));
+        assertThat(labels).hasSizeGreaterThan(255);
+        String body = "[{\"op\":\"add\",\"path\":\"/labels\",\"value\":" + labels + "}]";
+
+        EntityExchangeResult<String> endpoint = patch("/api/v1/projects/" + PROJECT_A + "/endpoints/" + ENDPOINT, DATA_ENDPOINT, body);
+        assertThat(endpoint.getStatus().value()).as("answer: %s", endpoint.getResponseBody()).isEqualTo(200);
+        EntityExchangeResult<String> bucket = patch("/api/v1/buckets/" + BUCKET, DATA_BUCKET, body);
+        assertThat(bucket.getStatus().value()).as("answer: %s", bucket.getResponseBody()).isEqualTo(200);
+
+        for (String table : new String[]{"endpoint", "bucket"}) {
+            assertThat(FullContext.queryString("select labels::jsonb ->> 'label-39' from s_system." + table + " where id = 'lbl-" + table + "'"))
+                    .as(table).isEqualTo("value-39");
+        }
     }
 }

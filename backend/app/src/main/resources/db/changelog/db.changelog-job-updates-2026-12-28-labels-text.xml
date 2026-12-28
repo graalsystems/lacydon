@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-2026-12-28-labels-text.xml">
+
+    <!-- 2026-12-28: the labels of an endpoint and of a bucket held 255 characters of JSON, a handful of labels, and the
+         request failed with a 500 beyond. TEXT, as for every other resource. PostgreSQL rewrites no row for it, and the
+         former versions read and write the new type as the old one. -->
+    <changeSet author="graal" id="2026-12-28-labels-text-1-endpoint">
+        <modifyDataType tableName="endpoint" columnName="labels" newDataType="TEXT"/>
+    </changeSet>
+    <changeSet author="graal" id="2026-12-28-labels-text-2-bucket">
+        <modifyDataType tableName="bucket" columnName="labels" newDataType="TEXT"/>
+    </changeSet>
+</databaseChangeLog>

@@ -131,5 +131,6 @@
     <include file="db.changelog-job-updates-2026-12-24-engine-decisions.xml" relativeToChangelogFile="true"/>
     <include file="db.changelog-job-updates-2026-12-25-connection-kind.xml" relativeToChangelogFile="true"/>
     <include file="db.changelog-job-updates-2026-12-25-sql-endpoint.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-12-28-labels-text.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>
