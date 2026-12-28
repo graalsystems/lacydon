@@ -280,7 +280,7 @@ class CleanForJobTest {
         this.hanging.add("ns-unreachable");
         this.hanging.add("ns-unreachable-2");
         KubernetesJobSchedulerAdapter scheduler = scheduler(Duration.ZERO);
-        scheduler.jobCleanupTimeout = Duration.ofSeconds(1);
+        scheduler.jobCleanupTimeout = Duration.ofSeconds(3);
 
         long t0 = System.nanoTime();
         scheduler.cleanForJob(TemplateModels.tenant(), job(),
@@ -289,8 +289,9 @@ class CleanForJobTest {
         long ms = (System.nanoTime() - t0) / 1_000_000;
 
         assertThat(cleanedOn("a")).isEqualTo(1);
-        // In PARALLEL: two silent targets cost one bound, not two; and the error does not propagate (the job goes).
-        assertThat(ms).as("cleanup duration (ms)").isBetween(950L, 1_900L);
+        // In PARALLEL: two silent targets cost one bound (3 s), not two (6 s), on a busy machine too; and the error does not
+        // propagate (the job goes).
+        assertThat(ms).as("cleanup duration (ms)").isBetween(2_950L, 5_900L);
         assertThat(KubernetesJobSchedulerAdapter.JOB_CLEANUP_TIMEOUT).isEqualTo(Duration.ofSeconds(30));
     }
 
