@@ -6,6 +6,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { tanstackRouter } from '@tanstack/router-plugin/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
+import { serveDocumentation } from './documentation.ts';
 
 const { version } = createRequire(import.meta.url)('./package.json') as { version: string };
 
@@ -81,6 +82,7 @@ export default defineConfig(({ command }) => {
       react(),
       tailwindcss(),
       dropMockWorker(),
+      serveDocumentation(),
       liveEnv(),
     ],
     define: { __APP_VERSION__: JSON.stringify(version) },

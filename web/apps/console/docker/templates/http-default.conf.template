@@ -45,6 +45,12 @@ server {
     try_files $uri =404;
   }
 
+  # The documentation of this version (ADR 0144), read by programs: a console built without it answers 404,
+  # never the SPA fallback, which a program would take for the file.
+  location = /documentation.json {
+    try_files $uri =404;
+  }
+
   # Deployment theme (volume `console.theme.configMap` of the chart): a missing file is a plain 404,
   # never the SPA fallback — the console reads `theme.resolved.json` and would take HTML for a theme. Without a volume, the
   # folder does not exist and every request returns 404 (the console makes none: GRAAL_THEME_URL empty).

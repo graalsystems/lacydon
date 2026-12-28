@@ -145,6 +145,12 @@ l'utilisateur → « Documentation de l'API », ou la palette ⌘K. Ses scripts 
 l'installation, jamais d'un CDN, et « Try it out » agit avec vos propres droits, dans votre
 organisation. Sans compte, la page n'affiche le contrat que si l'exploitant a choisi de le publier.
 
+## La documentation de votre version
+
+Chaque installation sert aussi les pages de cette documentation telles qu'elles étaient pour **sa propre version**,
+dans un seul fichier JSON, à l'adresse `/documentation.json`, sur l'hôte de la console, en anglais et sans compte. Il est
+fait pour les programmes : donnez-le à un assistant, et il répond pour ce que vous exécutez, pas pour la dernière version.
+
 ## Pour aller plus loin
 
 - [Vue d'ensemble des capacités](/docs/data-platform/scope)

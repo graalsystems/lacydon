@@ -158,6 +158,8 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm run build
+          # The documentation the console serves (ADR 0144): a build that lost it says so in one line only.
+          test -s apps/console/dist/documentation.json
           if [ -n "$SCRIPT" ]; then pnpm -C "${FOLDER#web/}" run "$SCRIPT"; fi
       - name: build context
         id: ctx
