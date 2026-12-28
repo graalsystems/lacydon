@@ -143,6 +143,12 @@ documentation", or the ⌘K palette. Its scripts and styles come from the instal
 CDN, and "Try it out" acts with your own rights, in your organisation. Without an account, the page
 only shows the contract if the operator chose to publish it.
 
+## The documentation of your version
+
+Each installation also serves the pages of this documentation as they were for **its own version**, in one
+JSON file at `/documentation.json`, on the host of the console, in English and without an account. It is made for
+programs: point an assistant at it, and it answers for what you run, not for the latest release.
+
 ## Go further
 
 - [Capabilities overview](/en/docs/data-platform/scope)
