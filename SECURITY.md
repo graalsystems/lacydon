@@ -16,8 +16,8 @@ organisation first (copy us if it lies in the software).
 
 ## Supported versions
 
-Lacydon has no tagged release yet: only `main` receives security fixes, and there is no long-term
-support branch. Upgrading is the fix.
+Security fixes land on `main` and ship with the next release. There is no long-term support branch:
+upgrading is the fix.
 
 ## What we consider a vulnerability
 

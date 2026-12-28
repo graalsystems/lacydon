@@ -45,7 +45,7 @@ FROM eclipse-temurin:17.0.21.1_2-jre-noble@sha256:115348f555cbf3025f5e4815e94253
 FROM ubuntu:24.04@sha256:008173c23f95b170204355c12626cb5a965d779a7e1283b09e9cffbb1bf33ca3 AS fetch
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        curl=8.5.0-2ubuntu10.17 \
+        curl=8.5.0-2ubuntu10.18 \
         ca-certificates=20261130ubuntu0.24.04.1 \
     && rm -rf /var/lib/apt/lists/*
 RUN set -eu; \
@@ -103,7 +103,7 @@ FROM ubuntu:24.04@sha256:008173c23f95b170204355c12626cb5a965d779a7e1283b09e9cffb
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         tini=0.19.0-1 \
-        curl=8.5.0-2ubuntu10.17 \
+        curl=8.5.0-2ubuntu10.18 \
         ca-certificates=20261130ubuntu0.24.04.1 \
         libx11-6=2:1.8.7-1ubuntu0.1 \
         libfreetype6=2.13.2+dfsg-1ubuntu0.2 \

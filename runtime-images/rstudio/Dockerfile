@@ -37,7 +37,7 @@ ARG DEBIAN_FRONTEND=noninteractive
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         tini=0.19.0-1 \
-        curl=8.5.0-2ubuntu10.17 \
+        curl=8.5.0-2ubuntu10.18 \
         linux-libc-dev=6.8.0-163.163 \
     && test "$(dpkg-query -W -f='${Version}' linux-libc-dev)" = "6.8.0-163.163" \
     && rm -rf /var/lib/apt/lists/* \

@@ -62,7 +62,7 @@ FROM eclipse-temurin:21.0.13.1_2-jre-noble@sha256:d8c4be3c3bfbb003cf84ce7ad32dd7
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         tini=0.19.0-1 \
-        curl=8.5.0-2ubuntu10.17 \
+        curl=8.5.0-2ubuntu10.18 \
         git=1:2.43.0-1ubuntu7.5 \
         jq=1.7.1-3ubuntu0.24.04.4 \
     && rm -rf /var/lib/apt/lists/* \
