@@ -7,7 +7,8 @@ import { ensureSession } from '@/auth/auth-store';
  * chooses the Keycloak realm (one realm per tenant) then the mutator's X-Tenant header.
  *
  * `beforeLoad` runs before any rendering: it resolves tenant → realm (public lookup,
- * cached) and restores the session. No session → /login, keeping the target to come back to it.
+ * cached) and restores the session. No session → /login, keeping the whole address
+ * (path, query and hash) to come back to it.
  */
 export const Route = createFileRoute('/$tenant')({
   beforeLoad: async ({ params, location }) => {
@@ -15,7 +16,7 @@ export const Route = createFileRoute('/$tenant')({
     if (!session) {
       throw redirect({
         to: '/login',
-        search: { tenant: params.tenant, returnTo: location.pathname },
+        search: { tenant: params.tenant, returnTo: location.href },
         replace: true,
       });
     }

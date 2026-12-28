@@ -180,6 +180,7 @@ describe('approval screen: re-authentication then replay', () => {
     // Permissions cached: the button is armed from the first render, without waiting.
     const approve = screen.getByTestId('approval-approve');
     expect(approve.hasAttribute('disabled')).toBe(false);
+    window.history.replaceState(null, '', '/energie-demo/approvals/apr_delete_job?tab=history#decision');
     fireEvent.click(approve);
     screen.getByTestId('approval-form');
     fireEvent.change(document.querySelector('#field-comment')!, { target: { value: 'Job obsolète' } });
@@ -195,7 +196,7 @@ describe('approval screen: re-authentication then replay', () => {
     expect(reauthenticate).toHaveBeenCalledWith({
       tenantId: TENANT,
       realm: TENANT,
-      returnTo: window.location.pathname,
+      returnTo: '/energie-demo/approvals/apr_delete_job?tab=history#decision',
     });
     expect(JSON.parse(window.sessionStorage.getItem('graal.ai.pending-decision') ?? '{}')).toMatchObject({
       approvalId: 'apr_delete_job',

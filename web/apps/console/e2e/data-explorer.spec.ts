@@ -31,8 +31,7 @@ async function shoot(page: Page, name: string) {
   await page.screenshot({ path: `${SHOTS}/explorer-${name}.png`, animations: 'disabled' });
 }
 
-// The query of a `returnTo` is not replayed after login (known trap of the console): log in
-// on the path, then open the full URL.
+// Log in on the path, then open the full URL.
 async function signIn(page: Page, target: string) {
   const [path = target] = target.split('?');
   await page.goto(`/login?returnTo=${encodeURIComponent(path)}`);

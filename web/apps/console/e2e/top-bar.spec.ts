@@ -265,7 +265,7 @@ function tabs(page: Page) {
 test('tabs that do not fit scroll, show it, and keep the active one in view', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page, `${PROJECT}/jobs/job_8f2c`);
-  // Loaded on its last tab: signing in keeps the path alone.
+  // Loaded on its last tab.
   await page.goto(`${PROJECT}/jobs/job_8f2c?tab=permissions`);
   await expect(page.getByRole('tab', { selected: true })).toBeVisible();
   await expect.poll(() => tabs(page)).toMatchObject({ inView: true, onScreen: true, left: true });

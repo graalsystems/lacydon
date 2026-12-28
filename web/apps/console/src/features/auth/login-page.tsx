@@ -65,7 +65,15 @@ export function LoginPage({ defaultTenant, returnTo = '/' }: { defaultTenant?: s
     void (async () => {
       try {
         const { realm } = await lookupRealm(value);
-        await beginSignIn({ tenantId: value, realm, returnTo, ...(idpHint ? { idpHint } : {}) });
+        // Another organization than the one of the link: its guard would ask to sign in again, and
+        // again. The sign-in goes to the start of the organization that was chosen.
+        const changed = defaultTenant !== undefined && defaultTenant.toLowerCase() !== value;
+        await beginSignIn({
+          tenantId: value,
+          realm,
+          returnTo: changed ? '/' : returnTo,
+          ...(idpHint ? { idpHint } : {}),
+        });
         // beginSignIn leaves the page (redirect to the identity provider): we stay
         // in the "redirecting" state until the browser changes document.
       } catch (cause) {

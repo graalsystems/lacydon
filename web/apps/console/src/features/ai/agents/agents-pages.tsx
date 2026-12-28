@@ -444,7 +444,7 @@ export function ApprovalDetailPage({
         return reauthenticate({
           tenantId,
           realm: session?.realm ?? tenantId,
-          returnTo: window.location.pathname,
+          returnTo: `${window.location.pathname}${window.location.search}${window.location.hash}`,
         });
       },
     });

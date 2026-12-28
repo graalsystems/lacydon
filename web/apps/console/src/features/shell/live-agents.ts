@@ -8,6 +8,7 @@ import {
   type McpTool,
   type NotificationKind,
 } from '@/components/shell/types';
+import { isInternalAddress } from '@/lib/internal-address';
 
 /**
  * What the console derives from `GET /notifications` and `GET /identities` — the only two
@@ -31,12 +32,7 @@ const str = (value: unknown): string | undefined => (typeof value === 'string' &
  * Same rule as the server: a row may come from anywhere.
  */
 export function consolePath(link: unknown): string | undefined {
-  if (typeof link !== 'string' || link.length > 500 || !link.startsWith('/') || link.startsWith('//'))
-    return undefined;
-  // eslint-disable-next-line no-control-regex -- control characters are what is refused
-  if (/[\\\u0000-\u001f\u007f-\u009f]/u.test(link)) return undefined;
-  const path = link.split(/[?#]/u, 1)[0] ?? '';
-  return path.split('/').some((segment) => /^(\.|%2e){1,2}$/iu.test(segment)) ? undefined : link;
+  return typeof link === 'string' && link.length <= 500 && isInternalAddress(link) ? link : undefined;
 }
 
 /** What two messages that look alike differ by: the first time the console saw one is kept under it. */

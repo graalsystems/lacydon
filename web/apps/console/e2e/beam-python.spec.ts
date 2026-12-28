@@ -38,7 +38,7 @@ async function shoot(page: Page, name: string, element?: string) {
   else await page.screenshot({ path, animations: 'disabled', fullPage: true });
 }
 
-/** Login, then the target (with its query, opened afterwards: `returnTo` does not carry it over). */
+/** Login on the path, then the target with its query. */
 async function signIn(page: Page, target: string) {
   const [path] = target.split('?', 1);
   await page.goto(`/login?returnTo=${encodeURIComponent(path!)}`);

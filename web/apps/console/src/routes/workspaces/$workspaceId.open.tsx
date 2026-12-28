@@ -19,6 +19,6 @@ export const Route = createFileRoute('/workspaces/$workspaceId/open')({
         params: { tenant, workspaceId: params.workspaceId },
         replace: true,
       });
-    throw redirect({ to: '/login', search: { returnTo: location.pathname }, replace: true });
+    throw redirect({ to: '/login', search: { returnTo: location.href }, replace: true });
   },
 });

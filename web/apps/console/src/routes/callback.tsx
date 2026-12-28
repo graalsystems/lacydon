@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { createFileRoute, useNavigate } from '@tanstack/react-router';
+import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { completeSignIn } from '@/auth/auth-service';
 import { setSession } from '@/auth/auth-store';
+import { returnAddress } from '@/auth/return-to';
 import { CallbackPage, type CallbackState } from '@/features/auth/callback-page';
 
 /**
@@ -16,6 +17,7 @@ export const Route = createFileRoute('/callback')({ component: CallbackRoute });
 
 function CallbackRoute() {
   const navigate = useNavigate();
+  const { history } = useRouter();
   const [state, setState] = useState<CallbackState>('pending');
 
   useEffect(() => {
@@ -25,8 +27,10 @@ function CallbackRoute() {
         const { session, returnTo } = await completeSignIn();
         if (cancelled) return;
         setSession(session);
-        const target = returnTo.startsWith('/') ? returnTo : `/${session.tenantId}/overview`;
-        await navigate({ to: target === '/' ? `/${session.tenantId}/overview` : target, replace: true });
+        const target = returnAddress(returnTo);
+        // The history takes the address as it is, query and hash included. `navigate` would read a
+        // query inside `to` as part of the path, and a `$` segment of an `href` as a parameter.
+        history.replace(!target || target === '/' ? `/${session.tenantId}/overview` : target);
       } catch {
         if (!cancelled) setState('failed');
       }
@@ -34,7 +38,7 @@ function CallbackRoute() {
     return () => {
       cancelled = true;
     };
-  }, [navigate]);
+  }, [history]);
 
   return <CallbackPage state={state} onRetry={() => void navigate({ to: '/login', replace: true })} />;
 }

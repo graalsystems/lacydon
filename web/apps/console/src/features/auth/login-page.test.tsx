@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { ResolvedTheme } from '@graalsystems/theme';
 import acmeRaw from '@graalsystems/themes/example/folder/theme.resolved.json?raw';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearDomainCache, clearRealmCache } from '@/auth/realm';
 import { rememberTenant } from '@/auth/session';
@@ -9,6 +9,9 @@ import { prefetchDeploymentTheme, resetDeploymentTheme } from '@/features/brandi
 import { prefetchHostBrand } from '@/features/branding/host-brand';
 import { resetRuntimeEnv } from '@/lib/env';
 import { LoginPage } from './login-page';
+
+const beginSignIn = vi.hoisted(() => vi.fn((_: { returnTo: string }) => Promise.resolve()));
+vi.mock('@/auth/auth-service', () => ({ beginSignIn }));
 
 const json = (body: unknown) =>
   new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
@@ -74,6 +77,33 @@ describe('login page: prefilled organization', () => {
   it('nothing remembered, no domain, no default: the field is empty', () => {
     render(<LoginPage />);
     expect(tenantField().value).toBe('');
+  });
+});
+
+describe('login page: the address to come back to', () => {
+  beforeEach(reset);
+  afterEach(() => {
+    vi.restoreAllMocks();
+    beginSignIn.mockClear();
+  });
+
+  async function signIn(typed: string) {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
+      Promise.resolve(json({ id: typed, realm: typed })),
+    );
+    render(<LoginPage defaultTenant="client-a" returnTo="/client-a/jobs?page=2#top" />);
+    fireEvent.change(tenantField(), { target: { value: typed } });
+    fireEvent.submit(tenantField().closest('form')!);
+    await waitFor(() => expect(beginSignIn).toHaveBeenCalled());
+    return beginSignIn.mock.calls[0]![0].returnTo;
+  }
+
+  it('is kept when signing in to the organization of the link', async () => {
+    expect(await signIn('Client-A')).toBe('/client-a/jobs?page=2#top');
+  });
+
+  it('is left when another organization is typed: its pages are not those of the link', async () => {
+    expect(await signIn('client-b')).toBe('/');
   });
 });
 

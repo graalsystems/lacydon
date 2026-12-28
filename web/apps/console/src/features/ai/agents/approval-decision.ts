@@ -8,9 +8,9 @@ import { ApiError } from '@graal/api';
  * (`prompt=login`, `max_age=0`, `auth-service.ts#reauthenticate`) and REPLAYS the decision on return.
  *
  * The pending decision goes through the Keycloak round trip in `sessionStorage` (the tab, not the
- * workstation), and not in the URL: a `returnTo` carrying a query is not reapplied by
- * `/callback` (known pitfall, the console's CLAUDE.md). It is only valid for THIS approval, and for
- * 10 minutes: a forgotten decision is never replayed hours later.
+ * workstation), and not in the URL: an address is kept in the history and can be copied, and opening
+ * it must not decide anything. It is only valid for THIS approval, and for 10 minutes: a forgotten
+ * decision is never replayed hours later.
  */
 export type Decision = 'approve' | 'reject';
 export type PendingDecision = {
