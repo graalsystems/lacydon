@@ -17,6 +17,7 @@
 #   - the AWS SDK (netty-nio-client) initializes all of io.netty at build: its config is excluded;
 #   - Netty (initialized at build by its own config) creates SLF4J loggers: SLF4J and Logback at build;
 #   - io.netty.handler.ssl.JdkDelegatingPrivateKeyMethod calls tcnative at initialization: at run time;
+#   - io.netty.handler.ssl.SslContext holds a static SecureRandom since Netty 4.2.20: at run time, or its seed is in the image;
 #   - Netty's BouncyCastleUtil stores a BouncyCastle provider in the heap: at run time;
 #   - CleartextHttp2ServerUpgradeHandler keeps a direct ByteBuf in a constant: at run time (lifted at round 9, 2026-11-06:
 #     binary produced, 10 min, 22.9 GB of RSS at peak on 24 cores);
@@ -73,5 +74,5 @@ if [ "${AGENT:-1}" = 1 ]; then "$B/tools/native/trace-agent.sh"; META_DIRS="$MET
   --exclude-config 'snowflake-jdbc-.*\.jar' 'META-INF/native-image/.*' \
   --exclude-config 'netty-nio-client-.*\.jar' 'META-INF/native-image/.*' \
   --initialize-at-build-time=ch.qos.logback,org.slf4j \
-  --initialize-at-run-time="io.netty.handler.ssl.JdkDelegatingPrivateKeyMethod,$BC,io.netty.handler.codec.http2.CleartextHttp2ServerUpgradeHandler" \
+  --initialize-at-run-time="io.netty.handler.ssl.JdkDelegatingPrivateKeyMethod,io.netty.handler.ssl.SslContext,$BC,io.netty.handler.codec.http2.CleartextHttp2ServerUpgradeHandler" \
   graal.systems.app.GraalApplication 2>&1 | tee native/build.log
