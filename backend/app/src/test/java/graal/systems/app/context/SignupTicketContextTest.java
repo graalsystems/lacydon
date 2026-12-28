@@ -27,6 +27,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -414,6 +416,31 @@ class SignupTicketContextTest extends FullContextTest {
                 .accept(TICKET)
                 .exchange().expectStatus().isOk().expectBody(String.class).returnResult().getResponseBody();
         assertThat(shown).contains(this.company).doesNotContain("accepting", "organization_id", "organizationId");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"type\":\"reject\"}", "{\"type\":\"accept \"}", "{\"type\":null}", "{\"comment\":\"accept\"}", "{}", ""})
+    @DisplayName("any other action than accept, or none, is refused; the request stays as it was")
+    void anotherAction(String body) {
+        accountsAreCreated();
+        String ticket = openTicket();
+
+        EntityExchangeResult<String> answer = post("/api/v1/tickets/" + ticket + "/actions", ACTION, body);
+
+        assertThat(answer.getStatus().value()).as(answer.getResponseBody()).isEqualTo(400);
+        assertThat(answer.getResponseBody()).contains("TICKET_ACTION_INVALID");
+        assertThat(organizations()).isEqualTo("0");
+        assertThat(status(ticket)).isEqualToIgnoringCase("open");
+        assertThat(accept(ticket).getStatus().value()).isEqualTo(201);
+    }
+
+    @Test
+    @DisplayName("a ticket that is not a sign-up request cannot be accepted, and says so")
+    void notARequest() {
+        assertThat(post("/api/v1/tickets", TICKET, "{\"title\":\"" + this.company
+                + "\",\"description\":\"A question\",\"details\":{\"type\":\"issue\",\"severity\":\"p1_minimal\"}}").getStatus().value()).isEqualTo(201);
+
+        refused(accept(FullContext.queryString("select id from s_support.ticket where title = '" + this.company + "'")), "it is not a sign-up request");
     }
 
     @Test

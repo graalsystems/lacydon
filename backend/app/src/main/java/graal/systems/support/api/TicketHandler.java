@@ -203,6 +203,8 @@ public class TicketHandler {
                                 this.ticketManagerInputPort.findTicketByTicketId(tenant, ticketId)
                                         .flatMap(ticket ->
                                                         request.bodyToMono(Action.class)
+                                                                // No body: refused like an action without a type, not a 201 for nothing.
+                                                                .defaultIfEmpty(new Action())
                                                                 .flatMap(action -> this.actionManagerInputPort.execute(ticket, action))
                                                                 .then(ServerResponse
                                                                         .status(HttpStatus.CREATED)

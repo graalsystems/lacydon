@@ -45,6 +45,9 @@ public class ActionManager implements ActionManagerInputPort {
 
     private static final Pattern MAIL_ADDRESS = Pattern.compile("\\S*@\\S*");
 
+    /** The one thing asked of a ticket. The type was not looked at: "reject" created the organization too. */
+    private static final String ACCEPT = "accept";
+
     private final TenantManagerInputPort tenantManagerInputPort;
     private final TicketManagerInputPort ticketManagerInputPort;
     private final TenantBillingAdapter tenantBillingAdapter;
@@ -59,11 +62,14 @@ public class ActionManager implements ActionManagerInputPort {
 
     @Override
     public Mono<Action> execute(Ticket ticket, Action action) {
+        if (!ACCEPT.equals(action.getType())) {
+            return Mono.error(StandardErrorCodes.TICKET_ACTION_INVALID.wrapAsException());
+        }
         // S0: pattern switch (JDK 17 preview) rewritten as instanceof, identical behavior.
         if (ticket.getDetails() instanceof SubscriptionDetails e) {
             return doSubscribe(ticket, action, e);
         }
-        return Mono.error(StandardErrorCodes.UNKNOWN.wrapAsException());
+        return refused(ticket, "it is not a sign-up request");
     }
 
     private Mono<Action> doSubscribe(Ticket ticket, Action action, SubscriptionDetails e) {
@@ -134,7 +140,7 @@ public class ActionManager implements ActionManagerInputPort {
                 });
     }
 
-    private static Mono<Void> refused(Ticket ticket, String why) {
+    private static <T> Mono<T> refused(Ticket ticket, String why) {
         return Mono.error(new ConflictException(StandardErrorCodes.TICKET_NOT_ACCEPTABLE.getError(ticket.getId(), why)));
     }
 

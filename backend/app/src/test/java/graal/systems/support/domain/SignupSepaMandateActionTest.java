@@ -121,7 +121,7 @@ class SignupSepaMandateActionTest {
                 new SignatureEvidence("203.0.113.7", "Mozilla/5.0"), Instant.parse("2026-10-19T08:00:00Z"));
         Ticket ticket = ticket(declared);
 
-        this.manager.execute(ticket, new Action()).block();
+        this.manager.execute(ticket, accept()).block();
 
         ArgumentCaptor<PaymentMethod> sent = ArgumentCaptor.forClass(PaymentMethod.class);
         ArgumentCaptor<SignatureEvidence> proof = ArgumentCaptor.forClass(SignatureEvidence.class);
@@ -158,7 +158,7 @@ class SignupSepaMandateActionTest {
         String sealed = graal.systems.support.SubscriptionTicketSecrets.sealPassword(this.secrets, "not-a-real-one");
         ((SubscriptionDetails) ticket.getDetails()).getContact().setPassword(sealed);
 
-        this.manager.execute(ticket, new Action()).block();
+        this.manager.execute(ticket, accept()).block();
 
         ArgumentCaptor<User> user = ArgumentCaptor.forClass(User.class);
         Mockito.verify(this.users).createUser(ArgumentMatchers.same(this.created), user.capture());
@@ -178,7 +178,7 @@ class SignupSepaMandateActionTest {
         Ticket ticket = ticket(trial);
         ((SubscriptionDetails) ticket.getDetails()).getContact().setPassword("old-clair");
 
-        this.manager.execute(ticket, new Action()).block();
+        this.manager.execute(ticket, accept()).block();
 
         ArgumentCaptor<User> user = ArgumentCaptor.forClass(User.class);
         Mockito.verify(this.users).createUser(ArgumentMatchers.any(), user.capture());
@@ -192,7 +192,7 @@ class SignupSepaMandateActionTest {
         PaymentMethod raw = new PaymentMethod();
         raw.setDetails(SubscriptionPaymentMethodTest.sepa("Energie SA", SubscriptionPaymentMethodTest.IBAN));
 
-        assertThatThrownBy(() -> this.manager.execute(ticket(raw), new Action()).block())
+        assertThatThrownBy(() -> this.manager.execute(ticket(raw), accept()).block())
                 .isInstanceOfSatisfying(InternalException.class, e -> assertThat(e.getError().getCode()).isEqualTo("MANDATE_INVALID"));
         Mockito.verify(this.paymentMethods, Mockito.never()).declareSepaMandate(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any());
         Mockito.verify(this.paymentMethods, Mockito.never()).createPaymentMethod(ArgumentMatchers.any(), ArgumentMatchers.any());
@@ -206,9 +206,15 @@ class SignupSepaMandateActionTest {
         Mockito.when(this.paymentMethods.declareSepaMandate(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any()))
                 .thenReturn(Mono.error(new IllegalStateException("refusal")));
 
-        assertThatThrownBy(() -> this.manager.execute(ticket(declared), new Action()).block()).hasMessageContaining("refusal");
+        assertThatThrownBy(() -> this.manager.execute(ticket(declared), accept()).block()).hasMessageContaining("refusal");
         assertThat(declared.getMetadata().any()).containsKey(SignupSepaMandate.SEALED_IBAN);
         Mockito.verify(this.tickets, Mockito.never()).updateTicket(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any());
         Mockito.verify(this.tenants).deleteTenant(ArgumentMatchers.any());
+    }
+
+    private static Action accept() {
+        Action action = new Action();
+        action.setType("accept");
+        return action;
     }
 }

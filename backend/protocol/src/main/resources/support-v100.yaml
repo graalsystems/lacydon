@@ -388,6 +388,7 @@ paths:
       operationId: "executeAction"
       x-cli-name: "execute"
       summary: "Execute an action"
+      description: "The only type is `accept`: it accepts a sign-up request, creates its organization with its first user, and closes the ticket. Platform administrators only."
       parameters:
         - in: header
           name: X-Tenant
@@ -437,8 +438,14 @@ paths:
             application/vnd.graal.systems.v1.error+json:
               schema:
                 $ref: "common-v100.yaml#/components/schemas/Error"
+        400:
+          description: "Bad Request: no type, or another type than `accept` (code TICKET_ACTION_INVALID). Nothing is created"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
         409:
-          description: "Conflict: nothing is created. The ticket is not open, an acceptance is under way, or the organization of an earlier acceptance still exists (code TICKET_NOT_ACCEPTABLE)"
+          description: "Conflict: nothing is created. The ticket is not a sign-up request or is not open, an acceptance is under way, or the organization of an earlier acceptance still exists (code TICKET_NOT_ACCEPTABLE)"
           content:
             application/vnd.graal.systems.v1.error+json:
               schema:

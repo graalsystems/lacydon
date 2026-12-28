@@ -23,6 +23,8 @@ public enum StandardErrorCodes {
     TICKET_NOT_FOUND("TICKET_NOT_FOUND", "Ticket %s doesn't exist"),
     /** {@code POST /tickets/{id}/actions}: nothing is created (409). */
     TICKET_NOT_ACCEPTABLE("TICKET_NOT_ACCEPTABLE", "Ticket %s cannot be accepted: %s"),
+    /** {@code POST /tickets/{id}/actions}: no type, or another one than the route knows (400). */
+    TICKET_ACTION_INVALID("TICKET_ACTION_INVALID", "The only action on a ticket is \"accept\", which accepts a sign-up request"),
     MISSING_PARAMETER("MISSING_PARAMETER", "Parameter %s is mandatory"),
     INVALID_CHALLENGE("INVALID_CHALLENGE", "%s"),
     /** A means of payment that signup cannot carry (card, PayPal: after signup, from the console). */
