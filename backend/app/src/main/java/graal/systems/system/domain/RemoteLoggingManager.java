@@ -158,7 +158,7 @@ public class RemoteLoggingManager implements LoggingManagerInputPort {
             return Mono.empty();
         }
 
-        return this.infrastructureManagerInputPort.findInfrastructureById(tenant, workspace.getInfrastructureId())
+        return infrastructureOf(tenant, workspace.getInfrastructureId())
                 .flatMap(i -> {
                     RemoteLoggingManagerAdapter remoteLoggingManagerAdapter = this.remoteLoggingManagerAdapters.stream()
                             .filter(e -> e.isSupported(tenant, i))
@@ -174,7 +174,7 @@ public class RemoteLoggingManager implements LoggingManagerInputPort {
             return Mono.empty();
         }
 
-        return this.infrastructureManagerInputPort.findInfrastructureById(tenant, endpoint.getInfrastructureId())
+        return infrastructureOf(tenant, endpoint.getInfrastructureId())
                 .flatMap(i -> {
                     RemoteLoggingManagerAdapter remoteLoggingManagerAdapter = this.remoteLoggingManagerAdapters.stream()
                             .filter(e -> e.isSupported(tenant, i))
@@ -190,7 +190,7 @@ public class RemoteLoggingManager implements LoggingManagerInputPort {
             return Mono.empty();
         }
 
-        return this.infrastructureManagerInputPort.findInfrastructureById(tenant, stream.getInfrastructureId())
+        return infrastructureOf(tenant, stream.getInfrastructureId())
                 .flatMap(i -> {
                     RemoteLoggingManagerAdapter remoteLoggingManagerAdapter = this.remoteLoggingManagerAdapters.stream()
                             .filter(e -> e.isSupported(tenant, i))
@@ -206,7 +206,7 @@ public class RemoteLoggingManager implements LoggingManagerInputPort {
             return Mono.empty();
         }
 
-        return this.infrastructureManagerInputPort.findInfrastructureById(tenant, dataWarehouse.getInfrastructureId())
+        return infrastructureOf(tenant, dataWarehouse.getInfrastructureId())
                 .flatMap(i -> {
                     RemoteLoggingManagerAdapter remoteLoggingManagerAdapter = this.remoteLoggingManagerAdapters.stream()
                             .filter(e -> e.isSupported(tenant, i))
@@ -220,5 +220,11 @@ public class RemoteLoggingManager implements LoggingManagerInputPort {
     public Mono<PagedLogs> getLogs(Tenant tenant, Runtime runtime, JobRun jobRun, String cursor) {
         return this.jobManagerInputPort.findJobByJobId(tenant, runtime.getJobId())
                 .flatMap(job -> getLogs(tenant, job, jobRun, cursor));
+    }
+
+    /** Where a resource runs, not a right of the reader, who has already read the resource itself. */
+    private Mono<Infrastructure> infrastructureOf(Tenant tenant, String infrastructureId) {
+        return SystemAuthentications.runAsSystem(
+                this.infrastructureManagerInputPort.findInfrastructureById(tenant, infrastructureId), tenant.getId(), this.issuers);
     }
 }

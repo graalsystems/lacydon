@@ -24,7 +24,9 @@ does not contain `run/create` does not start runs, whatever its name.
 `run/cancel` cancels a run of a job or of a workflow and changes nothing else of it.
 
 Starting a run also takes `infrastructure/read` on the infrastructure it goes to. Following a run, reading
-its log and cancelling it do not: a role on the project is enough.
+its log and cancelling it do not: a role on the project is enough. The same goes for a workspace, a model
+endpoint, a stream, a warehouse and a managed store: creating, starting or resizing one asks for its
+infrastructure; seeing its state, reading its log, stopping it and deleting it do not.
 
 ## Roles
 

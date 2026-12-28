@@ -22,6 +22,7 @@ import graal.systems.core.Utils;
 import graal.systems.k8s.KubernetesClientFactory;
 import graal.systems.k8s.KubernetesUtils;
 import graal.systems.k8s.NamespaceUtils;
+import graal.systems.system.Infrastructure;
 import graal.systems.system.InstanceType;
 import graal.systems.system.KafkaOptions;
 import graal.systems.system.ManagedStreamOptions;
@@ -421,7 +422,16 @@ public class KubernetesStreamSchedulerAdapter implements StreamSchedulerAdapter 
     }
 
     private Mono<KubernetesTarget> target(Tenant tenant, Stream stream) {
-        return this.infrastructureManagerInputPort.findInfrastructureById(tenant, stream.getInfrastructureId())
+        return target(stream, this.infrastructureManagerInputPort.findInfrastructureById(tenant, stream.getInfrastructureId()));
+    }
+
+    /** {@link #target} for what reads the stream or stops it. */
+    private Mono<KubernetesTarget> targetInUse(Tenant tenant, Stream stream) {
+        return target(stream, InfrastructureInUse.find(this.infrastructureManagerInputPort, tenant, stream.getInfrastructureId()));
+    }
+
+    private static Mono<KubernetesTarget> target(Stream stream, Mono<Infrastructure> where) {
+        return where
                 .switchIfEmpty(Mono.error(StandardErrorCodes.INFRASTRUCTURE_NOT_FOUND.wrapAsException(stream.getInfrastructureId())))
                 .flatMap(infrastructure -> infrastructure.getTarget() instanceof KubernetesTarget target
                         ? Mono.just(target)
@@ -487,7 +497,8 @@ public class KubernetesStreamSchedulerAdapter implements StreamSchedulerAdapter 
     }
 
     private Mono<Long> scale(Tenant tenant, Stream stream, int replicas) {
-        return target(tenant, stream).flatMap(target -> this.kubernetesClientFactory.usingKubeClient(target, kubernetesClient -> {
+        return (replicas == 0 ? targetInUse(tenant, stream) : target(tenant, stream))
+                .flatMap(target -> this.kubernetesClientFactory.usingKubeClient(target, kubernetesClient -> {
                     String namespace = this.namespaceUtils.getRunNamespace(tenant, target);
                     // `replicas` by patch, not `scale()`: the deployments/scale subresource is not granted
                     // by the graal-scheduler Role. `toList()` and not `count()`: Stream.count() of a list (known
@@ -522,7 +533,7 @@ public class KubernetesStreamSchedulerAdapter implements StreamSchedulerAdapter 
         if (stream.getInfrastructureId() == null) {
             return Mono.empty();
         }
-        return this.infrastructureManagerInputPort.findInfrastructureById(tenant, stream.getInfrastructureId())
+        return InfrastructureInUse.find(this.infrastructureManagerInputPort, tenant, stream.getInfrastructureId())
                 .flatMap(infrastructure -> infrastructure.getTarget() instanceof KubernetesTarget target
                         ? this.kubernetesClientFactory.usingKubeClientWhen(target, kubernetesClient ->
                         this.kubernetesUtils.deleteAllResourcesWithLabels(kubernetesClient, this.namespaceUtils.getRunNamespace(tenant, target), labels(tenant, stream)))
@@ -542,7 +553,7 @@ public class KubernetesStreamSchedulerAdapter implements StreamSchedulerAdapter 
      */
     @Override
     public Mono<String> findStatus(Tenant tenant, Stream stream) {
-        return target(tenant, stream).flatMap(target -> this.kubernetesClientFactory.usingKubeClient(target, kubernetesClient -> {
+        return targetInUse(tenant, stream).flatMap(target -> this.kubernetesClientFactory.usingKubeClient(target, kubernetesClient -> {
             String namespace = this.namespaceUtils.getRunNamespace(tenant, target);
             List<Deployment> deployments = kubernetesClient.apps().deployments().inNamespace(namespace)
                     .withLabels(labels(tenant, stream)).list().getItems();

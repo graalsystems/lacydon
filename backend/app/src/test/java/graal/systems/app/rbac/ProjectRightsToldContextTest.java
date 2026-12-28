@@ -385,6 +385,24 @@ class ProjectRightsToldContextTest extends FullContextTest {
     }
 
     @Test
+    @Timeout(60)
+    @DisplayName("a role on a workspace is enough to open, stop and delete it, wherever it runs; starting it asks for the infrastructure")
+    void aWorkspaceIsKeptWithoutItsInfrastructure() {
+        FullContext.sql("insert into s_iam.role(id, type, name, description, created, updated, metadata) values "
+                        + "('ph-role-workspace', 'custom', 'ph workspace', 'test', now(), now(), '{}')",
+                "insert into s_iam.permission(id, role_id, permission) values ('ph-perm-workspace', 'ph-role-workspace', '/workspace/*')");
+        member("keeper");
+        resources("keeper");
+        assign("keeper", "ph-role-workspace", "workspace", "ph-workspace-keeper");
+        String workspace = "/workspaces/ph-workspace-keeper";
+
+        assertThat(call(HttpMethod.POST, "keeper", workspace + "/start", null, null, null).getStatus().value()).as("start").isEqualTo(403);
+        assertThat(accepted(call(HttpMethod.GET, "keeper", workspace, "workspace", null, null))).as("open").isTrue();
+        assertThat(accepted(call(HttpMethod.POST, "keeper", workspace + "/stop", null, null, null))).as("stop").isTrue();
+        assertThat(accepted(call(HttpMethod.DELETE, "keeper", workspace, null, null, null))).as("delete").isTrue();
+    }
+
+    @Test
     @Timeout(120)
     @DisplayName("/run/cancel held on one job or workflow cancels its runs, not those of another")
     void cancelRightOnTheResource() {

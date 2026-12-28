@@ -372,7 +372,7 @@ public class KubernetesDataWarehouseSchedulerAdapter implements DataWarehouseSch
 
     @Override
     public Mono<Void> stop(Tenant tenant, DataWarehouse dataWarehouse) {
-        return this.infrastructureManagerInputPort.findInfrastructureById(tenant, dataWarehouse.getInfrastructureId())
+        return InfrastructureInUse.find(this.infrastructureManagerInputPort, tenant, dataWarehouse.getInfrastructureId())
                 .flatMap(i -> {
                     KubernetesTarget target = (KubernetesTarget) i.getTarget();
                     return this.kubernetesClientFactory.usingKubeClient(target, kubernetesClient -> {
@@ -423,7 +423,7 @@ public class KubernetesDataWarehouseSchedulerAdapter implements DataWarehouseSch
 
     @Override
     public Mono<Void> delete(Tenant tenant, DataWarehouse dataWarehouse) {
-        return this.infrastructureManagerInputPort.findInfrastructureById(tenant, dataWarehouse.getInfrastructureId())
+        return InfrastructureInUse.find(this.infrastructureManagerInputPort, tenant, dataWarehouse.getInfrastructureId())
                 .flatMap(i -> {
                     KubernetesTarget target = (KubernetesTarget) i.getTarget();
                     return this.kubernetesClientFactory.usingKubeClientWhen(target, kubernetesClient -> {
@@ -444,7 +444,7 @@ public class KubernetesDataWarehouseSchedulerAdapter implements DataWarehouseSch
 
     @Override
     public Mono<String> findStatus(Tenant tenant, DataWarehouse dataWarehouse) {
-        return this.infrastructureManagerInputPort.findInfrastructureById(tenant, dataWarehouse.getInfrastructureId())
+        return InfrastructureInUse.find(this.infrastructureManagerInputPort, tenant, dataWarehouse.getInfrastructureId())
                 .flatMap(i -> {
                     KubernetesTarget target = (KubernetesTarget) i.getTarget();
                     return this.kubernetesClientFactory.usingKubeClient(target, kubernetesClient -> {

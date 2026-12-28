@@ -20,6 +20,7 @@ import graal.systems.k8s.KubernetesUtils;
 import graal.systems.k8s.NamespaceUtils;
 import graal.systems.system.DataWarehouse;
 import graal.systems.system.ExternalDataWarehouseOptions;
+import graal.systems.system.Infrastructure;
 import graal.systems.system.InstanceType;
 import graal.systems.system.MariaDBOptions;
 import graal.systems.system.MySQLOptions;
@@ -813,10 +814,21 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
      * refused by name, graal-api does not reach it. Empty: no infrastructure (nothing was ever deployed).
      */
     private Mono<KubernetesTarget> existingTarget(Tenant tenant, DataWarehouse dataWarehouse) {
+        return allowedTarget(tenant, dataWarehouse, Mono.defer(() ->
+                this.infrastructureManagerInputPort.findInfrastructureById(tenant, dataWarehouse.getInfrastructureId())));
+    }
+
+    /** {@link #existingTarget} for what reads, stops or deletes the database. */
+    private Mono<KubernetesTarget> targetInUse(Tenant tenant, DataWarehouse dataWarehouse) {
+        return allowedTarget(tenant, dataWarehouse, Mono.defer(() ->
+                InfrastructureInUse.find(this.infrastructureManagerInputPort, tenant, dataWarehouse.getInfrastructureId())));
+    }
+
+    private Mono<KubernetesTarget> allowedTarget(Tenant tenant, DataWarehouse dataWarehouse, Mono<Infrastructure> where) {
         if (StringUtils.isBlank(dataWarehouse.getInfrastructureId())) {
             return Mono.empty();
         }
-        return this.infrastructureManagerInputPort.findInfrastructureById(tenant, dataWarehouse.getInfrastructureId())
+        return where
                 .flatMap(infrastructure -> {
                     Optional<graal.systems.core.InternalException> refused =
                             RelayedWorkloads.managedDatabaseRefusal(tenant, infrastructure, this.namespaceUtils);
@@ -829,7 +841,7 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
      * where they are (the tenant holds that cluster), the refusal is said once in WARN.
      */
     private Mono<KubernetesTarget> reachableTargetOrNothing(Tenant tenant, DataWarehouse dataWarehouse, String gesture) {
-        return existingTarget(tenant, dataWarehouse)
+        return targetInUse(tenant, dataWarehouse)
                 .onErrorResume(graal.systems.core.InternalException.class, e -> {
                     log.warn("Warehouse {}: {} without touching the cluster, infrastructure {} is no longer allowed ({})",
                             dataWarehouse.getId(), gesture, dataWarehouse.getInfrastructureId(), e.getMessage());
@@ -838,7 +850,7 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
     }
 
     private Mono<Void> scale(Tenant tenant, DataWarehouse dataWarehouse, int replicas) {
-        return existingTarget(tenant, dataWarehouse)
+        return (replicas == 0 ? targetInUse(tenant, dataWarehouse) : existingTarget(tenant, dataWarehouse))
                 .switchIfEmpty(Mono.error(StandardErrorCodes.DATAWAREHOUSE_NOT_FOUND.wrapAsException(dataWarehouse.getId())))
                 .flatMap(target -> this.kubernetesClientFactory.usingKubeClient(target, client -> {
                     String namespace = NamespaceUtils.targetNamespace(target);
@@ -1503,7 +1515,7 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
     }
 
     private Mono<Void> scaleAdopted(Tenant tenant, DataWarehouse dataWarehouse, boolean running) {
-        return existingTarget(tenant, dataWarehouse)
+        return (running ? existingTarget(tenant, dataWarehouse) : targetInUse(tenant, dataWarehouse))
                 .switchIfEmpty(Mono.error(StandardErrorCodes.DATAWAREHOUSE_NOT_FOUND.wrapAsException(dataWarehouse.getId())))
                 .flatMap(target -> this.kubernetesClientFactory.usingKubeClient(target, client -> {
                     ZalandoAdoptedCluster.scale(client, NamespaceUtils.targetNamespace(target), resourceName(dataWarehouse.getId()), running);

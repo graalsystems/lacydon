@@ -20,6 +20,7 @@ import graal.systems.k8s.KubernetesClientFactory;
 import graal.systems.k8s.KubernetesUtils;
 import graal.systems.k8s.NamespaceUtils;
 import graal.systems.system.DataStore;
+import graal.systems.system.Infrastructure;
 import graal.systems.system.InstanceType;
 import graal.systems.system.LogEntry;
 import graal.systems.system.PagedLogs;
@@ -285,10 +286,21 @@ public class KubernetesDataStoreSchedulerAdapter implements DataStoreSchedulerAd
 
     /** The creation rule REPLAYED before any call to the cluster of an existing data store; empty without infrastructure. */
     private Mono<KubernetesTarget> existingTarget(Tenant tenant, DataStore dataStore) {
+        return allowedTarget(tenant, dataStore, Mono.defer(() ->
+                this.infrastructureManagerInputPort.findInfrastructureById(tenant, dataStore.getInfrastructureId())));
+    }
+
+    /** {@link #existingTarget} for what reads, stops or deletes the data store. */
+    private Mono<KubernetesTarget> targetInUse(Tenant tenant, DataStore dataStore) {
+        return allowedTarget(tenant, dataStore, Mono.defer(() ->
+                InfrastructureInUse.find(this.infrastructureManagerInputPort, tenant, dataStore.getInfrastructureId())));
+    }
+
+    private Mono<KubernetesTarget> allowedTarget(Tenant tenant, DataStore dataStore, Mono<Infrastructure> where) {
         if (StringUtils.isBlank(dataStore.getInfrastructureId())) {
             return Mono.empty();
         }
-        return this.infrastructureManagerInputPort.findInfrastructureById(tenant, dataStore.getInfrastructureId())
+        return where
                 .flatMap(infrastructure -> {
                     Optional<InternalException> refused = RelayedWorkloads.managedRefusal(tenant, infrastructure, this.namespaceUtils,
                             RelayedWorkloads.MANAGED_DATASTORE);
@@ -298,7 +310,7 @@ public class KubernetesDataStoreSchedulerAdapter implements DataStoreSchedulerAd
 
     /** Deleting or reading a state never reaches a cluster that the rule now refuses: said once in WARN. */
     private Mono<KubernetesTarget> reachableTargetOrNothing(Tenant tenant, DataStore dataStore, String gesture) {
-        return existingTarget(tenant, dataStore)
+        return targetInUse(tenant, dataStore)
                 .onErrorResume(InternalException.class, e -> {
                     log.warn("Data store {}: {} without touching the cluster, infrastructure {} is no longer allowed ({})",
                             dataStore.getId(), gesture, dataStore.getInfrastructureId(), e.getMessage());
@@ -596,7 +608,7 @@ public class KubernetesDataStoreSchedulerAdapter implements DataStoreSchedulerAd
 
     @Override
     public Mono<Void> scale(Tenant tenant, DataStore dataStore, int replicas) {
-        return existingTarget(tenant, dataStore)
+        return (replicas == 0 ? targetInUse(tenant, dataStore) : existingTarget(tenant, dataStore))
                 .switchIfEmpty(Mono.error(StandardErrorCodes.DATASTORE_NOT_FOUND.wrapAsException(dataStore.getId())))
                 .flatMap(target -> this.kubernetesClientFactory.usingKubeClient(target, client -> {
                     String namespace = NamespaceUtils.targetNamespace(target);

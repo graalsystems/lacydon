@@ -21,6 +21,7 @@ import graal.systems.k8s.KubernetesClientFactory;
 import graal.systems.k8s.KubernetesUtils;
 import graal.systems.k8s.NamespaceUtils;
 import graal.systems.system.DataWarehouse;
+import graal.systems.system.Infrastructure;
 import graal.systems.system.InstanceType;
 import graal.systems.system.ManagedDataWarehouseOptions;
 import graal.systems.system.StandardErrorCodes;
@@ -951,10 +952,21 @@ public class KubernetesManagedSqlEngineSchedulerAdapter implements ManagedSqlEng
      * refused by name, graal-api does not reach it. Empty: no infrastructure (nothing was ever deployed).
      */
     private Mono<KubernetesTarget> existingTarget(Tenant tenant, DataWarehouse dataWarehouse) {
+        return allowedTarget(tenant, dataWarehouse, Mono.defer(() ->
+                this.infrastructureManagerInputPort.findInfrastructureById(tenant, dataWarehouse.getInfrastructureId())));
+    }
+
+    /** {@link #existingTarget} for what reads, stops or deletes the engine. */
+    private Mono<KubernetesTarget> targetInUse(Tenant tenant, DataWarehouse dataWarehouse) {
+        return allowedTarget(tenant, dataWarehouse, Mono.defer(() ->
+                InfrastructureInUse.find(this.infrastructureManagerInputPort, tenant, dataWarehouse.getInfrastructureId())));
+    }
+
+    private Mono<KubernetesTarget> allowedTarget(Tenant tenant, DataWarehouse dataWarehouse, Mono<Infrastructure> where) {
         if (StringUtils.isBlank(dataWarehouse.getInfrastructureId())) {
             return Mono.empty();
         }
-        return this.infrastructureManagerInputPort.findInfrastructureById(tenant, dataWarehouse.getInfrastructureId())
+        return where
                 .flatMap(infrastructure -> {
                     Optional<InternalException> refused = RelayedWorkloads.managedDatabaseRefusal(tenant, infrastructure, this.namespaceUtils);
                     return refused.isPresent() ? Mono.<KubernetesTarget>error(refused.get()) : Mono.just((KubernetesTarget) infrastructure.getTarget());
@@ -966,7 +978,7 @@ public class KubernetesManagedSqlEngineSchedulerAdapter implements ManagedSqlEng
      * (the tenant controls that cluster), the refusal is said once at WARN.
      */
     private Mono<KubernetesTarget> reachableTargetOrNothing(Tenant tenant, DataWarehouse dataWarehouse, String gesture) {
-        return existingTarget(tenant, dataWarehouse)
+        return targetInUse(tenant, dataWarehouse)
                 .onErrorResume(InternalException.class, e -> {
                     log.warn("Warehouse {}: {} without touching the cluster, infrastructure {} is no longer allowed ({})",
                             dataWarehouse.getId(), gesture, dataWarehouse.getInfrastructureId(), e.getMessage());
@@ -976,7 +988,7 @@ public class KubernetesManagedSqlEngineSchedulerAdapter implements ManagedSqlEng
 
     private Mono<Void> scale(Tenant tenant, DataWarehouse dataWarehouse, boolean start) {
         ManagedDataWarehouseOptions options = (ManagedDataWarehouseOptions) dataWarehouse.getOptions();
-        return existingTarget(tenant, dataWarehouse)
+        return (start ? existingTarget(tenant, dataWarehouse) : targetInUse(tenant, dataWarehouse))
                 .switchIfEmpty(Mono.error(StandardErrorCodes.DATAWAREHOUSE_NOT_FOUND.wrapAsException(dataWarehouse.getId())))
                 .flatMap(target -> this.kubernetesClientFactory.usingKubeClient(target, client ->
                         scale(client, NamespaceUtils.targetNamespace(target), dataWarehouse.getId(), start ? 1 : 0, start ? workersOf(options) : 0))

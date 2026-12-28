@@ -14,11 +14,15 @@ import graal.systems.core.InternalAuthentication;
 import graal.systems.core.SharedErrorCodes;
 import graal.systems.core.SystemAuthentications;
 import graal.systems.core.Tenant;
+import graal.systems.system.DataWarehouse;
+import graal.systems.system.Endpoint;
 import graal.systems.system.Infrastructure;
 import graal.systems.system.Job;
 import graal.systems.system.JobRun;
 import graal.systems.system.LogEntry;
 import graal.systems.system.PagedLogs;
+import graal.systems.system.Stream;
+import graal.systems.system.Workspace;
 import graal.systems.system.adapter.JobSchedulerAdapter;
 import graal.systems.system.adapter.RemoteLoggingManagerAdapter;
 import graal.systems.system.port.InfrastructureManagerInputPort;
@@ -32,6 +36,7 @@ import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -139,25 +144,42 @@ class RemoteLoggingManagerTest {
     }
 
     @Test
-    @DisplayName("a log kept by a logging service: read for somebody who has read the job and the run, and does not read the infrastructure")
+    @DisplayName("a log kept by a logging service: read for somebody who has read the resource, and does not read its infrastructure")
     void theInfrastructureIsNotAskedOfTheReader() {
         Infrastructure infrastructure = new Infrastructure();
-        this.run.setInfrastructureId("infra-1");
         InfrastructureManagerInputPort infrastructures = Mockito.mock(InfrastructureManagerInputPort.class);
         Mockito.when(infrastructures.findInfrastructureById(this.tenant, "infra-1")).thenReturn(ReactiveSecurityContextHolder.getContext()
                 .flatMap(context -> SystemAuthentications.isSystem(context.getAuthentication()) ? Mono.just(infrastructure)
                         : Mono.error(SharedErrorCodes.UNAUTHORIZED.wrapAsException("/infrastructure/read"))));
+        this.run.setInfrastructureId("infra-1");
+        Workspace workspace = new Workspace();
+        workspace.setInfrastructureId("infra-1");
+        Endpoint endpoint = new Endpoint();
+        endpoint.setInfrastructureId("infra-1");
+        Stream stream = new Stream();
+        stream.setInfrastructureId("infra-1");
+        DataWarehouse warehouse = new DataWarehouse();
+        warehouse.setInfrastructureId("infra-1");
         PagedLogs kept = page("line of the logging service");
         RemoteLoggingManagerAdapter service = Mockito.mock(RemoteLoggingManagerAdapter.class);
         Mockito.when(service.isSupported(this.tenant, infrastructure)).thenReturn(true);
         Mockito.when(service.getLogs(this.tenant, this.job, this.run, infrastructure, null)).thenReturn(Mono.just(kept));
+        Mockito.when(service.getLogs(this.tenant, workspace, infrastructure, null)).thenReturn(Mono.just(kept));
+        Mockito.when(service.getLogs(this.tenant, endpoint, infrastructure, null)).thenReturn(Mono.just(kept));
+        Mockito.when(service.getLogs(this.tenant, stream, infrastructure, null)).thenReturn(Mono.just(kept));
+        Mockito.when(service.getLogs(this.tenant, warehouse, infrastructure, null)).thenReturn(Mono.just(kept));
         RemoteLoggingManager remote = new RemoteLoggingManager(List.of(service), this.scheduler, null, infrastructures, null,
                 new RemoteLoggingProperties(), this.retention, Mockito.mock(RunLogArchiver.class));
 
-        StepVerifier.create(remote.getLogs(this.tenant, this.job, this.run, null)
-                        .contextWrite(ReactiveSecurityContextHolder.withAuthentication(new InternalAuthentication(
-                                "t-1", AuthenticationType.USER, null, "claire", List.of(), false, null))))
-                .expectNext(kept).verifyComplete();
+        Map<String, Mono<PagedLogs>> logs = Map.of(
+                "run", remote.getLogs(this.tenant, this.job, this.run, null),
+                "workspace", remote.getLogs(this.tenant, workspace, null),
+                "endpoint", remote.getLogs(this.tenant, endpoint, null),
+                "stream", remote.getLogs(this.tenant, stream, null),
+                "warehouse", remote.getLogs(this.tenant, warehouse, null));
+        logs.forEach((what, log) -> StepVerifier.create(log.contextWrite(ReactiveSecurityContextHolder.withAuthentication(
+                        new InternalAuthentication("t-1", AuthenticationType.USER, null, "claire", List.of(), false, null))))
+                .as(what).expectNext(kept).verifyComplete());
     }
 
     @Test

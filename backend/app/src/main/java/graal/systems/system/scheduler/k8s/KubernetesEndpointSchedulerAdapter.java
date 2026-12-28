@@ -19,6 +19,7 @@ import graal.systems.k8s.KubernetesClientFactory;
 import graal.systems.k8s.KubernetesUtils;
 import graal.systems.k8s.NamespaceUtils;
 import graal.systems.system.Endpoint;
+import graal.systems.system.Infrastructure;
 import graal.systems.system.InstanceType;
 import graal.systems.system.LogEntry;
 import graal.systems.system.PagedLogs;
@@ -357,7 +358,16 @@ public class KubernetesEndpointSchedulerAdapter implements EndpointSchedulerAdap
     }
 
     private Mono<KubernetesTarget> target(Tenant tenant, Endpoint endpoint) {
-        return this.infrastructureManagerInputPort.findInfrastructureById(tenant, endpoint.getInfrastructureId())
+        return target(endpoint, this.infrastructureManagerInputPort.findInfrastructureById(tenant, endpoint.getInfrastructureId()));
+    }
+
+    /** {@link #target} for what reads the endpoint or stops it. */
+    private Mono<KubernetesTarget> targetInUse(Tenant tenant, Endpoint endpoint) {
+        return target(endpoint, InfrastructureInUse.find(this.infrastructureManagerInputPort, tenant, endpoint.getInfrastructureId()));
+    }
+
+    private static Mono<KubernetesTarget> target(Endpoint endpoint, Mono<Infrastructure> where) {
+        return where
                 .switchIfEmpty(Mono.error(StandardErrorCodes.INFRASTRUCTURE_NOT_FOUND.wrapAsException(endpoint.getInfrastructureId())))
                 .flatMap(infrastructure -> infrastructure.getTarget() instanceof KubernetesTarget target
                         ? Mono.just(target)
@@ -394,7 +404,8 @@ public class KubernetesEndpointSchedulerAdapter implements EndpointSchedulerAdap
 
     private Mono<Long> scale(Tenant tenant, Endpoint endpoint, int replicas) {
         Map<String, String> outdated = outdatedKeys(tenant, endpoint);
-        return target(tenant, endpoint).flatMap(target -> this.kubernetesClientFactory.usingKubeClient(target, kubernetesClient -> {
+        return (replicas == 0 ? targetInUse(tenant, endpoint) : target(tenant, endpoint))
+                .flatMap(target -> this.kubernetesClientFactory.usingKubeClient(target, kubernetesClient -> {
                     String namespace = this.namespaceUtils.getRunNamespace(tenant, target);
                     // `replicas` by patch, not `scale()`: the deployments/scale subresource is not granted.
                     return kubernetesClient.apps().deployments().inNamespace(namespace).withLabels(labels(tenant, endpoint))
@@ -509,7 +520,7 @@ public class KubernetesEndpointSchedulerAdapter implements EndpointSchedulerAdap
         if (endpoint.getInfrastructureId() == null) {
             return Mono.empty();
         }
-        return this.infrastructureManagerInputPort.findInfrastructureById(tenant, endpoint.getInfrastructureId())
+        return InfrastructureInUse.find(this.infrastructureManagerInputPort, tenant, endpoint.getInfrastructureId())
                 .flatMap(infrastructure -> infrastructure.getTarget() instanceof KubernetesTarget target
                         ? this.kubernetesClientFactory.usingKubeClientWhen(target, kubernetesClient ->
                         this.kubernetesUtils.deleteAllResourcesWithLabels(kubernetesClient, this.namespaceUtils.getRunNamespace(tenant, target), labels(tenant, endpoint)))
@@ -524,7 +535,7 @@ public class KubernetesEndpointSchedulerAdapter implements EndpointSchedulerAdap
      */
     @Override
     public Mono<String> findStatus(Tenant tenant, Project project, Endpoint endpoint) {
-        return target(tenant, endpoint).flatMap(target -> this.kubernetesClientFactory.usingKubeClient(target, kubernetesClient -> {
+        return targetInUse(tenant, endpoint).flatMap(target -> this.kubernetesClientFactory.usingKubeClient(target, kubernetesClient -> {
             String namespace = this.namespaceUtils.getRunNamespace(tenant, target);
             List<Deployment> deployments = kubernetesClient.apps().deployments().inNamespace(namespace)
                     .withLabels(labels(tenant, endpoint)).list().getItems();
@@ -566,7 +577,7 @@ public class KubernetesEndpointSchedulerAdapter implements EndpointSchedulerAdap
     /** The last lines of {@code fetch-model} and {@code server} of each pod (no pagination: null cursor). */
     @Override
     public Mono<PagedLogs> getLogs(Tenant tenant, Project project, Endpoint endpoint, String cursor) {
-        return target(tenant, endpoint).flatMap(target -> this.kubernetesClientFactory.usingKubeClient(target, kubernetesClient -> {
+        return targetInUse(tenant, endpoint).flatMap(target -> this.kubernetesClientFactory.usingKubeClient(target, kubernetesClient -> {
             String namespace = this.namespaceUtils.getRunNamespace(tenant, target);
             List<LogEntry> entries = new ArrayList<>();
             for (Pod pod : kubernetesClient.pods().inNamespace(namespace).withLabels(labels(tenant, endpoint)).list().getItems()) {

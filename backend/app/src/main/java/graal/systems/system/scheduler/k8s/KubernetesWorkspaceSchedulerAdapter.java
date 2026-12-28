@@ -221,7 +221,7 @@ public class KubernetesWorkspaceSchedulerAdapter implements WorkspaceSchedulerAd
 
     @Override
     public Mono<Void> uploadFile(Tenant tenant, Workspace workspace, String path, Flux<Blob> data) {
-        return this.infrastructureManagerInputPort.findInfrastructureById(tenant, workspace.getInfrastructureId())
+        return InfrastructureInUse.find(this.infrastructureManagerInputPort, tenant, workspace.getInfrastructureId())
                 .flatMap(i -> {
                     KubernetesTarget target = (KubernetesTarget) i.getTarget();
                     return this.kubernetesClientFactory.usingKubeClientWhen(target, kubernetesClient -> {
@@ -346,7 +346,7 @@ public class KubernetesWorkspaceSchedulerAdapter implements WorkspaceSchedulerAd
 
     @Override
     public Mono<Void> stop(Tenant tenant, Workspace workspace) {
-        return this.infrastructureManagerInputPort.findInfrastructureById(tenant, workspace.getInfrastructureId())
+        return InfrastructureInUse.find(this.infrastructureManagerInputPort, tenant, workspace.getInfrastructureId())
                 // Debt 58: without infrastructure, nothing is started or stopped — say so, not a silent 202 (debt 29).
                 .switchIfEmpty(Mono.error(StandardErrorCodes.INFRASTRUCTURE_NOT_FOUND.wrapAsException(workspace.getInfrastructureId())))
                 .flatMap(i -> {
@@ -367,7 +367,7 @@ public class KubernetesWorkspaceSchedulerAdapter implements WorkspaceSchedulerAd
 
     @Override
     public Mono<Void> delete(Tenant tenant, Workspace workspace) {
-        return this.infrastructureManagerInputPort.findInfrastructureById(tenant, workspace.getInfrastructureId())
+        return InfrastructureInUse.find(this.infrastructureManagerInputPort, tenant, workspace.getInfrastructureId())
                 .flatMap(i -> {
                     KubernetesTarget target = (KubernetesTarget) i.getTarget();
                     return this.kubernetesClientFactory.usingKubeClientWhen(target, kubernetesClient -> {
@@ -388,7 +388,7 @@ public class KubernetesWorkspaceSchedulerAdapter implements WorkspaceSchedulerAd
 
     @Override
     public Mono<String> findStatus(Tenant tenant, Workspace workspace) {
-        return this.infrastructureManagerInputPort.findInfrastructureById(tenant, workspace.getInfrastructureId())
+        return InfrastructureInUse.find(this.infrastructureManagerInputPort, tenant, workspace.getInfrastructureId())
                 .flatMap(i -> {
                     KubernetesTarget target = (KubernetesTarget) i.getTarget();
                     return this.kubernetesClientFactory.usingKubeClient(target, kubernetesClient -> {
