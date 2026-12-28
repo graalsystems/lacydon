@@ -141,7 +141,7 @@ class DataStoreImagePinningTest {
         assertThat(new MilvusEngine(DataStoreTestImages.MILVUS).unavailable()).isNull();
         assertThat(new MilvusEngine(DataStoreTestImages.MILVUS).version()).isEqualTo("v2.5.18");
         assertThat(new EcphoriaEngine(DataStoreTestImages.ECPHORIA).unavailable()).isNull();
-        assertThat(new EcphoriaEngine(DataStoreTestImages.ECPHORIA).version()).isEqualTo("0.3.1-memory");
+        assertThat(new EcphoriaEngine(DataStoreTestImages.ECPHORIA).version()).isEqualTo("0.3.3-memory");
 
         String digest = DataStoreTestImages.OPENSEARCH.substring(DataStoreTestImages.OPENSEARCH.indexOf('@'));
         OpenSearchEngine outside = new OpenSearchEngine("docker.io/opensearchproject/opensearch:2.19.3" + digest);
