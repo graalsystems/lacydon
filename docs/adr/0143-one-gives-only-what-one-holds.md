@@ -1,6 +1,6 @@
 # ADR 0143 — One gives only what one holds
 
-**Date**: 2026-12-26 · **Status**: proposed · **Scope**: `backend/app` (iam: `RoleManager`, `SharingRights`),
+**Date**: 2026-12-26 · **Status**: accepted · **Scope**: `backend/app` (iam: `RoleManager`, `SharingRights`),
 `web/apps/console` (the messages of the refusals).
 
 ## Context
