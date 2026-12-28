@@ -3,11 +3,14 @@ import { createFileRoute } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { DataStoreCreatePage } from '@/features/data/datastores/datastore-create-page';
 import { ConsoleShell } from '@/features/shell/console-shell';
+import { searchText } from '@/lib/valid-search';
 
 /** New managed store (ADR 0120): engine, placement, replication bounded by the policy, cost. */
 export const Route = createFileRoute('/$tenant/datastores/new')({
-  validateSearch: (search: Record<string, unknown>): { project?: string } =>
-    typeof search['project'] === 'string' && search['project'] ? { project: search['project'] } : {},
+  validateSearch: (search: Record<string, unknown>): { project?: string } => {
+    const project = searchText(search['project']);
+    return project ? { project } : {};
+  },
   component: DataStoreCreateRoute,
 });
 

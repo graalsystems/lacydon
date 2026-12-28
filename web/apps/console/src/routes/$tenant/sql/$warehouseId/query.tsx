@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { SqlQueryPage } from '@/features/data/warehouses/sql-query-page';
 import { ConsoleShell } from '@/features/shell/console-shell';
 import { EntityName } from '@/features/references/entity-ref';
+import { searchText } from '@/lib/valid-search';
 
 /**
  * SQL query on a warehouse — `POST /datawarehouses/{id}/queries` (ADR 0020 §5). `?sql=` prefills
@@ -11,7 +12,7 @@ import { EntityName } from '@/features/references/entity-ref';
  */
 export const Route = createFileRoute('/$tenant/sql/$warehouseId/query')({
   validateSearch: (search: Record<string, unknown>): { sql?: string } => {
-    const sql = typeof search['sql'] === 'string' ? search['sql'].slice(0, 10_000) : '';
+    const sql = searchText(search['sql']).slice(0, 10_000);
     return sql.trim() ? { sql } : {};
   },
   component: SqlQueryRoute,

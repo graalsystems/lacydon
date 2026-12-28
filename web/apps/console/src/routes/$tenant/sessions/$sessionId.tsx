@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { SessionDetailPage } from '@/features/sessions/session-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 import { EntityName } from '@/features/references/entity-ref';
+import { searchText } from '@/lib/valid-search';
 
 /**
  * An interactive session: its state and its cells (ADR 0042 §5). `?code=` prefills the cell
@@ -11,7 +12,7 @@ import { EntityName } from '@/features/references/entity-ref';
  */
 export const Route = createFileRoute('/$tenant/sessions/$sessionId')({
   validateSearch: (search: Record<string, unknown>): { code?: string } => {
-    const code = typeof search['code'] === 'string' ? search['code'].slice(0, 10_000) : '';
+    const code = searchText(search['code']).slice(0, 10_000);
     return code.trim() ? { code } : {};
   },
   component: SessionRoute,

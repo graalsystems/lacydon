@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { apiFetch, type JsonPatchOperation } from '@graal/api';
 import { keepPreviousData, queryOptions } from '@tanstack/react-query';
+import { searchText } from '@/lib/valid-search';
 
 /**
  * Catalog — tags `layer`, `database`, `table`, `field` and `glossary` of `merged.yaml`: layers
@@ -611,7 +612,7 @@ export function searchResultHref(tenant: string, row: TableSearchResult): string
 /** `validateSearch` of `/$tenant/catalog/`: each criterion is optional, an empty string is removed. */
 export function parseCatalogSearch(search: Record<string, unknown>): CatalogSearchParams {
   const out: CatalogSearchParams = {};
-  const read = (key: string) => (typeof search[key] === 'string' ? (search[key] as string).trim() : '');
+  const read = (key: string) => searchText(search[key]).trim();
   const text = read('search');
   if (text) out.search = text;
   const column = read('column');

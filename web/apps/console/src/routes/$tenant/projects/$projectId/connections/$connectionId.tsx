@@ -5,6 +5,7 @@ import { ConnectionDetailPage } from '@/features/data/connections/connection-pag
 import { CONNECTION_TABS, type ConnectionTab } from '@/features/data/connections/connection-tabs';
 import { ConsoleShell } from '@/features/shell/console-shell';
 import { EntityName } from '@/features/references/entity-ref';
+import { searchText } from '@/lib/valid-search';
 
 /**
  * Detail of a connection (lot L07). The active tab lives in the URL (`?tab=`), the explored object too
@@ -13,7 +14,7 @@ import { EntityName } from '@/features/references/entity-ref';
 export const Route = createFileRoute('/$tenant/projects/$projectId/connections/$connectionId')({
   validateSearch: (search: Record<string, unknown>): { tab: ConnectionTab; object?: string } => {
     const tab = CONNECTION_TABS.parse(search['tab']);
-    const object = typeof search['object'] === 'string' ? search['object'] : '';
+    const object = searchText(search['object']);
     return tab === 'explore' && object ? { tab, object } : { tab };
   },
   component: ConnectionRoute,

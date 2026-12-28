@@ -18,6 +18,8 @@ import { prefetchDeploymentTheme } from '@/features/branding/deployment-theme';
 import { prefetchHostBrand } from '@/features/branding/host-brand';
 import { ConsoleLabelsProvider } from '@/i18n/labels-provider';
 import { runtimeEnv } from '@/lib/env';
+import { readSearch } from '@/lib/read-search';
+import { readOnlyValidSearch } from '@/lib/valid-search';
 import { applyStoredTheme, ThemeProvider } from '@/theme/theme-provider';
 import { routeTree } from './routeTree.gen';
 
@@ -32,8 +34,10 @@ const queryClient = createQueryClient();
 
 // Any route that throws (render, beforeLoad, loader) shows `RouteErrorComponent`: translated message
 // and API correlation reference when there is one. `AppErrorBoundary` catches the rest.
+readOnlyValidSearch(routeTree);
 const router = createRouter({
   routeTree,
+  parseSearch: readSearch,
   defaultPreload: 'intent',
   scrollRestoration: true,
   defaultErrorComponent: RouteErrorComponent,

@@ -8,8 +8,7 @@ import {
   type VersionOriginSearch,
 } from '@/features/ml/models/model-version-create-page';
 import { ConsoleShell } from '@/features/shell/console-shell';
-
-const text = (value: unknown) => (typeof value === 'string' && value !== '' ? value : undefined);
+import { searchText } from '@/lib/valid-search';
 
 /**
  * New version of a model. Coming from a run ("Register a version"), it carries its source
@@ -17,9 +16,9 @@ const text = (value: unknown) => (typeof value === 'string' && value !== '' ? va
  */
 export const Route = createFileRoute('/$tenant/models/$modelId/versions/new')({
   validateSearch: (search: Record<string, unknown>): VersionOriginSearch => {
-    const run = text(search['run']);
-    const experiment = text(search['experiment']);
-    const project = text(search['project']);
+    const run = searchText(search['run']);
+    const experiment = searchText(search['experiment']);
+    const project = searchText(search['project']);
     return {
       ...(run ? { run } : {}),
       ...(experiment ? { experiment } : {}),

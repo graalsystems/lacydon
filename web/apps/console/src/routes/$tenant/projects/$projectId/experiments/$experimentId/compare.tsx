@@ -5,14 +5,18 @@ import { useTranslation } from 'react-i18next';
 import { experimentQuery } from '@/features/ml/experiments/experiment-api';
 import { RunComparePage } from '@/features/ml/experiments/run-compare-page';
 import { ConsoleShell } from '@/features/shell/console-shell';
+import { searchText } from '@/lib/valid-search';
 
 /**
  * Run comparison (act 6). The selection lives in the URL (`?runs=a,b`; a freed slot
  * is written empty, `?runs=,b` — see `compare-selection.ts`): a comparison is shared with a link.
  */
 export const Route = createFileRoute('/$tenant/projects/$projectId/experiments/$experimentId/compare')({
-  validateSearch: (search: Record<string, unknown>): { runs?: string } =>
-    typeof search['runs'] === 'string' ? { runs: search['runs'] } : {},
+  validateSearch: (search: Record<string, unknown>): { runs?: string } => {
+    const runs = searchText(search['runs']);
+    // Written empty, it is a choice: no run at all.
+    return runs || search['runs'] === '' ? { runs } : {};
+  },
   component: CompareRoute,
 });
 

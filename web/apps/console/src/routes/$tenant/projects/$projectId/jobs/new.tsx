@@ -4,17 +4,22 @@ import { useTranslation } from 'react-i18next';
 import { JobWizardPage, type JobWizardPrefill } from '@/features/jobs/job-wizard';
 import { isJobType } from '@/features/jobs/types';
 import { ConsoleShell } from '@/features/shell/console-shell';
+import { searchText } from '@/lib/valid-search';
 
 /**
  * New job — `new/job` in legacy. The prefill lives in the URL: `?type=lowcode&graph=…`
  * from the editor's "Create a job" button, `?from=<job>` from "Duplicate".
  */
 export const Route = createFileRoute('/$tenant/projects/$projectId/jobs/new')({
-  validateSearch: (search: Record<string, unknown>): JobWizardPrefill => ({
-    ...(isJobType(search['type']) ? { type: search['type'] } : {}),
-    ...(typeof search['graph'] === 'string' && search['graph'] ? { graph: search['graph'] } : {}),
-    ...(typeof search['from'] === 'string' && search['from'] ? { from: search['from'] } : {}),
-  }),
+  validateSearch: (search: Record<string, unknown>): JobWizardPrefill => {
+    const graph = searchText(search['graph']);
+    const from = searchText(search['from']);
+    return {
+      ...(isJobType(search['type']) ? { type: search['type'] } : {}),
+      ...(graph ? { graph } : {}),
+      ...(from ? { from } : {}),
+    };
+  },
   component: NewJobRoute,
 });
 

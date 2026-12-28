@@ -40,6 +40,30 @@ test('a search made of digits stays a text through the sign-in', async ({ page }
   await expect(page.getByTestId('glossary-search-input')).toHaveValue('2024');
 });
 
+test('a search somebody types in the address, digits without quotes: the page searches it', async ({
+  page,
+}) => {
+  await page.goto(`${GLOSSARY}?search=2024`);
+  await page.waitForURL((url) => url.pathname === '/login');
+  await signIn(page);
+  await expect(page.getByTestId('glossary-search-input')).toHaveValue('2024');
+});
+
+test('a version typed in the address keeps its last zero', async ({ page }) => {
+  await page.goto(`${GLOSSARY}?search=1.10`);
+  await page.waitForURL((url) => url.pathname === '/login');
+  await signIn(page);
+  await expect(page.getByTestId('glossary-search-input')).toHaveValue('1.10');
+});
+
+test('a link to a tab that is gone opens the page on its first tab', async ({ page }) => {
+  await page.goto(`/${TENANT}/me?tab=gone`);
+  await page.waitForURL((url) => url.pathname === '/login');
+  await signIn(page);
+  await expect(page.getByRole('tab').first()).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('profile-feed')).toBeVisible();
+});
+
 for (const target of [
   '//evil.example/x',
   '/\\evil.example/x',

@@ -4,14 +4,15 @@ import { useTranslation } from 'react-i18next';
 import { DEFAULT_DEPTH, MAX_DEPTH } from '@/features/data/lineage/lineage-api';
 import { LineageGraphPage } from '@/features/data/lineage/lineage-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
+import { searchText } from '@/lib/valid-search';
 
 /** The lineage graph of a dataset (lot L07): `?namespace=&name=&depth=`. */
 export const Route = createFileRoute('/$tenant/lineage/graph')({
   validateSearch: (search: Record<string, unknown>): { namespace: string; name: string; depth?: number } => {
     const depth = Number(search['depth']);
     return {
-      namespace: typeof search['namespace'] === 'string' ? search['namespace'] : '',
-      name: typeof search['name'] === 'string' ? search['name'] : '',
+      namespace: searchText(search['namespace']),
+      name: searchText(search['name']),
       ...(Number.isInteger(depth) && depth >= 1 && depth <= MAX_DEPTH && depth !== DEFAULT_DEPTH
         ? { depth }
         : {}),
