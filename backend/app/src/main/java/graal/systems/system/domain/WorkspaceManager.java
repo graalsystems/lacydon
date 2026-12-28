@@ -41,7 +41,6 @@ import org.springframework.security.core.context.SecurityContext;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
-import reactor.util.function.Tuples;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -59,6 +58,9 @@ import static graal.systems.system.domain.EventManager.computeUsageForDuration;
 @Service
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
 public class WorkspaceManager implements WorkspaceManagerInputPort {
+
+    /** The state reported when the cluster of the workspace cannot be read. */
+    static final String UNKNOWN = "unknown";
 
     private final WorkspaceRepositoryAdapter workspaceRepositoryAdapter;
     private final InstantFactory instantFactory;
@@ -99,13 +101,18 @@ public class WorkspaceManager implements WorkspaceManagerInputPort {
     @Override
     public Mono<Workspace> findWorkspaceById(Tenant tenant, String id) {
         return onWorkspace(tenant, id, CommonActions.WORKSPACE_READ, CommonActions.PROJECT_READ,
-                workspace -> this.workspaceSchedulerAdapter.findStatus(tenant, workspace).map(s -> Tuples.of(workspace, s))
-                        .flatMap(t2 -> {
-                            Workspace found = t2.getT1();
-
-                            found.setStatus(t2.getT2());
-                            found.setPublicUrl(publicUrl(this.workspaceDomain, found.getId()));
-                            return Mono.just(found);
+                // The state is read on the infrastructure's cluster. A cluster that does not answer leaves the workspace
+                // readable, with an `unknown` state, like an endpoint, a stream or a warehouse: it can still be renamed.
+                workspace -> this.workspaceSchedulerAdapter.findStatus(tenant, workspace)
+                        .onErrorResume(e -> {
+                            log.warn("Workspace {}: status unreadable ({}), reported as unknown", id, e.getClass().getSimpleName());
+                            return Mono.just(UNKNOWN);
+                        })
+                        .defaultIfEmpty(UNKNOWN)
+                        .map(status -> {
+                            workspace.setStatus(status);
+                            workspace.setPublicUrl(publicUrl(this.workspaceDomain, workspace.getId()));
+                            return workspace;
                         }));
     }
 

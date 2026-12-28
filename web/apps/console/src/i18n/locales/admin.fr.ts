@@ -970,6 +970,9 @@ export const adminFr = {
       starting: 'L’espace « {{name}} » démarre : il s’ouvrira dès qu’il sera prêt.',
       notRunning: 'L’espace « {{name}} » est arrêté',
       notRunningHint: 'Démarrez-le depuis sa page, puis ouvrez-le.',
+      unknown: 'L’état de l’espace « {{name}} » ne peut pas être lu',
+      unknownHint:
+        'L’infrastructure où il s’exécute ne répond pas, ou n’existe plus. Réessayez dans un instant, ou ouvrez sa page.',
       notFound: 'Espace introuvable',
       notFoundHint:
         'Aucun espace de travail ne porte cet identifiant dans l’organisation {{tenant}}, ou vous ne pouvez pas le lire.',

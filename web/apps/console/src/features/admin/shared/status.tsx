@@ -9,7 +9,7 @@ export function ResourceStatusBadge({ status }: { status: string | undefined }) 
   if (!known)
     return (
       <Badge variant="secondary" data-status={status ?? ''}>
-        {status || t('admin.statuses.unknown')}
+        {status && status !== 'unknown' ? status : t('admin.statuses.unknown')}
       </Badge>
     );
   return (

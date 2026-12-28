@@ -45,6 +45,16 @@ describe('OpenWorkspaceRedirect (redirect from a workspace host without a sessio
     expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).endsWith('/_session'))).toBe(false);
   });
 
+  it('a workspace whose state cannot be read: says so, never “stopped”, requests no session', async () => {
+    stubFetch([{ match: /\/workspaces\/ws-previsions$/u, body: workspace('unknown') }]);
+    const assign = vi.fn();
+    renderWithProviders(<OpenWorkspaceRedirect tenantId="operator" workspaceId={WS} assign={assign} />);
+    expect(await screen.findByText('L’état de l’espace « previsions » ne peut pas être lu')).toBeTruthy();
+    expect(screen.queryByText('L’espace « previsions » est arrêté')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Aller à la page de l’espace' })).toBeTruthy();
+    expect(assign).not.toHaveBeenCalled();
+  });
+
   it('a starting workspace: waits, without a session', async () => {
     stubFetch([{ match: /\/workspaces\/ws-previsions$/u, body: workspace('starting') }]);
     const assign = vi.fn();

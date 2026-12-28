@@ -174,12 +174,13 @@ export function OpenWorkspace({
       </Button>
     );
   }
+  const starting = workspace.status === 'starting' || workspace.status === 'pending';
+  const closed =
+    workspace.status === 'unknown' ? t('admin.statuses.unknown') : t('admin.workspaces.notRunning');
   return (
     <Button size={size} variant="outline" disabled data-testid={`workspace-open-${workspace.id ?? ''}`}>
-      {workspace.status === 'starting' || workspace.status === 'pending' ? <Spinner /> : <ExternalLinkIcon />}
-      {workspace.status === 'starting' || workspace.status === 'pending'
-        ? t('admin.workspaces.starting')
-        : t('admin.workspaces.notRunning')}
+      {starting ? <Spinner /> : <ExternalLinkIcon />}
+      {starting ? t('admin.workspaces.starting') : closed}
     </Button>
   );
 }
@@ -192,19 +193,23 @@ export function OpenWorkspace({
  * why. A refusal (403), a vanished workspace (404), an infrastructure not found (400) or a switched-off
  * feature (501) are reported in a toast, translated.
  */
-export function WorkspacePower({
-  tenantId,
-  workspace,
-  size = 'sm',
-}: {
+export function WorkspacePower({ workspace, ...rest }: WorkspacePowerProps) {
+  // Its state cannot be read: it may be running, it may not. Both are offered.
+  const actions = workspace.status === 'unknown' ? [false, true] : [isUp(workspace.status)];
+  return actions.map((up) => <PowerButton key={String(up)} up={up} workspace={workspace} {...rest} />);
+}
+
+interface WorkspacePowerProps {
   tenantId: string;
   workspace: ContractWorkspace;
   size?: 'sm' | 'default';
-}) {
+}
+
+/** "Stop" for a workspace taken as `up`, otherwise "Start". */
+function PowerButton({ tenantId, workspace, size = 'sm', up }: WorkspacePowerProps & { up: boolean }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const workspaceId = workspace.id ?? '';
-  const up = isUp(workspace.status);
   const power = useMutation({
     mutationFn: () => (up ? stopWorkspace(workspaceId) : startWorkspace(workspaceId)),
     onSuccess: async () => {

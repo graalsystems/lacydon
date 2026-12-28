@@ -46,7 +46,7 @@ curl -s -X POST "$GRAAL_API/workspaces" \
   -H 'Content-Type: application/vnd.graal.systems.v1.workspace+json' \
   -d "{\"name\":\"exploration\",\"type\":\"jupyter\",\"project_id\":\"$PROJECT_ID\",
        \"instance_type\":\"Standard_Development_D1_v1\",\"infrastructure_id\":\"$INFRA_ID\"}"
-# puis GET /workspaces/{id} : status (starting, running) et public_url
+# puis GET /workspaces/{id} : status (starting, running ; unknown si son cluster ne répond pas) et public_url
 # POST /workspaces/{id}/stop met en pause (fichiers gardés), POST /workspaces/{id}/start relance
 ```
 

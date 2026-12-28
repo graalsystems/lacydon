@@ -124,6 +124,22 @@ class WorkspaceManagerProjectTest {
     }
 
     @Test
+    @DisplayName("a workspace whose cluster cannot be read stays readable, with an unknown state; its editor can still change it")
+    void aWorkspaceWhoseStateCannotBeReadIsStillRead() {
+        Workspace workspace = workspace("ws-1", "p-1");
+        this.granted.add(CommonActions.PROJECT + ":p-1:" + CommonActions.PROJECT_READ);
+
+        Mockito.when(this.scheduler.findStatus(this.tenant, workspace)).thenReturn(Mono.just("running"));
+        assertThat(this.manager.findWorkspaceById(this.tenant, "ws-1").map(Workspace::getStatus).block()).isEqualTo("running");
+
+        Mockito.when(this.scheduler.findStatus(this.tenant, workspace)).thenReturn(Mono.error(new IllegalStateException("the cluster does not answer")));
+        assertThat(this.manager.findWorkspaceById(this.tenant, "ws-1").map(Workspace::getStatus).block()).isEqualTo("unknown");
+
+        Mockito.when(this.scheduler.findStatus(this.tenant, workspace)).thenReturn(Mono.empty());
+        assertThat(this.manager.findWorkspaceById(this.tenant, "ws-1").map(Workspace::getStatus).block()).as("no answer at all").isEqualTo("unknown");
+    }
+
+    @Test
     @DisplayName("a workspace without a type is refused with MISSING_PARAMETER, not a NullPointerException (500)")
     void aWorkspaceWithoutTypeIsAMissingParameter() {
         Workspace workspace = new Workspace();

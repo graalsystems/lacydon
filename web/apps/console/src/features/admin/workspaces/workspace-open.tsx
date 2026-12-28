@@ -80,6 +80,17 @@ export function OpenWorkspaceRedirect({
       />
     );
   }
+  // The cluster of the workspace does not answer: saying “stopped” would be a guess.
+  if (data?.status === 'unknown') {
+    return (
+      <ResourceState
+        kind="busy"
+        title={t('admin.workspaces.openPage.unknown', { name: data.name ?? workspaceId })}
+        description={t('admin.workspaces.openPage.unknownHint')}
+        action={back}
+      />
+    );
+  }
   if (data && !canOpen(data) && !isTransitioning(data.status)) {
     return (
       <ResourceState

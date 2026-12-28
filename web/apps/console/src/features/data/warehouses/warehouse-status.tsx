@@ -12,13 +12,15 @@ const TONE = {
   unknown: 'secondary',
 } as const;
 
-/** State badge of a warehouse; a value unknown to the contract is shown as is. */
+/** State badge of a warehouse; a value the console does not know is shown as is, `unknown` has its word. */
 export function WarehouseStatusBadge({ status }: { status: string | undefined }) {
   const { t } = useTranslation();
   const known = warehouseStatus(status);
   return (
     <Badge variant={TONE[known]} data-status={status ?? ''}>
-      {known === 'unknown' && status ? status : t(`data.warehouses.statuses.${known}`)}
+      {known === 'unknown' && status && status !== 'unknown'
+        ? status
+        : t(`data.warehouses.statuses.${known}`)}
     </Badge>
   );
 }

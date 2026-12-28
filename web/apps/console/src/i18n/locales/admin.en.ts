@@ -959,6 +959,9 @@ export const adminEn: DeepStrings<typeof adminFr> = {
       starting: 'Workspace “{{name}}” is starting: it will open as soon as it is ready.',
       notRunning: 'Workspace “{{name}}” is stopped',
       notRunningHint: 'Start it from its page, then open it.',
+      unknown: 'The state of workspace “{{name}}” cannot be read',
+      unknownHint:
+        'The infrastructure it runs on does not answer, or no longer exists. Try again in a moment, or see its page.',
       notFound: 'Workspace not found',
       notFoundHint: 'No workspace has this identifier in organisation {{tenant}}, or you cannot read it.',
       toWorkspace: 'Go to the workspace page',
