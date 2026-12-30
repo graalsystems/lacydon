@@ -43,7 +43,7 @@ import java.util.regex.Pattern;
 @Component
 public class JdbcConnectionProbe implements ConnectionProbeAdapter {
 
-    static final String IDENT_PATTERN = "^[A-Za-z_][A-Za-z0-9_$]{0,127}$";
+    static final String IDENT_PATTERN = "^[A-Za-z_/][A-Za-z0-9_$/]{0,127}$";
     private static final Pattern IDENT = Pattern.compile(IDENT_PATTERN);
     private static final int TIMEOUT_SECONDS = 30;
 
@@ -322,14 +322,15 @@ public class JdbcConnectionProbe implements ConnectionProbeAdapter {
         }
         DatabaseMetaData md = connection.getMetaData();
         String namespace = c.getSchema() == null && databaseIsSchema(c) ? c.getDatabase() : c.getSchema();
-        String schema = fold(md, parts.length == 2 ? parts[0] : namespace);
-        String table = fold(md, parts[parts.length - 1]);
+        String schema = parts.length == 2 ? parts[0] : namespace;
+        String table = parts[parts.length - 1];
         ConnectionInspection inspection = new ConnectionInspection();
-        try (ResultSet rs = md.getColumns(catalog(connection, c), schema, table, "%")) {
-            while (rs.next()) {
-                inspection.getColumns().add(new ConnectionInspection.Column(rs.getString("COLUMN_NAME"),
-                        rs.getString("TYPE_NAME").toLowerCase(Locale.ROOT), "YES".equals(rs.getString("IS_NULLABLE"))));
-            }
+        columns(inspection, md, catalog(connection, c), schema, table);
+        if (inspection.getColumns().isEmpty()) {
+            // The list gives names as the database stores them: that one first. Then the name as unquoted SQL would read it.
+            schema = fold(md, schema);
+            table = fold(md, table);
+            columns(inspection, md, catalog(connection, c), schema, table);
         }
         if (inspection.getColumns().isEmpty()) {
             throw StandardErrorCodes.CONNECTION_INVALID.wrapAsException("no such table, or no column visible to this user");
@@ -362,5 +363,20 @@ public class JdbcConnectionProbe implements ConnectionProbeAdapter {
             }
         }
         return inspection;
+    }
+
+    private static void columns(ConnectionInspection inspection, DatabaseMetaData md, String catalog, String schema, String table)
+            throws SQLException {
+        // These names are search patterns: the escape character of the driver ("/" for Oracle) is written twice.
+        String escape = md.getSearchStringEscape();
+        boolean escaped = escape != null && !escape.isEmpty();
+        String schemaPattern = schema == null || !escaped ? schema : schema.replace(escape, escape + escape);
+        String tablePattern = escaped ? table.replace(escape, escape + escape) : table;
+        try (ResultSet rs = md.getColumns(catalog, schemaPattern, tablePattern, "%")) {
+            while (rs.next()) {
+                inspection.getColumns().add(new ConnectionInspection.Column(rs.getString("COLUMN_NAME"),
+                        rs.getString("TYPE_NAME").toLowerCase(Locale.ROOT), "YES".equals(rs.getString("IS_NULLABLE"))));
+            }
+        }
     }
 }

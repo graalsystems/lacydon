@@ -1382,6 +1382,24 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
         return result;
     }
 
+    /**
+     * A large object that the driver gives as a locator (Oracle, some declared kinds): its text, or its bytes in base64.
+     * Never more than one cell holds, plus what makes the caller say that it was cut. Read while the row is open.
+     */
+    private static Object large(Object v) {
+        try {
+            if (v instanceof java.sql.Clob text) {
+                return text.length() == 0 ? "" : text.getSubString(1, (int) Math.min(text.length(), MAX_CELL_CHARS + 1L));
+            }
+            java.sql.Blob bytes = (java.sql.Blob) v;
+            return bytes.length() == 0 ? "" : Base64.getEncoder().encodeToString(
+                    bytes.getBytes(1, (int) Math.min(bytes.length(), MAX_CELL_CHARS / 4 * 3 + 1L)));
+        } catch (SQLException e) {
+            log.warn("Large object not read: SQLState={}", e.getSQLState());
+            return "(large object not read)";
+        }
+    }
+
     /** A JSON-safe value: numbers and booleans as is, dates in ISO, bytes in base64. */
     static Object value(Object v) {
         if (v == null || v instanceof String || v instanceof Boolean || v instanceof Integer || v instanceof Long
@@ -1408,6 +1426,9 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
         }
         if (v instanceof java.sql.Time t) {
             return t.toLocalTime().toString();
+        }
+        if (v instanceof java.sql.Clob || v instanceof java.sql.Blob) {
+            return large(v);
         }
         if (v instanceof java.sql.Array a) {
             try {

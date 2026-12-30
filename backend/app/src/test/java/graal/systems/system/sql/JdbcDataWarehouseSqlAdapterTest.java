@@ -226,6 +226,19 @@ class JdbcDataWarehouseSqlAdapterTest {
     }
 
     @Test
+    @DisplayName("a large object comes out as its text or its bytes, never as the name of a driver class, and is read up to one cell")
+    void largeObjects() throws Exception {
+        int cell = JdbcDataWarehouseSqlAdapter.MAX_CELL_CHARS;
+        assertThat(JdbcDataWarehouseSqlAdapter.value(new javax.sql.rowset.serial.SerialClob("a long text".toCharArray()))).isEqualTo("a long text");
+        assertThat(JdbcDataWarehouseSqlAdapter.value(new javax.sql.rowset.serial.SerialClob(new char[0]))).isEqualTo("");
+        assertThat(JdbcDataWarehouseSqlAdapter.value(new javax.sql.rowset.serial.SerialBlob(new byte[]{1, 2}))).isEqualTo("AQI=");
+        // One character more than a cell: the caller cuts it and says so.
+        assertThat((String) JdbcDataWarehouseSqlAdapter.value(new javax.sql.rowset.serial.SerialClob(new char[3 * cell]))).hasSize(cell + 1);
+        assertThat((String) JdbcDataWarehouseSqlAdapter.value(new javax.sql.rowset.serial.SerialBlob(new byte[3 * cell])))
+                .hasSizeBetween(cell + 1, cell + 4);
+    }
+
+    @Test
     @DisplayName("the Trino token requires a key of at least 32 bytes")
     void tokenKey() {
         assertThatThrownBy(() -> new TrinoTokens("", "graal-api", "trino")).isInstanceOf(IllegalStateException.class);
