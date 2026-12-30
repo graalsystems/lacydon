@@ -285,6 +285,36 @@ class ExternalEnginesContainersTest {
         assertThat(preview.isTruncated()).isTrue();
         assertThatThrownBy(() -> probe.inspect(connection, db.getPassword(), "items; drop table items", 2))
                 .isInstanceOf(InternalException.class);
+        if (o instanceof PostgreSQLOptions || o instanceof OracleOptions) {
+            quotedNameAndLargeObjects(db, probe, connection, o instanceof OracleOptions);
+        }
+    }
+
+    /** A table whose name only exists between quotes is opened under the name the list gives; large objects are read, and cut. */
+    private static void quotedNameAndLargeObjects(JdbcDatabaseContainer<?> db, JdbcConnectionProbe probe, DataConnection connection,
+                                                  boolean oracle) throws Exception {
+        String longText = "é".repeat(JdbcDataWarehouseSqlAdapter.MAX_CELL_CHARS + 10);
+        try (Connection c = DriverManager.getConnection(db.getJdbcUrl(), db.getUsername(), db.getPassword());
+             Statement s = c.createStatement()) {
+            s.execute("create table \"/X/Sales\"(id int, note " + (oracle ? "clob" : "text") + ", raw_bytes " + (oracle ? "blob" : "bytea") + ")");
+            try (java.sql.PreparedStatement insert = c.prepareStatement("insert into \"/X/Sales\" values (?, ?, ?)")) {
+                insert.setInt(1, 1);
+                insert.setString(2, "short");
+                insert.setBytes(3, new byte[]{1, 2});
+                insert.executeUpdate();
+                insert.setInt(1, 2);
+                insert.setString(2, longText);
+                insert.setNull(3, oracle ? java.sql.Types.BLOB : java.sql.Types.BINARY);
+                insert.executeUpdate();
+            }
+        }
+        assertThat(probe.inspect(connection, db.getPassword(), null, 20).getObjects()).extracting(e -> e.getName()).contains("/X/Sales");
+        ConnectionInspection preview = probe.inspect(connection, db.getPassword(), "/X/Sales", 5);
+        assertThat(preview.getColumns()).hasSize(3);
+        assertThat(preview.getRows().get(0).subList(1, 3)).isEqualTo(List.of("short", "AQI="));
+        assertThat(preview.getRows().get(1).get(1)).isEqualTo(longText.substring(0, JdbcDataWarehouseSqlAdapter.MAX_CELL_CHARS) + "…");
+        assertThat(preview.getRows().get(1).get(2)).isNull();
+        assertThat(preview.isTruncated()).isTrue();
     }
 
     private static JdbcDataWarehouseSqlAdapter adapter() {
