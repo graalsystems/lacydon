@@ -11,7 +11,7 @@ workspaces, serving, streams and the `guard` sidecar. Target catalog:
 | Non-root by default | **numeric** `USER 10001:10001` (the kubelet checks `runAsNonRoot` without reading `/etc/passwd`). Only exception: `jupyter` (10001:100, `users` group of docker-stacks, see its section) |
 | Pinned `FROM` | `tag@sha256:…` — readable tag AND digest. The 25 `tag@digest` references (24 distinct digests) were re-resolved by `crane digest` on 2026-09-28, twice (the second around 04:40, after the fixes): all identical |
 | PID 1 | `tini` at `/usr/bin/tini` (§6.4), in the `ENTRYPOINT` of each of the 33 images (written, never merely inherited): SIGTERM relayed to the group (`-g`), zombie reaping, child's exit code |
-| `curl` present | init `unseal`, `s3-credentials` script (§6.3). Installed at an exact version (`apk`/`apt`), or **inherited from the base and verified at build**: exact version read from the dpkg database (`dpkg-query`) or apk (`/lib/apk/db/installed`), then `curl --version` executed — jupyter, spark-py, code-server, superset (dpkg), metabase, grafana (apk). Two images inherit curl without this check, because their smoke already proves it and passed on the current Dockerfile, before the outage then after the return to service: `flink` (its build runs curl for its five jars; smoke `curl --version` under `set -euo pipefail`) and `pulsar` (smoke: `curl` launched INSIDE the container against the administration API). The smokes check curl with `set -e`: a form `sh -c 'curl --version \| head -1; …'` without `set -e` passed silently without curl (replayed: rc=0), fixed in those of superset, metabase, grafana and code-server |
+| `curl` present | init `unseal`, `s3-credentials` script (§6.3). Installed at an exact version (`apk`/`apt`), or **inherited from the base and verified at build**: exact version read from the dpkg database (`dpkg-query`) or apk (`/lib/apk/db/installed`), then `curl --version` executed — jupyter, spark-py, code-server (dpkg), metabase, grafana (apk). Two images inherit curl without this check, because their smoke already proves it and passed on the current Dockerfile, before the outage then after the return to service: `flink` (its build runs curl for its five jars; smoke `curl --version` under `set -euo pipefail`) and `pulsar` (smoke: `curl` launched INSIDE the container against the administration API). The smokes check curl with `set -e`: a form `sh -c 'curl --version \| head -1; …'` without `set -e` passed silently without curl (replayed: rc=0), fixed in those of superset, metabase, grafana and code-server |
 | Pinned packages | `apk`/`apt` at the exact version (or, for a package already in the base, frozen by its digest and verified at build: curl above, tini of jupyter and spark-py); pip: **all** images that install Python packages do it through a complete hashed lock, `--no-deps --require-hashes --only-binary=:all:` then `pip check` (Python and Beam families, python, spark-py, mlserver, torchserve, jupyter) |
 | No unverified download | every binary, archive or jar fetched at build is checked by `sha256sum -c` (sha512 published by Apache for Zeppelin); Maven jars against an exact list (`lib.sha256`, `repo.sha256`); **no Maven code executed before verification**: the plugins of `liquibase` and `beam-java` (`plugins.sha256`) and the whole repository of `jvm-builder` (`repo.sha256`) are fetched by `curl` and verified before the first `mvn` |
 | No secret, no `latest` | verified; `gitleaks` at commit |
@@ -135,20 +135,20 @@ Deliberately not touched: `pytorch-gpu` and `tensorflow-gpu` (stale curl too).
 
 Debian 12 has no fix for `libsqlite3-0` (CVE-2025-7458, CRITICAL) nor for `zlib1g` (CVE-2023-45853,
 CRITICAL for scanners; Debian does not build the affected part). Their dated exceptions ran out on
-2026-12-31: instead of renewing them, the images that run on Debian 12 move to Debian 13.
+2026-12-31: instead of renewing them, every image that runs on Debian 12 moves to Debian 13.
 
 | Image | Change |
 |---|---|
 | python, sas, polars-duckdb, beam-python, flink-beam | `python:3.11-slim-trixie`, same digest for the five; same Python |
 | edge-agent (`devices/agent`) | `python:3.12-slim-trixie` |
+| superset | every tag of 6.1.0 is on Debian 12: `/app` of the official image is laid on `python:3.10-slim-trixie` |
 | mxnet | Python 3.8 has no image on Debian 13: `/usr/local` of the last official one is laid on the base of `python` |
 
 The same scan now flags the brotli decoder inside `pyarrow` (CVE-2026-111497, CRITICAL): python, sas, beam-python and
 flink-beam move to 26.0.1, the only fixed version. The two Beam images go past the bound of apache-beam 2.76.0
 (`pyarrow<26`), like pillow before; Beam 2.79.0 accepts it, and `beam-python/smoke.sh` writes and reads Parquet.
 
-`superset` stays on Debian 12 for now: no tag of 6.1.0 has another base, and its `pyarrow<19` has no fixed version
-for Python 3.10. `yarn-bridge` still takes its Python 3.11 from the Debian 12 image: it copies the interpreter alone onto
+`yarn-bridge` still takes its Python 3.11 from the Debian 12 image: it copies the interpreter alone onto
 Ubuntu 24.04, no Debian package, and an interpreter built for an older glibc runs there.
 
 **Follow-up the same day (branch `fix/exceptions-expirantes`)** — each image: `docker build`,
@@ -285,7 +285,7 @@ about"). "—" = nothing to report beyond the OS packages.
 | `tfserving:2.20.0` | `tfserving` | `tensorflow/serving:2.20.0` (Ubuntu 22.04) | 10001:10001 | 821 MB | OK, 5/5 steps: RO root, REST prediction [2.5, 3.0, 4.5]; REST on 0.0.0.0:8080 (no address option), gRPC on a UNIX socket, `--port=0` accepted | — | done |
 | `torchserve:0.12.0` | `torchserve` | `python:3.12-slim-trixie` + Temurin JRE 21 (archive pinned by sha256, `/opt/java/zulu21`) | 10001:10001 | 1.25 GB | OK, 5/5 steps (replayed on 2026-11-11, Zulu JRE 21.0.13.0.3): `/ping` Healthy, x=10 → 21.0, the five ports on 127.0.0.1 | OpenJDK GPL-2.0-CE (Zulu CA); project **archived** | done |
 | `rstudio:4.6.1` | `rstudio` | `rocker/rstudio:4.6.1` (Ubuntu 24.04) | 10001:10001 | 3.37 GB | OK: Rscript 42, `rserver` NON-ROOT on 127.0.0.1:8787 by default, **never without authentication** (2026-10-02, ADR 0028: startup refused without `GRAAL_TOOL_CREDENTIAL`, sign-in required, wrong password refused, `graal-auth-helper`), real `client_init`, rsession under uid 10001 — non-root **proven** | **AGPL-3.0** (RStudio Server); R GPL-2\|3; pandoc GPL-2 | done |
-| `superset:6.1.0` | `superset` | `apache/superset:6.1.0` (Debian 12) | 10001:10001 | 870 MB | OK, 4/4 steps: gunicorn on 127.0.0.1:8088, `/health` 200, 401 without header, `X-Graal-User: alice` → alice session (AUTH_REMOTE_USER) | — | done |
+| `superset:6.1.0` | `superset` | `/app` of `apache/superset:6.1.0` on `python:3.10-slim-trixie` | 10001:10001 | 870 MB | OK, 4/4 steps: gunicorn on 127.0.0.1:8088, `/health` 200, 401 without header, `X-Graal-User: alice` → alice session (AUTH_REMOTE_USER) | — | done |
 | `metabase:0.63.18.2` | `metabase` | `metabase/metabase:v0.63.18.2` (Alpine 3.24, JRE 25) | 10001:10001 | 1.03 GB | OK, 4/4 steps: 127.0.0.1:3000, `/api/health` ok, local account bootstrapped by `/api/setup` | **AGPL-3.0** | done |
 | `grafana:13.2.2` | `grafana` | `grafana/grafana:13.2.2` (Alpine 3.24) | 10001:10001 | 1.4 GB | OK, 4/4 steps: 127.0.0.1:3000, `/api/health` 200, native JWT (1 accepted; without token, other audience, expired: 401) | **AGPL-3.0** | done |
 | `zeppelin:0.12.1` | `zeppelin` | `eclipse-temurin:11-jre-noble` + netinst archive (sha512) | 10001:10001 | 542 MB | OK, 4/4 steps: 127.0.0.1:8080, `%sh` and `%python` = 42 locally; interpreters alive, 5 listening sockets, ALL on the loopback (before the fix: 3 on `[::]`, 1 on the container's IP) | — | done |
@@ -297,6 +297,7 @@ about"). "—" = nothing to report beyond the OS packages.
 |---|---|---|
 | `alpine@sha256:ce64758a109eb420d874a118f87920e625e12d3634e03b4a5573fd9f6e5d3507` | `3.21` | toolbox, lowcode, kdc |
 | `python@sha256:460ebf263e489b10d56154d7e3f4380623a3dbbb28c1c71d49a0a9766864801d` | `3.11-slim-trixie` (2026-12-31) | python, sas, polars-duckdb, beam-python, flink-beam, mxnet |
+| `python@sha256:6ff506466f8b1e981719b468cc0023b8ef000b983cdec0eafe119d01f379e31d` | `3.10-slim-trixie` (2026-12-31) | superset |
 | `python@sha256:a36c24f9cbdf4fd0f52d67f0823eeac19c2028c637cecc392d97f980d4fec56b` | `3.11-slim-bookworm` | yarn-bridge (interpreter only) |
 | `python@sha256:f77ac9e44ae96ef2c90b8053ea08c31f8be030f824196b0ae4db6d462c84e51f` | `3.12-slim-trixie` | dask, ray, python-ml, dbt, airflow, mlserver, torchserve, mlflow, hadoop-assess, dlt, corpus |
 | `python@sha256:1d52838af602b4b5a831beb13a0e4d073280665ea7be7f69ce2382f29c5a613f` | `3.8-slim-bookworm` | mxnet (`/usr/local` only) |
@@ -316,7 +317,7 @@ about"). "—" = nothing to report beyond the OS packages.
 | `apachepulsar/pulsar@sha256:d404b4db9b809cd4e8b65fc2120a97dbc024c222fc2d53041d900c7d5a5f1f2d` | `4.0.14` (2026-10-15) | pulsar |
 | `tensorflow/serving@sha256:8a208c2322975a1bf04d9c70f2138ef38517bca966d4bd7816ded34e0a9bb257` | `2.20.0` | tfserving |
 | `rocker/rstudio@sha256:32446ec3971379748b66639b96e72caed30901f1ebd50b9a38e5ca30d930f6eb` | `4.6.1` | rstudio |
-| `apache/superset@sha256:16b50bbef6648912a79e3293d418fefa743ce555d36c5af6b85d859119ed7f88` | `6.1.0` | superset |
+| `apache/superset@sha256:16b50bbef6648912a79e3293d418fefa743ce555d36c5af6b85d859119ed7f88` | `6.1.0` | superset (`/app` only) |
 | `metabase/metabase@sha256:ca6d63cbedfd0a66a3c0239ac79a9df5f7ef3f2455027ab97e3bb26cbf281999` | `v0.63.18.2` | metabase |
 | `grafana/grafana@sha256:ac461fb352abc50da10a51c7d02462e9c05488f11f53f14b3ad79a8145f638a0` | `13.2.2` | grafana |
 | `quay.io/jupyter/scipy-notebook@sha256:a8dd44932e91a6fa942c1b9976d0322302bfaf1d8c2f41b0bacc5f775cc94ce6` | `2026-11-02` (Ubuntu 26.04, since 2026-11-07) | jupyter |
@@ -1084,8 +1085,8 @@ Serving (§4.3), the server only listens on 127.0.0.1 behind `guard`, except TF 
 ### rstudio, superset, metabase, grafana, zeppelin
 
 Workspaces (§4.2), all on `127.0.0.1:<port>` behind `guard`, ephemeral
-metadata in `/tmp`. curl: rstudio and zeppelin install it at an exact version; superset
-(`7.88.1-10+deb12u15`, dpkg), metabase and grafana (`8.22.0-r0`, apk) get it from their base
+metadata in `/tmp`. curl: rstudio, zeppelin and superset install it at an exact version;
+metabase and grafana (`8.22.0-r0`, apk) get it from their base
 and the build **checks** this version then runs `curl --version` (third pass;
 checks replayed outside Docker against the dpkg and apk databases of the bases, the `sh` and
 BusyBox `awk` of the Alpine base included, a falsified version refused).
