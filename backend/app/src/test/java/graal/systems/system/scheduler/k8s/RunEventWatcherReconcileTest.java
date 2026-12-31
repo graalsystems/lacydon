@@ -132,6 +132,23 @@ class RunEventWatcherReconcileTest {
     }
 
     @Test
+    @DisplayName("Job condemned with its node lost (FailureTarget, never Failed): the run fails, at that time")
+    void aJobCondemnedForLongFailsItsRun() {
+        serve(job("FailureTarget"));
+        this.watcher.reconcile(this.client, NS, this.tenant, run("running", NOW.minus(Duration.ofMinutes(30))), NOW);
+        assertThat(emitted()).extracting(graal.systems.system.Event::getType).containsExactly("prestop", "failed");
+        assertThat(emitted().get(1).getAt()).isEqualTo(Instant.parse("2026-10-27T17:00:00Z"));
+    }
+
+    @Test
+    @DisplayName("Job just condemned: its pod is stopping, Failed is on its way")
+    void aJobJustCondemnedIsLeftToEnd() {
+        serve(job("FailureTarget"));
+        this.watcher.reconcile(this.client, NS, this.tenant, run("running", NOW.minus(Duration.ofMinutes(90))), Instant.parse("2026-10-27T17:01:00Z"));
+        assertThat(emitted()).isEmpty();
+    }
+
+    @Test
     @DisplayName("Job still active: nothing")
     void anActiveJobChangesNothing() {
         serve(job(null));

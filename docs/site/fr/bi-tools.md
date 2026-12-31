@@ -56,7 +56,7 @@ Ne mettez pas le jeton dans un fichier que vous partagez.
 | Ligne de commande Trino (483) | oui |
 | Client Python `trino`, avec SQLAlchemy | oui |
 | Apache Superset (6.0.0) | oui : schémas, tables, SQL Lab, un graphique |
-| DBeaver | pas l'application elle-même ; elle se connecte avec le pilote JDBC Trino |
+| DBeaver (26.3.1, avec le pilote Trino 484 qu'il télécharge) | oui : l'arbre des tables, la complétion des colonnes, des requêtes, des refus clairs |
 | Tableau | non ; son connecteur Trino utilise le pilote JDBC Trino |
 | Power BI | non ; il lui faut un pilote ODBC Trino ou un connecteur de son éditeur |
 
