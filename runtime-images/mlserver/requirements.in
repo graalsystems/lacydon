@@ -14,3 +14,8 @@ uvloop==0.21.0
 # mlflow (pulled in by mlserver-mlflow) aligned with the mlflow, python-ml, python and jupyter images:
 # 3.18.0 fixes CVE-2026-116692 (>= 3.17.0) and accepts the pyarrow 26 of the jupyter base (CRITICAL, scan of 2026-11-07). Upgrade together.
 mlflow==3.18.0
+# 2026-12-31: the only version that fixes the brotli decoder of the wheel (CVE-2026-111497, CRITICAL).
+pyarrow==26.0.1
+# 2026-12-31: 3.10.6 to 3.13.0 write past their buffer on nested arrays (CVE-2026-120506, CRITICAL, no fixed
+# version). 3.10.5 is older than the defect, as in the corpus image; mlserver sets no bound.
+orjson==3.10.5

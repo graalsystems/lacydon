@@ -7,3 +7,5 @@ mlflow==3.18.0
 psycopg[binary]==3.3.6
 # Artifacts on S3: `--artifacts-destination s3://…` goes through boto3.
 boto3
+# 2026-12-31: the only version that fixes the brotli decoder of the wheel (CVE-2026-111497, CRITICAL).
+pyarrow==26.0.1
