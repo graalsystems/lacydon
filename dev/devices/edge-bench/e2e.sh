@@ -408,6 +408,7 @@ cmd_up() {
   log "secrets (generated, in $W only)"
   gen_secrets
   st_set API_PORT "$(free_port 18480)"
+  st_set MGMT_PORT "$(free_port 18680)"
   st_set KC_PORT "$(free_port 18580)"
 
   log "networks: $NET_PLATFORM (platform), $NET_SITE (site, internal)"
@@ -460,13 +461,13 @@ cmd_up() {
   api_env "$(st RUN_IMAGE)"
   GRAAL_EDGE_SIGNING_KEY="$(sec edge-signing.pem)" \
   docker run -d --name "$API" --label edge-e2e --network "$NET_PLATFORM" --network-alias "$API_ALIAS" \
-    -p "127.0.0.1:$(st API_PORT):8080" --user 10001:10001 --read-only --tmpfs /tmp:rw,nosuid,size=256m \
+    -p "127.0.0.1:$(st API_PORT):8080" -p "127.0.0.1:$(st MGMT_PORT):8081" --user 10001:10001 --read-only --tmpfs /tmp:rw,nosuid,size=256m \
     --memory 3g -v "$W/api/graal-api.jar:/app/graal-api.jar:ro" --env-file "$W/api.env" -e GRAAL_EDGE_SIGNING_KEY \
     "$JRE_IMAGE" java -jar /app/graal-api.jar >/dev/null
 
   log "Ingress ($HOST:443, TLS) and the site's squid"
   ingress_conf; squid_conf
-  wait_http "http://127.0.0.1:$(st API_PORT)/actuator/health/readiness" 200 420 "$API"
+  wait_http "http://127.0.0.1:$(st MGMT_PORT)/actuator/health/readiness" 200 420 "$API"
   # Defect found by this bench (2026-10-19, fixed since: graal.edge.events.dlx dead-letter exchange):
   # graal-api declared graal.edge.events with x-dead-letter-exchange="" (default exchange), which the chart's
   # AMQP permissions do not allow → ACCESS_REFUSED, queue never declared, NO event consumed. Check
@@ -484,7 +485,7 @@ cmd_up() {
       docker exec -u rabbitmq "$RABBIT" rabbitmqctl -q set_permissions -p / graal-api '^graal\.edge\.' \
         '^(amq\.topic|amq\.default|graal\.edge\..*)$' '^(amq\.topic|graal\.edge\..*)$' >/dev/null
       docker restart "$API" >/dev/null
-      wait_http "http://127.0.0.1:$(st API_PORT)/actuator/health/readiness" 200 420 "$API"
+      wait_http "http://127.0.0.1:$(st MGMT_PORT)/actuator/health/readiness" 200 420 "$API"
     fi
   fi
   docker run -d --name "$INGRESS" --label edge-e2e --network "$NET_PLATFORM" --ip "$INGRESS_IP" --network-alias "$HOST" \
@@ -626,7 +627,11 @@ apply_file() { # three attempts, like apply_quoted of install.sh: right after it
 install_agent() { # what install.sh does (GET /api/v1/edge/install.sh), with the manifests of devices/agent/k8s
   K delete namespace graal-edge graal-run --ignore-not-found --wait=true --timeout=180s >/dev/null
   local f
-  for f in namespaces rbac pvc policy; do apply_file "$AGENT_DIR/k8s/$f.yaml"; done
+  # The policy as shipped, plus what install.sh writes in it: the registry of the run images (empty = every run refused).
+  sed "s|allowed_registries: \[\]|allowed_registries: [${RUN_IMAGE_SRC%/*}]|" "$AGENT_DIR/k8s/policy.yaml" > "$W/policy.yaml"
+  grep -q "allowed_registries: \[${RUN_IMAGE_SRC%/*}\]" "$W/policy.yaml" || die "policy.yaml: allowed_registries not found"
+  for f in namespaces rbac pvc; do apply_file "$AGENT_DIR/k8s/$f.yaml"; done
+  apply_file "$W/policy.yaml"
   # edge-agent.yaml: the lines the served install.sh writes (proxy without credentials, site CA).
   {
     echo "api_url: \"https://$HOST\""
