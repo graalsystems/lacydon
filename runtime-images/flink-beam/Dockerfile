@@ -3,7 +3,7 @@
 # catalog §3.27): = `flink` + Python + apache-beam + `boot`. The taskmanager launches the Python SDK
 # harnesses in PROCESS mode (--environment_config='{"command":"/opt/apache/beam/boot"}').
 #
-# Base: python:3.11-slim-bookworm at the SAME digest as beam-python (the driver) and
+# Base: python:3.11-slim-trixie at the SAME digest as beam-python (the driver) and
 # runtime-images/python. The Python pipeline is serialized by the driver and read back by the harness of the
 # taskmanager: same Python minor, same apache-beam (requirements.lock identical to beam-python).
 # The `flink` image (Ubuntu 22.04) has no stable Python 3.11 in its repositories: so we start from the
@@ -40,14 +40,14 @@ RUN ks=/opt/java/openjdk/lib/security/cacerts; \
 FROM flink:1.20.5-scala_2.12-java17@sha256:b5f45470f4fb459b074e9da0ffe6ccf1f6b653d99b315a7b74563ceb5c2df2b8 AS flink
 FROM apache/beam_python3.11_sdk:2.76.0@sha256:e1964c6453c6412ee6228272fc09414a9d782fb8ccb7c475db06239f40e667e0 AS beam
 
-FROM python:3.11-slim-bookworm@sha256:a36c24f9cbdf4fd0f52d67f0823eeac19c2028c637cecc392d97f980d4fec56b
+FROM python:3.11-slim-trixie@sha256:460ebf263e489b10d56154d7e3f4380623a3dbbb28c1c71d49a0a9766864801d
 
-# Pinned Debian 12 packages.
+# Pinned Debian 13 packages.
 # OpenShift (arbitrary UID, GID 0): writable paths as 10001:0, g=u (register F9.5, 2026-10-10).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        tini=0.19.0-1+b3 \
-        curl=7.88.1-10+deb12u15 \
+        tini=0.19.0-3+b8 \
+        curl=8.14.1-2+deb13u7 \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd -g 10001 graal \
     && useradd -u 10001 -g graal -d /home/graal -m -s /bin/bash graal \
@@ -98,6 +98,9 @@ ARG UV_HTTP_TIMEOUT=30
 # by the `pillow<13` declaration of apache-beam 2.76.0 (2.77.0 too), which pip would apply. Beam
 # only imports PIL in apache_beam.ml (inference, embeddings) and its examples, off the path
 # of a Flink pipeline (measured on 2026-10-22). `pip check` therefore complains: it is not run here.
+# pyarrow 26.0.1 (2026-12-31), the only version that fixes CVE-2026-111497 (CRITICAL, brotli decoder in the wheel),
+# goes past `pyarrow<26` of apache-beam 2.76.0 in the same way; Beam 2.79.0 accepts it. smoke.sh of beam-python
+# writes and reads Parquet through Beam.
 RUN pip install --no-cache-dir --no-deps --require-hashes --only-binary=:all: -r /tmp/requirements.lock \
     && rm /tmp/requirements.lock
 

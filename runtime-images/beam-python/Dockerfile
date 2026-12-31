@@ -11,7 +11,7 @@
 # this pod, on localhost, dynamic ports: hence the JRE. The taskmanagers use the `flink-beam`
 # image, which MUST keep the same Python (3.11) and the same pip lock (requirements.lock).
 #
-# Base: the same python:3.11-slim-bookworm, at the same digest, as runtime-images/python and
+# Base: the same python:3.11-slim-trixie, at the same digest, as runtime-images/python and
 # flink-beam. JRE Temurin 17 copied from its official (pinned) image: portable binary
 # (glibc >= 2.17), no Debian package whose pinned version would vanish from the mirror.
 # Python: pip install --require-hashes (each wheel checked by sha256), wheels only.
@@ -35,17 +35,16 @@ RUN ks=/opt/java/openjdk/lib/security/cacerts; \
        | while IFS= read -r a; do kt -delete -alias "$a" || exit 1; done \
     && ! kt -list -v | grep -iqE 'emudhra|emsign|AAA Certificate Services'
 
-FROM python:3.11-slim-bookworm@sha256:a36c24f9cbdf4fd0f52d67f0823eeac19c2028c637cecc392d97f980d4fec56b
+FROM python:3.11-slim-trixie@sha256:460ebf263e489b10d56154d7e3f4380623a3dbbb28c1c71d49a0a9766864801d
 
-# Pinned Debian 12 packages.
+# Pinned Debian 13 packages.
 # OpenShift (arbitrary UID, GID 0): writable paths as 10001:0, g=u (register F9.5, 2026-10-10).
-# libbrotli1 1.0.9-2+deb12u1 (Debian security): CVE-2026-111497, CRITICAL (decoder overflow);
-# pinned on 2026-11-07, the .trivyignore.yaml exception expires on 2026-11-21.
+# libbrotli1 1.1.0-2+deb13u1 (Debian security): CVE-2026-111497, CRITICAL (decoder overflow).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        tini=0.19.0-1+b3 \
-        curl=7.88.1-10+deb12u15 \
-        libbrotli1=1.0.9-2+deb12u1 \
+        tini=0.19.0-3+b8 \
+        curl=8.14.1-2+deb13u7 \
+        libbrotli1=1.1.0-2+deb13u1 \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd -g 10001 graal \
     && useradd -u 10001 -g graal -d /home/graal -m -s /bin/bash graal \
@@ -70,6 +69,9 @@ ARG UV_HTTP_TIMEOUT=30
 # reason as flink-beam (2026-10-22): pillow 13.0.0, the only version that fixes CVE-2026-112403
 # (CRITICAL), is refused by the `pillow<13` declaration of apache-beam 2.76.0, which pip would apply.
 # Beam only imports PIL in apache_beam.ml and its examples. `pip check` would complain: not run.
+# pyarrow 26.0.1 (2026-12-31), the only version that fixes CVE-2026-111497 (CRITICAL, brotli decoder in the wheel),
+# goes past `pyarrow<26` of apache-beam 2.76.0 in the same way; Beam 2.79.0 accepts it. smoke.sh of beam-python
+# writes and reads Parquet through Beam.
 RUN pip install --no-cache-dir --no-deps --require-hashes --only-binary=:all: -r /tmp/requirements.lock \
     && rm /tmp/requirements.lock
 

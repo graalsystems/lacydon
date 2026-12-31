@@ -8,15 +8,12 @@
 # Pod contract (§6.4): tini as PID 1, curl, uid/gid 10001, writes to /tmp, HOME and /workspace.
 # The program arrives through the run ConfigMap (/workspace/program.sas); sas.run.sh does
 # `exec graal-sas run …`: the engine exit code (0/1/2/3) is that of the container.
-FROM python:3.11-slim-bookworm@sha256:a36c24f9cbdf4fd0f52d67f0823eeac19c2028c637cecc392d97f980d4fec56b
+FROM python:3.11-slim-trixie@sha256:460ebf263e489b10d56154d7e3f4380623a3dbbb28c1c71d49a0a9766864801d
 
-# perl-base: the pinned base carries 5.36.0-7+deb12u3 (CVE-2026-13221, CVE-2026-42496, CVE-2026-8376,
-# CRITICAL, Trivy of 2026-10-19); deb12u4 fixes them. Without it, the blocking scan rejects the image.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        tini=0.19.0-1+b3 \
-        curl=7.88.1-10+deb12u15 \
-        perl-base=5.36.0-7+deb12u4 \
+        tini=0.19.0-3+b8 \
+        curl=8.14.1-2+deb13u7 \
     && rm -rf /var/lib/apt/lists/*
 
 # Complete lock with hashes (requirements.in -> requirements.lock), wheels only, nothing outside the lock.

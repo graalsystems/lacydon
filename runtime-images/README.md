@@ -131,6 +131,26 @@ its `smoke.sh` and scanned (Trivy 0.69.1, `--severity CRITICAL`, `.trivyignore.y
 
 Deliberately not touched: `pytorch-gpu` and `tensorflow-gpu` (stale curl too).
 
+## Off Debian 12 (2026-12-31)
+
+Debian 12 has no fix for `libsqlite3-0` (CVE-2025-7458, CRITICAL) nor for `zlib1g` (CVE-2023-45853,
+CRITICAL for scanners; Debian does not build the affected part). Their dated exceptions ran out on
+2026-12-31: instead of renewing them, the images that run on Debian 12 move to Debian 13.
+
+| Image | Change |
+|---|---|
+| python, sas, polars-duckdb, beam-python, flink-beam | `python:3.11-slim-trixie`, same digest for the five; same Python |
+| edge-agent (`devices/agent`) | `python:3.12-slim-trixie` |
+| mxnet | Python 3.8 has no image on Debian 13: `/usr/local` of the last official one is laid on the base of `python` |
+
+The same scan now flags the brotli decoder inside `pyarrow` (CVE-2026-111497, CRITICAL): python, sas, beam-python and
+flink-beam move to 26.0.1, the only fixed version. The two Beam images go past the bound of apache-beam 2.76.0
+(`pyarrow<26`), like pillow before; Beam 2.79.0 accepts it, and `beam-python/smoke.sh` writes and reads Parquet.
+
+`superset` stays on Debian 12 for now: no tag of 6.1.0 has another base, and its `pyarrow<19` has no fixed version
+for Python 3.10. `yarn-bridge` still takes its Python 3.11 from the Debian 12 image: it copies the interpreter alone onto
+Ubuntu 24.04, no Debian package, and an interpreter built for an older glibc runs there.
+
 **Follow-up the same day (branch `fix/exceptions-expirantes`)** — each image: `docker build`,
 `smoke.sh` and Trivy 0 CRITICAL; Kaniko v1.23.2 replayed outside the cluster for the last two rows:
 
@@ -230,7 +250,7 @@ about"). "—" = nothing to report beyond the OS packages.
 |---|---|---|---|---|---|---|---|
 | `toolbox:3.21` | `toolbox`, `bash` | `alpine:3.21` (3.21.8) | 10001:10001 | 193 MB | OK, 23/23 (re-tested): jq, frozen rootfs, runtime `bash` §3.2, init `unseal` §6.4 against a fake graal-api, `tini-static` and `busybox.static` launched in a foreign image (SIGTERM → 143) | bash GPL-3.0; **busybox-static GPL-2.0-only, copied into the pods**; ca-certificates MPL-2.0 | done |
 | `kdc:1.21.3` | a tenant's managed KDC (ADR 0114 revised) | `alpine:3.21` (3.21.8) | 10001:10001 | 20 MB | OK (2026-11-08, `runtime-images/kdc/smoke.sh`, 8/8): `--read-only`, `--cap-drop=ALL`, kinit with derived password, service ticket with kvno, derived keytab accepted, identical database after restart, two isolated realms, reserved principal refused; **PKINIT (KG2a, 2026-11-08, 16/16)**: `krb5-pkinit=1.21.3-r0`, `GRAAL_KDC_PKINIT=1`, authority derived in the pod, `sso` principal without key, `kinit -X` proven by `KdcPkinitTest` | MIT krb5; bash GPL-3.0; openssl Apache-2.0 | done (local) — not published |
-| `python:3.11` | `python` | `python:3.11-slim-bookworm` | 10001:10001 | 688 MB | OK, 16/16 (hashed pip lock): pyiceberg writes then re-reads a v2 table, MLflow (metric, reloaded pyfunc model), wheel installed offline with `pip3 install --user` on a frozen rootfs, bare `pip3 install` on a writable rootfs | Python PSF-2.0; certifi MPL-2.0 | done |
+| `python:3.11` | `python` | `python:3.11-slim-trixie` | 10001:10001 | 688 MB | OK, 16/16 (hashed pip lock): pyiceberg writes then re-reads a v2 table, MLflow (metric, reloaded pyfunc model), wheel installed offline with `pip3 install --user` on a frozen rootfs, bare `pip3 install` on a writable rootfs | Python PSF-2.0; certifi MPL-2.0 | done |
 | `spark-py:3.5.9` | `spark` | `apache/spark:3.5.9-java17-python3` | 10001:10001 | 1.77 GB | OK, 20/20 (pip lock, tini and curl verified at build): `spark-submit --master local[2]`, Iceberg 1.11.0 table written and re-read, `S3AFileSystem` loaded, `toPandas()` | OpenJDK GPL-2.0-CE; jars of the Spark distribution (EPL, CDDL) not re-audited | done |
 | `lowcode:3.21` | `lowcode` | `alpine:3.21` (3.21.8) | 10001:10001 | 16.7 MB | OK, 16/16 (re-tested): init §3.4 against a fake graal-api (`GET runs/self/code`, unzip, bad token → 22, booby-trapped archive confined to `/workspace`) | bash GPL-3.0; busybox GPL-2.0-only | done |
 | `unit-guard:1.39.1` | `unit-guard` | `debian:trixie-slim` + binary from `envoyproxy/envoy:v1.39.1` | 10001:10001 | 201 MB | OK, 22/22 (re-tested): without JWT 401, valid JWT 200 (identity = `sub`), forged header overwritten, wrong audience 403, expired or other key 401, admin unreachable | ca-certificates MPL-2.0 | done |
@@ -238,14 +258,14 @@ about"). "—" = nothing to report beyond the OS packages.
 | `code-server:4.141.0` | `code-server` | `codercom/code-server:4.141.0` (Debian 13, since 2026-10-15) | 10001:10001 | 1.08 GB | OK, 3/3 steps: uid 10001:10001, tini PID 1, without sudo or setuid `fixuid`, RO root, 127.0.0.1:8080, `/healthz` and editor HTTP 200 (command §4.2 and legacy args) | — | done |
 | `jvm:21` | `jvm` | `eclipse-temurin:21.0.12.1_1-jre-noble` | 10001:10001 | 290 MB | OK, 9/9 steps (re-tested): parallel computation, heap at 70% under `--memory=512m`, Apache Pekko ActorSystem 1.7.0, SIGTERM → shutdown hook and 143 | OpenJDK GPL-2.0-CE | done |
 | `flink:1.20.5` | `flink` | `flink:1.20.5-scala_2.12-java17` | 10001:10001 (installation owned by 9999, read-only) | 996 MB | OK, 6/6 steps (re-tested): WordCount `-t local` on a frozen rootfs; jobmanager + taskmanager, Iceberg table written and re-read in SQL; S3 plugin loaded | OpenJDK GPL-2.0-CE | done |
-| `flink-beam:1.20.5-beam2.76.0` | `flink-beam` | `python:3.11-slim-bookworm` + `/opt/flink`, JRE 17, `boot` from `apache/beam_python3.11_sdk:2.76.0` | 10001:10001 | 1.5 GB | OK, 4/4 steps: DirectRunner in the image; `flink` jobmanager + `flink-beam` taskmanager + `beam-python` driver, PROCESS harness through `boot` under 10001, wordcount (be 3, to 3), job FINISHED | certifi MPL-2.0; OpenJDK GPL-2.0-CE | done |
+| `flink-beam:1.20.5-beam2.76.0` | `flink-beam` | `python:3.11-slim-trixie` + `/opt/flink`, JRE 17, `boot` from `apache/beam_python3.11_sdk:2.76.0` | 10001:10001 | 1.5 GB | OK, 4/4 steps: DirectRunner in the image; `flink` jobmanager + `flink-beam` taskmanager + `beam-python` driver, PROCESS harness through `boot` under 10001, wordcount (be 3, to 3), job FINISHED | certifi MPL-2.0; OpenJDK GPL-2.0-CE | done |
 | `hadoop:3.4.3` | `hadoop` | `eclipse-temurin:11.0.32.1_1-jre-noble` | 10001:10001 | 1.52 GB | OK, 5/5 steps: `hadoop version`, sqoop absent, `hadoop fs` on a frozen rootfs, local MapReduce wordcount, S3A loaded (expected failure in the AWS SDK v2, network cut) | jersey CDDL/GPL-2.0-CPE, jetty EPL (shipped by Hadoop); OpenJDK | done |
-| `sas:1.0.0` | `sas` | `python:3.11-slim-bookworm` (pinned digest) | 10001:10001 | 685 MB | OK (`smoke.sh`, 10 checks including codes 2 and 3); corpus of 115 programs with expected outputs replayed AT BUILD (a divergence fails the build) | pandas, DuckDB, sqlglot, pyarrow: BSD/MIT/Apache; psycopg2 LGPL (dynamically linked) | done (L12, 2026-10-10) |
+| `sas:1.0.0` | `sas` | `python:3.11-slim-trixie` (pinned digest) | 10001:10001 | 685 MB | OK (`smoke.sh`, 10 checks including codes 2 and 3); corpus of 115 programs with expected outputs replayed AT BUILD (a divergence fails the build) | pandas, DuckDB, sqlglot, pyarrow: BSD/MIT/Apache; psycopg2 LGPL (dynamically linked) | done (L12, 2026-10-10) |
 | `yarn-bridge:1.0.0` | `yarn-bridge` | `eclipse-temurin:11` JRE (Hadoop fetch stage copied from `hadoop/`) | 10001:10001 | 1.52 GB | OK (`smoke.sh`): uid, tini, Hadoop 3.4.3, key too short → code 2, listening on 8032/10020 on a frozen rootfs, stock client without token refused, without key every call refused | those of `hadoop:3.4.3` | done (L12, 2026-10-11) |
 | `liquibase:4.33.0` | `liquibase` | `eclipse-temurin:21.0.12.1_1-jre-noble` | 10001:10001 | 299 MB | OK, 5/5 steps (+ `git` and `jq` since 2026-10-06: the `database-migration.run.sh` script clones the repository and reads the token; the image published at SHA 9ff29ca0 does not have them): `--version` with network cut, `update` on in-memory H2 (Run: 2) through `--defaults-file` and an H2 driver outside the image, H2 file + `history`, PostgreSQL and MariaDB drivers loaded | **mariadb-java-client LGPL-2.1**; jaxb-api CDDL-1.1/GPL-2.0-CPE | done |
 | `beam-java:2.76.0` | `beam-java` | `eclipse-temurin:17.0.20.1_1-jre-noble` | 10001:10001 | 467 MB | OK, 5/5 steps: identity, tini, curl, JRE 17; pipeline compiled outside the image then DirectRunner, and FlinkRunner on a local Flink 1.20 mini-cluster; `lib.sha256` (247 jars) exact at build | junit 4.13.2 EPL-1.0; javax.annotation-api CDDL-1.1/GPL-2.0-CPE | done |
-| `beam-python:2.76.0` | `beam-python` | `python:3.11-slim-bookworm` + JRE 17 | 10001:10001 | 1.2 GB | OK, 4/4 steps: identity, tini, curl, versions; DirectRunner multi_processing; FlinkRunner with the preloaded job server, embedded Flink, network cut | certifi MPL-2.0; OpenJDK GPL-2.0-CE | done |
-| `polars-duckdb:1.0.0` | `polars-duckdb` (low-code `polars` and `duckdb`) | `python:3.11-slim-bookworm` (digest of `python`) | 10001:10001 | 428 MB (package layer: 293 MB) | OK, 12/12 (2026-10-27): identity, tini PID 1 and code relayed, curl, polars 1.44.2 + duckdb 1.5.6 + httpfs LOADED off network; a DAG exported by the engine (CSV → filter → aggregation → CSV and Parquet) launched like a run (`pip3 install --no-index`, `python3 src/code.py`) in Polars AND in DuckDB, on local CSV (`--network none`) then on MinIO (read, CSV write and Parquet re-read), no key in the archive | — | done (local); CI publication to do |
+| `beam-python:2.76.0` | `beam-python` | `python:3.11-slim-trixie` + JRE 17 | 10001:10001 | 1.2 GB | OK, 4/4 steps: identity, tini, curl, versions; DirectRunner multi_processing; FlinkRunner with the preloaded job server, embedded Flink, network cut | certifi MPL-2.0; OpenJDK GPL-2.0-CE | done |
+| `polars-duckdb:1.0.0` | `polars-duckdb` (low-code `polars` and `duckdb`) | `python:3.11-slim-trixie` (digest of `python`) | 10001:10001 | 428 MB (package layer: 293 MB) | OK, 12/12 (2026-10-27): identity, tini PID 1 and code relayed, curl, polars 1.44.2 + duckdb 1.5.6 + httpfs LOADED off network; a DAG exported by the engine (CSV → filter → aggregation → CSV and Parquet) launched like a run (`pip3 install --no-index`, `python3 src/code.py`) in Polars AND in DuckDB, on local CSV (`--network none`) then on MinIO (read, CSV write and Parquet re-read), no key in the archive | — | done (local); CI publication to do |
 | `jvm-builder:17` | `jvm-builder` | `maven:3.9.16-eclipse-temurin-17-noble` | 10001:10001 | 1.67 GB | OK, 5/5 steps: compiles `lowcode-flink` and the Beam pipeline OFFLINE on a frozen rootfs, DirectRunner, then the lowcode jar runs on `flink:1.20.5` (be 2, to 2) | mixed offline repository (EPL, CDDL, LGPL), used only for the build | done |
 | `knime:5.8.4` | `knime` | `ubuntu:24.04` | 10001:10001 | 1.4 GB | OK, 4/4 steps: identity, tini, curl, `knime.ini`; without a workflow: code 2 "No workflow file or directory given"; example workflow "CountIf and SumIf" executed in batch, code 0, RO root, network cut | **GPLv3 (+ § 7 permissions) and EPL**; **FROZEN** version (5.8, last with batch) | done |
 | `dask:2026.8.0` | `dask` | `python:3.12-slim-trixie` | 10001:10001 | 572 MB | OK, 7/7 (re-tested): 2-process LocalCluster, scheduler + 2 workers, `Client()` reads `DASK_SCHEDULER_ADDRESS`, dashboard 200 | — | done |
@@ -253,7 +273,7 @@ about"). "—" = nothing to report beyond the OS packages.
 | `python-ml:2026-09-28` | `python-ml` (`tensorflow`, `pytorch`, `xgboost`) | `python:3.12-slim-trixie` | 10001:10001 | 3.24 GB | OK, 7/7 (re-tested): one training per framework (TF 2.21, torch 2.13 cpu, xgboost 3.3, LightGBM, sklearn), MLflow; `torchrun` gloo with 2 nodes, Rabit tracker with 2 workers, frozen rootfs | certifi MPL-2.0 | done |
 | `pytorch-gpu:2026-09-28` | GPU variant of `pytorch`, `xgboost` | `nvidia/cuda:12.9.1-base-ubuntu24.04` | 10001:10001 | 8.97 GB | OK, 7/7 without GPU: torch 2.13.0+cu129 (sm_75…sm_120), triton 3.7.1 loaded, xgboost CUDA, torchrun gloo 2 nodes, Rabit tracker, frozen rootfs; TensorFlow ABSENT (verified). Real GPU pass OK: sm_120, regression and cuDNN convolution, `torch.compile` (triton), xgboost `device=cuda` | **proprietary NVIDIA** (CUDA EULA, cuDNN SLA, Deep Learning Container License); license accepted by Vincent on 2026-10-23, published in the PRIVATE Harbor project `graal-runtime-gpu` only (no public redistribution) | done |
 | `tensorflow-gpu:2026-09-28` | GPU variant of `tensorflow` | `nvidia/cuda:12.9.1-base-ubuntu24.04` | 10001:10001 | 7.67 GB | OK, 7/7 without GPU: TensorFlow 2.21.0 CUDA 12.5.1 / cuDNN 9, xgboost CUDA, Rabit tracker, frozen rootfs; torch and triton ABSENT (verified). Real GPU pass OK: 2 GPUs seen, regression and Conv2D on GPU (sm_120 through JIT of the PTX, 16.6 s), xgboost `device=cuda` | **proprietary NVIDIA** (same); PRIVATE project `graal-runtime-gpu` (same) | done |
-| `mxnet:1.9.1` | `mxnet` | `python:3.8-slim-bookworm` | 10001:10001 | 409 MB | OK, 7/7 (re-tested): gluon training; ps-lite `dist_sync` scheduler + server + worker | libgfortran, libgomp, libquadmath GPL-3 + GCC RLE; certifi MPL-2.0 | done, **FROZEN** |
+| `mxnet:1.9.1` | `mxnet` | Python 3.8 of `python:3.8-slim-bookworm` on `python:3.11-slim-trixie` | 10001:10001 | 409 MB | OK, 7/7 (re-tested): gluon training; ps-lite `dist_sync` scheduler + server + worker | libgfortran, libgomp, libquadmath GPL-3 + GCC RLE; certifi MPL-2.0 | done, **FROZEN** |
 | `dbt:1.11.15` | `dbt` | `python:3.12-slim-trixie` | 10001:10001 | 280 MB | OK, 7/7 (re-tested) with `--network none`: `dbt parse`/`ls` on trino (jwt) and postgres targets | **psycopg2-binary LGPL-3.0**; text-unidecode Artistic/GPL-2+; MPL-2.0 (certifi, pathspec, orjson) | done |
 | `airflow:3.3.2` | `airflow` | `python:3.12-slim-trixie` | 10001:10001 | 610 MB | OK, 7/7 (re-tested): `airflow db migrate` (SQLite in `/tmp`) then `airflow dags test` of an example DAG | text-unidecode Artistic/GPL-2+; MPL-2.0 | done |
 | `hadoop-assess:0.1.0` | `hadoop-assess` (ADR 0105, lot H6) | `python:3.12-slim-trixie` | 10001:10001 | 199 MB | OK, 4/4 on 2026-10-29: identity, tini, curl 8.14.1 with SPNEGO, complete assessment of a fake cluster (RM, JobHistory, Oozie, WebHDFS, Ranger) INSIDE the container with `--read-only`, missing configuration → code 2; pytest 17/0 outside the image | no pip dependency (standard library); curl MIT | done (built locally; publication by CI at merge) |
@@ -276,9 +296,10 @@ about"). "—" = nothing to report beyond the OS packages.
 | Digest | Tag | Used by |
 |---|---|---|
 | `alpine@sha256:ce64758a109eb420d874a118f87920e625e12d3634e03b4a5573fd9f6e5d3507` | `3.21` | toolbox, lowcode, kdc |
-| `python@sha256:a36c24f9cbdf4fd0f52d67f0823eeac19c2028c637cecc392d97f980d4fec56b` | `3.11-slim-bookworm` | python, beam-python, flink-beam |
+| `python@sha256:460ebf263e489b10d56154d7e3f4380623a3dbbb28c1c71d49a0a9766864801d` | `3.11-slim-trixie` (2026-12-31) | python, sas, polars-duckdb, beam-python, flink-beam, mxnet |
+| `python@sha256:a36c24f9cbdf4fd0f52d67f0823eeac19c2028c637cecc392d97f980d4fec56b` | `3.11-slim-bookworm` | yarn-bridge (interpreter only) |
 | `python@sha256:f77ac9e44ae96ef2c90b8053ea08c31f8be030f824196b0ae4db6d462c84e51f` | `3.12-slim-trixie` | dask, ray, python-ml, dbt, airflow, mlserver, torchserve, mlflow, hadoop-assess, dlt, corpus |
-| `python@sha256:1d52838af602b4b5a831beb13a0e4d073280665ea7be7f69ce2382f29c5a613f` | `3.8-slim-bookworm` | mxnet |
+| `python@sha256:1d52838af602b4b5a831beb13a0e4d073280665ea7be7f69ce2382f29c5a613f` | `3.8-slim-bookworm` | mxnet (`/usr/local` only) |
 | `apache/spark@sha256:f3d6eaa8bab8ec2e38f3c3918a5b2f8b253c95bcb19f9e87ad0e0cdacf9df2d5` | `3.5.9-java17-python3` | spark-py (replaces `3.5.9-python3@sha256:af02a459…`, Java 11) |
 | `debian@sha256:a99cfc517144bc59b1978475ec53b46ecabec7e43635402ee5b77cc54cd1b20a` | `trixie-slim` | unit-guard |
 | `envoyproxy/envoy@sha256:57e14a549d7bd43c8d3f6d03e8cfa653e037d4b38e133acd9b54f38c524401b4` | `v1.39.1` | unit-guard (`envoy` binary only) |
@@ -464,7 +485,7 @@ layer added, labels, digest re-read, 2 layers. License: crane Apache-2.0.
 
 ### python
 
-Replaces `graalsystems/python:3.9-release-2`. `pandas==3.0.6`, `pyarrow==25.0.1`,
+Replaces `graalsystems/python:3.9-release-2`. `pandas==3.0.6`, `pyarrow==26.0.1`,
 `s3fs==2026.9.0`, `boto3==1.43.75` — **not the very latest boto3**: `s3fs` embeds
 `aiobotocore`, which caps `botocore<1.43.76` (see `python/requirements.in`). Additions of
 2026-09-28 (§3.1, ADR 0020): `pyiceberg[pyarrow,s3fs,sql-sqlite]==0.12.0`,
@@ -696,7 +717,7 @@ smoke runs `curl --version` under `set -euo pipefail`.
 
 ### flink-beam
 
-Taskmanagers of **Python** Beam pipelines on Flink (§3.22): `python:3.11-slim-bookworm`
+Taskmanagers of **Python** Beam pipelines on Flink (§3.22): `python:3.11-slim-trixie`
 (Python does not exist as stable 3.11 in the Ubuntu 22.04 of the flink image) + `/opt/flink`
 copied from the official image at the same digest as `flink` + JRE 17 + `boot` binary of
 `apache/beam_python3.11_sdk:2.76.0`. Same additions as `flink` (keep both lists
@@ -820,9 +841,7 @@ of python jobs (`python.run.sh`), the code arriving through the low-code init co
 - *size*: polars, duckdb and httpfs weigh 293 MB; `python` (688 MB) would go to ~980 MB for
   ALL Python jobs, notebooks included, which do not need them. The dedicated image is 428 MB;
 - *CVE*: two self-contained wheels (Rust, C++: no system library), plus the httpfs extension;
-  local Trivy 0.75.0 scan (offline database): 0 CRITICAL on the Python side, the 5 Debian 12 CRITICALs are
-  those of `python` (same base digest), already covered by `.trivyignore.yaml` (CVE-2023-45853,
-  CVE-2025-7458, CVE-2026-13221);
+  local Trivy 0.75.0 scan (offline database): 0 CRITICAL on the Python side; its base is that of `python`, same digest;
 - *signature, lifecycle*: built, scanned and signed on its own (Trigger
   `graal-runtime-polars-duckdb-trigger`), without republishing `python`, which all jobs pull.
 

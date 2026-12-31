@@ -10,28 +10,35 @@
 #
 # ps-lite roles (scheduler, server, worker): same image, DMLC_ROLE set by
 # the run’s entrypoint. Conventions: runtime-images/README.md. Smoke: smoke.sh.
-FROM python:3.8-slim-bookworm@sha256:1d52838af602b4b5a831beb13a0e4d073280665ea7be7f69ce2382f29c5a613f
+# Python 3.8 has no image on Debian 13, and Debian 12 no longer fixes every flaw (CVE-2025-7458 of
+# libsqlite3-0, CRITICAL, 2026-12-31): the interpreter of the last official image, built for an older glibc,
+# is laid on the Debian 13 base of the python image, whose own interpreter is removed. With libexpat1, that base
+# has every library Python 3.8 links to, and the build checks it. Left out: `nis` (Yellow Pages, gone from
+# Python 3.13) and `tkinter`, which the slim image never had.
+FROM python:3.8-slim-bookworm@sha256:1d52838af602b4b5a831beb13a0e4d073280665ea7be7f69ce2382f29c5a613f AS python38
+
+FROM python:3.11-slim-trixie@sha256:460ebf263e489b10d56154d7e3f4380623a3dbbb28c1c71d49a0a9766864801d
 
 # tini: PID 1 (§6.4); curl: unseal init (§6.3); libgomp1 and libquadmath0: required
 # by libmxnet.so (the wheel bundles libopenblas and libgfortran.so.3, not these two;
-# verified with ldd). Debian 12 packages pinned as of 2026-09-28.
-# The python:3.8 base is FROZEN (Debian 12.7, no more published images): its packages no longer get
-# security fixes. Upgraded here to the current Debian version (2026-10-15), pinned:
-# libgnutls30 (CVE-2026-33845 and CVE-2026-42010, CRITICAL, PipelineRun runtime-mxnet-svx2m);
-# libssl3/openssl 3.0.14 -> 3.0.22, whose CVE-2026-31789 exception expires on 2026-10-16.
-# libbrotli1 1.0.9-2+deb12u1 (Debian security): CVE-2026-111497, CRITICAL (decoder overflow);
-# pinned on 2026-11-07, the .trivyignore.yaml exception expires on 2026-11-21.
+# verified with ldd). Debian 13 packages pinned as of 2026-12-31.
+# libbrotli1 1.1.0-2+deb13u1 (Debian security): CVE-2026-111497, CRITICAL (decoder overflow).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        tini=0.19.0-1+b3 \
-        curl=7.88.1-10+deb12u15 \
-        libbrotli1=1.0.9-2+deb12u1 \
-        libgomp1=12.2.0-14+deb12u1 \
-        libquadmath0=12.2.0-14+deb12u1 \
-        libgnutls30=3.7.9-2+deb12u7 \
-        libssl3=3.0.22-1~deb12u2 \
-        openssl=3.0.22-1~deb12u2 \
-    && rm -rf /var/lib/apt/lists/*
+        tini=0.19.0-3+b8 \
+        curl=8.14.1-2+deb13u7 \
+        libbrotli1=1.1.0-2+deb13u1 \
+        libexpat1=2.9.0-1~deb13u1 \
+        libgomp1=14.2.0-19 \
+        libquadmath0=14.2.0-19 \
+    && rm -rf /var/lib/apt/lists/* /usr/local/bin/* /usr/local/lib/* /usr/local/include/*
+
+COPY --from=python38 /usr/local/ /usr/local/
+ENV PYTHON_VERSION=3.8.20
+RUN ldconfig \
+    && test "$(python3 -c 'import platform; print(platform.python_version())')" = "$PYTHON_VERSION" \
+    && missing="$(find /usr/local -name '*.so*' -type f -exec ldd {} + | grep 'not found' | sort -u | grep -vE 'libnsl\.so\.2|libtirpc\.so\.3|libt(cl|k)8\.6\.so' || true)" \
+    && { [ -z "$missing" ] || { echo "$missing" >&2; exit 1; }; }
 
 # Complete lock file, sha256 verified, wheels only.
 COPY requirements.lock /tmp/requirements.lock

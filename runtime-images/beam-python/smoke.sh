@@ -52,6 +52,34 @@ out=$(run --runner=DirectRunner --direct_num_workers=2 --direct_running_mode=mul
 echo "$out" | tr '\n' ' '; echo
 check "$out"
 
+# pyarrow is newer than what apache-beam declares (see the Dockerfile): Parquet is where Beam uses it.
+step "Parquet written then read by Beam (brotli, decimal, timestamp, list), then through its dataframes"
+cat > "$work/parquet.py" <<'PY'
+import datetime, decimal
+import apache_beam as beam, pyarrow as pa
+from apache_beam.dataframe.convert import to_pcollection
+from apache_beam.dataframe.io import read_parquet
+from apache_beam.testing.util import assert_that, equal_to
+
+schema = pa.schema([("region", pa.string()), ("amount", pa.decimal128(12, 2)),
+                    ("at", pa.timestamp("us", tz="UTC")), ("tags", pa.list_(pa.int64()))])
+at = datetime.datetime(2026, 12, 31, 13, 0, tzinfo=datetime.timezone.utc)
+rows = [{"region": "south", "amount": decimal.Decimal("10.25"), "at": at, "tags": [1, 2]},
+        {"region": "west", "amount": decimal.Decimal("-0.01"), "at": at, "tags": []},
+        {"region": None, "amount": None, "at": None, "tags": None}]
+with beam.Pipeline() as p:
+    p | beam.Create(rows) | beam.io.WriteToParquet("/tmp/p/part", schema, codec="brotli")
+with beam.Pipeline() as p:
+    assert_that(p | beam.io.ReadFromParquet("/tmp/p/part*"), equal_to(rows))
+with beam.Pipeline() as p:
+    frame = p | read_parquet("/tmp/p/part*", columns=["region"])
+    regions = to_pcollection(frame.dropna())
+    assert_that(regions | beam.Map(lambda r: r.region), equal_to(["south", "west"]))
+print("pyarrow", pa.__version__, "OK")
+PY
+chmod a+r "$work/parquet.py"
+docker run "${RESTRICT[@]}" "${POD[@]}" "$IMAGE" sh -ec 'python3 /workspace/files/parquet.py 2>/tmp/log || { tail -n 40 /tmp/log; exit 1; }'
+
 step "FlinkRunner: preloaded job server, embedded Flink, network cut"
 out=$(run --runner=FlinkRunner --flink_master='[local]' --flink_job_server_jar=/opt/beam/jars/beam-runners-flink-1.20-job-server-2.76.0.jar \
       --environment_type=LOOPBACK --parallelism=2)

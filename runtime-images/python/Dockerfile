@@ -12,13 +12,13 @@
 # - readOnlyRootFilesystem: `pip3 install --user …` writes to $HOME/.local, already
 #   on sys.path (user site) and on PATH (bin). No PIP_USER=1 imposed:
 #   it would break any `pip install` in a venv created by the user.
-FROM python:3.11-slim-bookworm@sha256:a36c24f9cbdf4fd0f52d67f0823eeac19c2028c637cecc392d97f980d4fec56b
+FROM python:3.11-slim-trixie@sha256:460ebf263e489b10d56154d7e3f4380623a3dbbb28c1c71d49a0a9766864801d
 
-# Pinned Debian 12 packages (read on 2026-09-28 on this digest).
+# Pinned Debian 13 packages (read on 2026-12-31 on this digest).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        tini=0.19.0-1+b3 \
-        curl=7.88.1-10+deb12u15 \
+        tini=0.19.0-3+b8 \
+        curl=8.14.1-2+deb13u7 \
     && rm -rf /var/lib/apt/lists/*
 
 # Python dependencies: complete lock (transitive, pip included), each file verified
