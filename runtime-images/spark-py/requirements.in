@@ -5,6 +5,8 @@
 # by the command written at the top of the lock; the Dockerfile installs with --no-deps
 # --require-hashes --only-binary=:all: (a file with an unknown digest, or a package absent from the
 # lock, fails the build). Regenerate the lock after any change to this file.
+# pyarrow stays at 25.0.1 under a dated exception (CVE-2026-111497, CRITICAL, until 2027-03-31): 26.0.1, the only fixed version, has no
+# wheel for Python 3.10.
 pandas==2.3.3
 pyarrow==25.0.1
 

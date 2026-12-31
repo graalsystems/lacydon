@@ -100,7 +100,7 @@ if [ "$RUNTIME" -eq 1 ]; then
     [spark-py]="3.5.9"
     [toolbox]="3.21"
     [jupyter]="2026-09-21"
-    [code-server]="4.141.0"
+    [code-server]="4.151.0"
     # Lot L04 (2026-10-10): the images of the JVM, stream and Hadoop types (register §0). The backend pulls them
     # by default at the SHA published by CI (9ff29ca0); these readable tags only serve the emergency bridge.
     [jvm]="21"

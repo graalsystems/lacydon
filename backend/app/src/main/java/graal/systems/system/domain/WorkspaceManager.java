@@ -256,7 +256,7 @@ public class WorkspaceManager implements WorkspaceManagerInputPort {
             case "superset" -> "6.1.0";
             case "metabase" -> "0.63.18.2";
             case "zeppelin" -> "0.12.1";
-            case "grafana" -> "13.2.2";
+            case "grafana" -> "13.2.9";
             case "livecoding" -> "0.11.0-release-2";
             case "kernel" -> "1";
             default -> throw new IllegalStateException("Unexpected value: " + workspace.getType());

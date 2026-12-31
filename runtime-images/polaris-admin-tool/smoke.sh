@@ -29,6 +29,8 @@ echo "  uid:gid 10000:10001, entrypoint $ep, ca-certificates $ca"
 echo "• replaced libraries (upstream file name, content of the fixed version: Dockerfile, point 4)"
 docker run --rm -i --workdir /deployments/lib/main --entrypoint sha256sum "$IMAGE" -c - <<'SUMS' || { echo "✘ library not replaced"; exit 1; }
 bdef5f8841145cd76c4c605ff301bc840eea0d5292332b7b892a93316c0d8ee1  org.apache.httpcomponents.client5.httpclient5-5.6.3.jar
+cd0ac4425d2c8449723c93d66ec4379faf1093eb6609ede83e49947f90a772e8  com.aayushatharva.brotli4j.brotli4j-1.23.0.jar
+2fee8a977d617c4904f3260eca8a294927ec5364026478f82014484e96e8bfa5  com.aayushatharva.brotli4j.service-1.23.0.jar
 SUMS
 
 echo "• roots eMudhra / emSign"

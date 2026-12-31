@@ -17,7 +17,7 @@
 #   3. Build GUARD: package version, no eMudhra anchor in the system store, the PEM bundles or the
 #      JRE cacerts, and the JRE cacerts still the one from update-ca-trust.
 #   4. httpclient5 5.6.3 → 5.6.4 (CVE-2026-71290, CRITICAL), as in runtime-images/polaris (2026-12-24). The tool
-#      ships no kafka-clients. The FILE NAME keeps the upstream version (index of Quarkus).
+#      ships no kafka-clients. brotli4j 1.23.0 → 1.24.0 as well (GHSA-x524-jrqf-vwq6, 2026-12-31). The FILE NAME keeps the upstream version (index of Quarkus).
 #
 # We keep the upstream identity, command (/opt/jboss/container/java/run/run-java.sh), directory (/home/polaris)
 # and layout. `USER 10000:10001` = upstream `polaris`, in numeric form; the chart already sets
@@ -81,6 +81,12 @@ RUN set -eu; \
     }; \
     replace org.apache.httpcomponents.client5.httpclient5-5.6.3.jar \
       org/apache/httpcomponents/client5/httpclient5/5.6.4/httpclient5-5.6.4.jar \
-      bdef5f8841145cd76c4c605ff301bc840eea0d5292332b7b892a93316c0d8ee1
+      bdef5f8841145cd76c4c605ff301bc840eea0d5292332b7b892a93316c0d8ee1; \
+    replace com.aayushatharva.brotli4j.brotli4j-1.23.0.jar \
+      com/aayushatharva/brotli4j/brotli4j/1.24.0/brotli4j-1.24.0.jar \
+      cd0ac4425d2c8449723c93d66ec4379faf1093eb6609ede83e49947f90a772e8; \
+    replace com.aayushatharva.brotli4j.service-1.23.0.jar \
+      com/aayushatharva/brotli4j/service/1.24.0/service-1.24.0.jar \
+      2fee8a977d617c4904f3260eca8a294927ec5364026478f82014484e96e8bfa5
 
 USER 10000:10001

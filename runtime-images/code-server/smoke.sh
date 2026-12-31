@@ -3,15 +3,15 @@
 # Smoke code-server: simulated PSA restricted (--cap-drop=ALL, no-new-privileges, WITHOUT --user: we
 # prove the DEFAULT identity of the image), read-only root (--read-only + tmpfs on
 # /tmp, /workspace, HOME and /home/coder/projects, like the pod's emptyDirs), then:
-#   1. uid:gid 10001:10001, tini, curl; no more NOPASSWD sudo rule, fixuid absent, shell-quote 1.11.0;
+#   1. uid:gid 10001:10001, tini, curl; no more NOPASSWD sudo rule, fixuid absent, shell-quote 1.12.0;
 #   2. server started with the ENTRYPOINT and CMD of the image (command of §4.2): PID 1 = tini,
 #      /healthz → 200, the editor page → 200, listening on 127.0.0.1:8080 only;
 #   3. args of the legacy scheduler (`/home/coder/projects/ --auth none`, which replace CMD):
 #      the server starts and listens on 127.0.0.1:8080, where the legacy oauth2-proxy relays.
-# Usage: runtime-images/code-server/smoke.sh [image]   (default graal-rt-test/code-server:4.141.0)
+# Usage: runtime-images/code-server/smoke.sh [image]   (default graal-rt-test/code-server:4.151.0)
 set -euo pipefail
 
-IMG="${1:-graal-rt-test/code-server:4.141.0}"
+IMG="${1:-graal-rt-test/code-server:4.151.0}"
 NAME="graal-rt-smoke-code-server-$$"
 PSA=(--cap-drop=ALL --security-opt=no-new-privileges)
 RO=(--read-only
@@ -72,7 +72,7 @@ ep=$(docker image inspect -f '{{json .Config.Entrypoint}}' "$IMG")
 # set -e: a missing or broken curl (unseal init, §6.4) makes the smoke fail, not just print a message.
 docker run --rm "${PSA[@]}" --entrypoint sh "$IMG" -c '
   set -e; id; curl --version >/dev/null; curl --version | head -1; /usr/bin/tini --version; echo "code-server $(code-server --version | head -1)"
-  if [ -e /usr/local/bin/fixuid ]; then echo "fixuid still present" >&2; exit 1; fi; echo "fixuid: absent"; grep -q "\"version\": \"1.11.0\"" /usr/lib/code-server/lib/vscode/node_modules/shell-quote/package.json; echo "shell-quote 1.11.0"' \
+  if [ -e /usr/local/bin/fixuid ]; then echo "fixuid still present" >&2; exit 1; fi; echo "fixuid: absent"; grep -q "\"version\": \"1.12.0\"" /usr/lib/code-server/lib/vscode/node_modules/shell-quote/package.json; echo "shell-quote 1.12.0"' \
   || fail "curl, tini or fixuid not as expected"
 # Contents of /etc/sudoers.d (0750 root): readable by root only. Static read, which changes
 # nothing about what the other steps prove (all without --user).

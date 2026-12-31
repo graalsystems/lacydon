@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # grafana: Grafana workspace (docs/design/run-orchestrator.md §4.2; catalog §3.27).
-# Base: official Grafana OSS 13.2.2 image (Alpine 3.24), with its code NOT modified.
+# Base: official Grafana OSS 13.2.9 image (Alpine 3.24), with its code NOT modified.
 #
 # LICENSE: Grafana OSS is under AGPL-3.0. The image is distributed separately, without
 # modification of the software (only uid, tini, data paths): to be flagged in
@@ -14,9 +14,10 @@
 #
 # Differences from the base: tini (PID 1); uid/gid 10001 (instead of 472:0); data and logs
 # in /tmp/grafana (ephemeral metadata): compatible with readOnlyRootFilesystem;
-# telemetry and update checks disabled. curl is in the base (8.22.0-r0,
+# telemetry and update checks disabled. curl is in the base (8.23.0-r0,
 # frozen by the digest): the build CHECKS this version (apk database) and runs curl.
-FROM grafana/grafana:13.2.2@sha256:ac461fb352abc50da10a51c7d02462e9c05488f11f53f14b3ad79a8145f638a0
+# 2026-12-31: 13.2.2 -> 13.2.9 (grpc-gateway 2.29, CVE-2026-37236, CRITICAL; the base now ships brotli-libs 1.2.1).
+FROM grafana/grafana:13.2.9@sha256:94711c873c74528fde082ed745937deb3fbea9f281d4b5793368b259cd7c0e18
 
 LABEL org.opencontainers.image.title="graal-runtime/grafana" \
       org.opencontainers.image.licenses="AGPL-3.0-only"
@@ -24,19 +25,14 @@ LABEL org.opencontainers.image.title="graal-runtime/grafana" \
 USER root
 
 # OpenShift (arbitrary UID, GID 0): writable paths as 10001:0, g=u (register F9.5, 2026-10-10).
-# CVE-2026-111497 (CRITICAL, brotli decoder): the base ships brotli-libs 1.2.0; Alpine publishes 1.2.1-r0
-# (checked on 2026-11-08). Same fix as web/apps/console/docker/Dockerfile; remove it when the base
-# ships >= 1.2.1-r0. The .trivyignore.yaml exception expires on 2026-11-21.
 RUN apk add --no-cache tini=0.19.0-r3 \
     && ln -s /sbin/tini /usr/bin/tini \
-    && test "$(awk '/^P:/ { p = substr($0, 3) } /^V:/ && p == "curl" { print substr($0, 3) }' /lib/apk/db/installed)" = "8.22.0-r0" \
+    && test "$(awk '/^P:/ { p = substr($0, 3) } /^V:/ && p == "curl" { print substr($0, 3) }' /lib/apk/db/installed)" = "8.23.0-r0" \
     && curl --version >/dev/null \
     && addgroup -g 10001 graal \
     && adduser -D -u 10001 -G graal -h /home/graal -s /bin/bash graal \
     && chown -R 10001:0 /home/graal \
-    && chmod -R g=u /home/graal \
-    && apk upgrade --no-cache brotli-libs \
-    && [ "$(apk version -t "$(apk info -e -v brotli-libs | sed 's/^brotli-libs-//')" 1.2.1-r0)" != "<" ]
+    && chmod -R g=u /home/graal
 
 COPY --chmod=0755 graal-grafana-start.sh /usr/local/bin/graal-grafana-start
 

@@ -1,3 +1,10 @@
 # sha256 / Maven path / version shipped by Trino 483 / version that replaces it. Published sha1 checked on 2026-12-27.
 bdef5f8841145cd76c4c605ff301bc840eea0d5292332b7b892a93316c0d8ee1 org/apache/httpcomponents/client5/httpclient5 5.6.2 5.6.4
 edaf0818414a61a98d1d2e58d6966be8c9f780cef6ded2ffbab10dd841b2bfb8 org/apache/kafka/kafka-clients 4.3.1 4.3.2
+# brotli4j: GHSA-x524-jrqf-vwq6 (2026-12-31). The six artifacts together: the library loads its natives by version.
+cd0ac4425d2c8449723c93d66ec4379faf1093eb6609ede83e49947f90a772e8 com/aayushatharva/brotli4j/brotli4j 1.23.0 1.24.0
+49e5c5bcefb2d4247d3a2859d15ae90086b4c4089e08f2a560b8ac011e61ab06 com/aayushatharva/brotli4j/native-linux-x86_64 1.23.0 1.24.0
+25a03e939aba702375563c9248797cc9c76480b91dbd92dfe4a21fc51ce0ffdf com/aayushatharva/brotli4j/native-linux-aarch64 1.23.0 1.24.0
+e005668daaf6dfaa1d23b6960ab0256ca989e536c1925c4e6478769841f89aad com/aayushatharva/brotli4j/native-osx-aarch64 1.23.0 1.24.0
+adf6e516de53d6c9836759eaf52e9b9cb2c1faca2897cdb8019219d27a72b2c1 com/aayushatharva/brotli4j/native-osx-x86_64 1.23.0 1.24.0
+2fee8a977d617c4904f3260eca8a294927ec5364026478f82014484e96e8bfa5 com/aayushatharva/brotli4j/service 1.23.0 1.24.0

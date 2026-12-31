@@ -10,10 +10,10 @@
 #      X-Graal-Assertion header, expected iss/aud. A valid JWT opens /api/user under the
 #      `sub`; without token, with another audience or expired: 401.
 # Host prerequisites: openssl, xxd, base64.
-# Usage: runtime-images/grafana/smoke.sh [image]   (default graal-rt-test/grafana:13.2.2)
+# Usage: runtime-images/grafana/smoke.sh [image]   (default graal-rt-test/grafana:13.2.9)
 set -euo pipefail
 
-IMG="${1:-graal-rt-test/grafana:13.2.2}"
+IMG="${1:-graal-rt-test/grafana:13.2.9}"
 NAME="graal-rt-smoke-grafana-$$"
 W=$(mktemp -d)
 PSA=(--cap-drop=ALL --security-opt=no-new-privileges)
