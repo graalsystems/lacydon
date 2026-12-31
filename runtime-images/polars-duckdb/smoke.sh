@@ -149,7 +149,8 @@ docker run -d --name "$MINIO" --network "$NET" -e "MINIO_ROOT_USER=${KEY_ID}" \
 MINIO_IP="$(docker inspect -f "{{(index .NetworkSettings.Networks \"$NET\").IPAddress}}" "$MINIO")"
 ENDPOINT="http://$MINIO_IP:9000"
 mc() {
-  docker run --rm --network "$NET" -v "$WORK:/work" \
+  # Under the uid of the caller: $WORK is 0700, and the copies it writes there are chmod-ed below.
+  docker run --rm --user "$(id -u):$(id -g)" -e MC_CONFIG_DIR=/tmp/.mc --network "$NET" -v "$WORK:/work" \
     -e "MC_HOST_s=http://${KEY_ID}:${PRIVATE_KEY}@$MINIO_IP:9000" "$MC_IMAGE" "$@"
 }
 for _ in $(seq 1 30); do mc ls s >/dev/null 2>&1 && break; sleep 1; done

@@ -10,13 +10,13 @@
 # The run follows the path of python jobs (`python.run.sh`: bash, `pip3 install --no-index` of the
 # archive’s requirements.txt, then `python3 src/code.py`); the code arrives through the low-code
 # init container. tini as PID 1, curl (image convention, `unseal` init).
-FROM python:3.11-slim-bookworm@sha256:a36c24f9cbdf4fd0f52d67f0823eeac19c2028c637cecc392d97f980d4fec56b
+FROM python:3.11-slim-trixie@sha256:460ebf263e489b10d56154d7e3f4380623a3dbbb28c1c71d49a0a9766864801d
 
-# Pinned Debian 12 packages (same versions as the python image, same base digest).
+# Pinned Debian 13 packages (same versions as the python image, same base digest).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        tini=0.19.0-1+b3 \
-        curl=7.88.1-10+deb12u15 \
+        tini=0.19.0-3+b8 \
+        curl=8.14.1-2+deb13u7 \
     && rm -rf /var/lib/apt/lists/*
 
 # PyPI index: CI (catalog `kaniko-build`) passes the platform cache (Artifact Keeper on

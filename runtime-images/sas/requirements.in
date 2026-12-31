@@ -7,7 +7,7 @@
 # Complete lock with hashes: requirements.lock (command at the top), installed with --no-deps
 # --require-hashes --only-binary=:all:. Regenerate the lock after any change.
 pandas==3.0.6
-pyarrow==25.0.1
+pyarrow==26.0.1
 s3fs==2026.9.0
 boto3==1.43.75
 pyiceberg[pyarrow,s3fs]==0.12.0
