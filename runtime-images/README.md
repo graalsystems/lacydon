@@ -148,7 +148,8 @@ The same scan now flags the brotli decoder inside `pyarrow` (CVE-2026-111497, CR
 flink-beam move to 26.0.1, the only fixed version. The two Beam images go past the bound of apache-beam 2.76.0
 (`pyarrow<26`), like pillow before; Beam 2.79.0 accepts it, and `beam-python/smoke.sh` writes and reads Parquet.
 
-`yarn-bridge` still takes its Python 3.11 from the Debian 12 image: it copies the interpreter alone onto
+`superset` keeps `pyarrow` 16.1.0 under a dated exception (2027-03-31): Superset 6.1.0 requires `<19`, and 26.0.1
+has no wheel for Python 3.10. `yarn-bridge` still takes its Python 3.11 from the Debian 12 image: it copies the interpreter alone onto
 Ubuntu 24.04, no Debian package, and an interpreter built for an older glibc runs there.
 
 **Follow-up the same day (branch `fix/exceptions-expirantes`)** — each image: `docker build`,
