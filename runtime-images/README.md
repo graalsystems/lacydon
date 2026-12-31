@@ -155,7 +155,17 @@ Ubuntu 24.04, no Debian package, and an interpreter built for an older glibc run
 **`pyarrow` in the other images (2026-12-31)**: dask, ray, python-ml, mlserver, mlflow and jupyter move to 26.0.1 as
 well; every package that bounds it accepts it. In jupyter the wheel replaces the conda package of the base. mlserver
 also goes back to `orjson` 3.10.5 (CVE-2026-120506, like corpus). `spark-py` keeps 25.0.1: its Python is 3.10, for
-which 26.0.1 has no wheel, so its next build is refused until it changes Python or gets a dated exception.
+which 26.0.1 has no wheel; it has a dated exception (2027-03-31).
+
+**Eight more images whose next build would have been refused (2026-12-31)**:
+
+| Image | Fix |
+|---|---|
+| dlt | `orjson` 3.13.0 → 3.10.5 (CVE-2026-120506; 3.10.6 to 3.13.0 are affected, no fixed version) |
+| airflow, dbt | `orjson` left out, as in jupyter: trino refuses what is older than 3.11.0 and falls back to `json`; `pip check` expects that one line |
+| trino, polaris, polaris-admin-tool | `brotli4j` 1.23.0 → 1.24.0, its native libraries with it (GHSA-x524-jrqf-vwq6), SHA-256 checked |
+| grafana | 13.2.2 → 13.2.9 (grpc-gateway, CVE-2026-37236) |
+| code-server | 4.141.0 → 4.151.0 (cross-spawn, CVE-2026-137199); `shell-quote` is no longer replaced, the base ships a fixed one |
 
 **Follow-up the same day (branch `fix/exceptions-expirantes`)** — each image: `docker build`,
 `smoke.sh` and Trivy 0 CRITICAL; Kaniko v1.23.2 replayed outside the cluster for the last two rows:
@@ -261,7 +271,7 @@ about"). "—" = nothing to report beyond the OS packages.
 | `lowcode:3.21` | `lowcode` | `alpine:3.21` (3.21.8) | 10001:10001 | 16.7 MB | OK, 16/16 (re-tested): init §3.4 against a fake graal-api (`GET runs/self/code`, unzip, bad token → 22, booby-trapped archive confined to `/workspace`) | bash GPL-3.0; busybox GPL-2.0-only | done |
 | `unit-guard:1.39.1` | `unit-guard` | `debian:trixie-slim` + binary from `envoyproxy/envoy:v1.39.1` | 10001:10001 | 201 MB | OK, 22/22 (re-tested): without JWT 401, valid JWT 200 (identity = `sub`), forged header overwritten, wrong audience 403, expired or other key 401, admin unreachable | ca-certificates MPL-2.0 | done |
 | `jupyter:2026-09-21` | `jupyter` | `quay.io/jupyter/scipy-notebook:2026-09-21` | 10001:100 | 5.86 GB | OK, 4/4 steps: uid 10001 gid 100, tini PID 1, RO root, kernel (2x+1 = 21, duckdb, MLflow), server §4.2 on 127.0.0.1:8888, HTTP 200 | — | done |
-| `code-server:4.141.0` | `code-server` | `codercom/code-server:4.141.0` (Debian 13, since 2026-10-15) | 10001:10001 | 1.08 GB | OK, 3/3 steps: uid 10001:10001, tini PID 1, without sudo or setuid `fixuid`, RO root, 127.0.0.1:8080, `/healthz` and editor HTTP 200 (command §4.2 and legacy args) | — | done |
+| `code-server:4.151.0` | `code-server` | `codercom/code-server:4.151.0` (Debian 13) | 10001:10001 | 1.08 GB | OK, 3/3 steps: uid 10001:10001, tini PID 1, without sudo or setuid `fixuid`, RO root, 127.0.0.1:8080, `/healthz` and editor HTTP 200 (command §4.2 and legacy args) | — | done |
 | `jvm:21` | `jvm` | `eclipse-temurin:21.0.12.1_1-jre-noble` | 10001:10001 | 290 MB | OK, 9/9 steps (re-tested): parallel computation, heap at 70% under `--memory=512m`, Apache Pekko ActorSystem 1.7.0, SIGTERM → shutdown hook and 143 | OpenJDK GPL-2.0-CE | done |
 | `flink:1.20.5` | `flink` | `flink:1.20.5-scala_2.12-java17` | 10001:10001 (installation owned by 9999, read-only) | 996 MB | OK, 6/6 steps (re-tested): WordCount `-t local` on a frozen rootfs; jobmanager + taskmanager, Iceberg table written and re-read in SQL; S3 plugin loaded | OpenJDK GPL-2.0-CE | done |
 | `flink-beam:1.20.5-beam2.76.0` | `flink-beam` | `python:3.11-slim-trixie` + `/opt/flink`, JRE 17, `boot` from `apache/beam_python3.11_sdk:2.76.0` | 10001:10001 | 1.5 GB | OK, 4/4 steps: DirectRunner in the image; `flink` jobmanager + `flink-beam` taskmanager + `beam-python` driver, PROCESS harness through `boot` under 10001, wordcount (be 3, to 3), job FINISHED | certifi MPL-2.0; OpenJDK GPL-2.0-CE | done |
@@ -293,7 +303,7 @@ about"). "—" = nothing to report beyond the OS packages.
 | `rstudio:4.6.1` | `rstudio` | `rocker/rstudio:4.6.1` (Ubuntu 24.04) | 10001:10001 | 3.37 GB | OK: Rscript 42, `rserver` NON-ROOT on 127.0.0.1:8787 by default, **never without authentication** (2026-10-02, ADR 0028: startup refused without `GRAAL_TOOL_CREDENTIAL`, sign-in required, wrong password refused, `graal-auth-helper`), real `client_init`, rsession under uid 10001 — non-root **proven** | **AGPL-3.0** (RStudio Server); R GPL-2\|3; pandoc GPL-2 | done |
 | `superset:6.1.0` | `superset` | `/app` of `apache/superset:6.1.0` on `python:3.10-slim-trixie` | 10001:10001 | 870 MB | OK, 4/4 steps: gunicorn on 127.0.0.1:8088, `/health` 200, 401 without header, `X-Graal-User: alice` → alice session (AUTH_REMOTE_USER) | — | done |
 | `metabase:0.63.18.2` | `metabase` | `metabase/metabase:v0.63.18.2` (Alpine 3.24, JRE 25) | 10001:10001 | 1.03 GB | OK, 4/4 steps: 127.0.0.1:3000, `/api/health` ok, local account bootstrapped by `/api/setup` | **AGPL-3.0** | done |
-| `grafana:13.2.2` | `grafana` | `grafana/grafana:13.2.2` (Alpine 3.24) | 10001:10001 | 1.4 GB | OK, 4/4 steps: 127.0.0.1:3000, `/api/health` 200, native JWT (1 accepted; without token, other audience, expired: 401) | **AGPL-3.0** | done |
+| `grafana:13.2.9` | `grafana` | `grafana/grafana:13.2.9` (Alpine 3.24) | 10001:10001 | 1.4 GB | OK, 4/4 steps: 127.0.0.1:3000, `/api/health` 200, native JWT (1 accepted; without token, other audience, expired: 401) | **AGPL-3.0** | done |
 | `zeppelin:0.12.1` | `zeppelin` | `eclipse-temurin:11-jre-noble` + netinst archive (sha512) | 10001:10001 | 542 MB | OK, 4/4 steps: 127.0.0.1:8080, `%sh` and `%python` = 42 locally; interpreters alive, 5 listening sockets, ALL on the loopback (before the fix: 3 on `[::]`, 1 on the container's IP) | — | done |
 | `mlflow:3.16.1` | — (**platform service**, not a `graal-run` workload: `mlflow` component of `deploy/graal`, reached by graal-api only) | `python:3.12-slim-trixie` | 10001:10001 | 948 MB | OK on 2026-09-30: uid 10001, tini PID 1, RO root; real PostgreSQL 16 store through `PGPASSWORD` (absent from the 15 command lines), empty database initialized, experiment + run + parameter + metric + served artifact (`mlflow-artifacts:/`) read back; restart: `mlflow db upgrade` run, experiment read back | **psycopg / psycopg-binary LGPL-3.0** (embedded libpq) | done |
 
@@ -325,9 +335,9 @@ about"). "—" = nothing to report beyond the OS packages.
 | `rocker/rstudio@sha256:32446ec3971379748b66639b96e72caed30901f1ebd50b9a38e5ca30d930f6eb` | `4.6.1` | rstudio |
 | `apache/superset@sha256:16b50bbef6648912a79e3293d418fefa743ce555d36c5af6b85d859119ed7f88` | `6.1.0` | superset (`/app` only) |
 | `metabase/metabase@sha256:ca6d63cbedfd0a66a3c0239ac79a9df5f7ef3f2455027ab97e3bb26cbf281999` | `v0.63.18.2` | metabase |
-| `grafana/grafana@sha256:ac461fb352abc50da10a51c7d02462e9c05488f11f53f14b3ad79a8145f638a0` | `13.2.2` | grafana |
+| `grafana/grafana@sha256:94711c873c74528fde082ed745937deb3fbea9f281d4b5793368b259cd7c0e18` | `13.2.9` | grafana |
 | `quay.io/jupyter/scipy-notebook@sha256:a8dd44932e91a6fa942c1b9976d0322302bfaf1d8c2f41b0bacc5f775cc94ce6` | `2026-11-02` (Ubuntu 26.04, since 2026-11-07) | jupyter |
-| `codercom/code-server@sha256:72ab24b5680ee597dd647b30d82625752f40109b5f61bef90ffbf1ea1f02dbb8` | `4.141.0` (2026-10-15) | code-server |
+| `codercom/code-server@sha256:b38b1610d4571f3d63ef45ee6382ec5737fc333224f3e2e5a10e53bcead028ea` | `4.151.0` (2026-12-31) | code-server |
 | `nginxinc/nginx-unprivileged@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6` | `1.29.8-alpine` (since 2026-11-08; brotli-libs upgraded to 1.2.1-r0) | edge-registry (edge image relay, ADR 0099; replaces the byte-for-byte copy of upstream) |
 
 All on Docker Hub except jupyter (quay.io): in CI, Kaniko pulls them through the Harbor
@@ -344,7 +354,7 @@ is too.
 
 | Image | Component | What was changed | Obligation |
 |---|---|---|---|
-| `grafana` | Grafana OSS 13.2.2 | uid, tini, data paths, telemetry off (variables) | provide the corresponding source: the upstream tag `v13.2.2` is enough, nothing is modified |
+| `grafana` | Grafana OSS 13.2.9 | uid, tini, data paths, telemetry off (variables) | provide the corresponding source: the upstream tag `v13.2.9` is enough, nothing is modified |
 | `metabase` | Metabase OSS 0.63.18.2 | uid, tini, direct `java -jar` command, variables | same, tag `v0.63.18.2` |
 | `rstudio` | RStudio Server (open source edition) 2026.09.0+174 | uid, tini, non-root startup (`rserver` options), two configuration files | same; R (GPL-2\|3) and pandoc (GPL-2) are also in the base |
 
@@ -1401,12 +1411,12 @@ build and each smoke leave their log in `/tmp/graal-rt-<name>.log`.
 ```
 for x in spark-py:3.5.9 unit-guard:1.39.1 kafka:4.3.2 rstudio:4.6.1 flink:1.20.5 \
          airflow:3.3.2 python-ml:2026-09-28 mlserver:1.7.1 \
-         python:3.11 jupyter:2026-09-21 code-server:4.141.0 \
+         python:3.11 jupyter:2026-09-21 code-server:4.151.0 \
          toolbox:3.21 lowcode:3.21 jvm:21 hadoop:3.4.3 liquibase:4.33.0 beam-java:2.76.0 \
          beam-python:2.76.0 flink-beam:1.20.5-beam2.76.0 jvm-builder:17 knime:5.8.4 \
          dask:2026.8.0 ray:2.58.0 pytorch-gpu:2026-09-28 tensorflow-gpu:2026-09-28 mxnet:1.9.1 dbt:1.11.15 \
          pulsar:4.0.14 tfserving:2.20.0 torchserve:0.12.0 superset:6.1.0 \
-         metabase:0.63.18.2 grafana:13.2.2 zeppelin:0.12.1; do
+         metabase:0.63.18.2 grafana:13.2.9 zeppelin:0.12.1; do
   n=${x%%:*}
   { docker build -t graal-rt-test/$x runtime-images/$n/ \
       && runtime-images/$n/smoke.sh graal-rt-test/$x; } >/tmp/graal-rt-$n.log 2>&1 \

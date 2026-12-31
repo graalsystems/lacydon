@@ -12,7 +12,7 @@ leftovers=$(docker run --rm --entrypoint sh "$IMAGE" -c "find /usr/lib/trino -na
 [ "$leftovers" = 0 ] || { echo "✘ netty 4.2.16 jars left: $leftovers"; exit 1; }
 new_jars=$(docker run --rm --entrypoint sh "$IMAGE" -c "find /usr/lib/trino -name 'io.netty_*4.2.18.Final*.jar' | wc -l")
 echo "jars netty 4.2.18 : $new_jars ; 4.2.16 : 0"
-left=$(docker run --rm --entrypoint sh "$IMAGE" -c "find /usr/lib/trino -name '*httpclient5-5.6.2*' -o -name '*kafka-clients-4.3.1*' -o -name '*clickhouse*' | wc -l")
+left=$(docker run --rm --entrypoint sh "$IMAGE" -c "find /usr/lib/trino -name '*httpclient5-5.6.2*' -o -name '*brotli4j*-1.23.0.jar' -o -name '*kafka-clients-4.3.1*' -o -name '*clickhouse*' | wc -l")
 [ "$left" = 0 ] || { echo "✘ jars with a known CRITICAL CVE left: $left"; exit 1; }
 [ "$(docker run --rm --entrypoint id "$IMAGE" -u)" = 1000 ] || { echo "✘ default uid ≠ 1000"; exit 1; }
 

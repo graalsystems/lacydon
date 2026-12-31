@@ -14,9 +14,10 @@
 # downloaded from Maven Central and verified against netty.sha256 BEFORE any use. The build FAILS if a
 # 4.2.16 jar has no entry in the list, if a hash differs, or if a 4.2.16 remains.
 #
-# Since 2026-12-27, two other libraries are replaced the same way (jars.sha256), the FULL name kept:
+# Since 2026-12-27, other libraries are replaced the same way (jars.sha256), the FULL name kept:
 #   - httpclient5 5.6.2 -> 5.6.4: CVE-2026-71290 (CRITICAL, TLS host name verification);
-#   - kafka-clients 4.3.1 -> 4.3.2: CVE-2026-111108 and CVE-2026-111115 (CRITICAL, denial of service).
+#   - kafka-clients 4.3.1 -> 4.3.2: CVE-2026-111108 and CVE-2026-111115 (CRITICAL, denial of service);
+#   - brotli4j 1.23.0 -> 1.24.0 with its natives (2026-12-31): GHSA-x524-jrqf-vwq6 (CRITICAL, brotli decoder).
 # The `clickhouse` plugin is REMOVED: its JDBC driver melts httpclient5 5.4.4 into its own jar, which cannot be
 # replaced from outside. The platform configures only the iceberg, hive and tpch connectors.
 #

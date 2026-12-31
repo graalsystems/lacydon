@@ -7,3 +7,7 @@ apache-airflow==3.3.2
 apache-airflow-providers-common-sql==2.1.1
 apache-airflow-providers-trino==6.6.1
 apache-airflow-providers-amazon==9.36.0
+# orjson (required by trino) is left out ON PURPOSE since 2026-12-31: 3.10.6 to 3.13.0 write past their buffer on nested arrays
+# (CVE-2026-120506, CRITICAL, no fixed version) and trino refuses what is older than 3.11.0. Its client falls back to the `json`
+# of Python by itself (trino/client.py), as in the jupyter image. After regenerating the lock, remove orjson from it again; put
+# it back when a fixed version comes out: the `pip check` line of the Dockerfile then fails, to be simplified.

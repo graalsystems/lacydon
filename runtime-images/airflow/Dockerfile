@@ -26,7 +26,10 @@ ARG PIP_DEFAULT_TIMEOUT=15
 ARG UV_HTTP_TIMEOUT=30
 RUN pip install --no-cache-dir --root-user-action=ignore --no-deps --require-hashes \
         --only-binary=:all: -r /tmp/requirements.lock \
-    && pip check \
+    && { pip check > /tmp/pip-check || true; } && cat /tmp/pip-check \
+    && [ "$(cat /tmp/pip-check)" = "trino 0.339.0 requires orjson, which is not installed." ] \
+    && python -c 'import trino.client as c; assert c.json.__name__ == "json"' \
+    && rm /tmp/pip-check \
     && rm /tmp/requirements.lock
 
 # OpenShift (arbitrary UID, GID 0): writable paths as 10001:0, g=u (register F9.5, 2026-10-10).

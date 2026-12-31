@@ -12,3 +12,6 @@ psycopg[binary]==3.3.4
 cryptography==50.0.0
 openpyxl==3.1.5
 defusedxml==0.7.1
+# 2026-12-31: 3.10.6 to 3.13.0 write past their buffer on nested arrays (CVE-2026-120506, CRITICAL, no fixed version);
+# 3.10.5 is older than the defect and within the bounds of dlt (>= 3.10.1).
+orjson==3.10.5

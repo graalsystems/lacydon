@@ -25,6 +25,7 @@
 #      upstream 1.9.1 still ships kafka-clients 4.2.1 and requires a schema migration):
 #        httpclient5 5.6.3 → 5.6.4 (CVE-2026-71290);
 #        kafka-clients 4.2.1 → 4.2.2 (CVE-2026-110985, CVE-2026-111108, CVE-2026-111115).
+#        brotli4j 1.23.0 → 1.24.0 (GHSA-x524-jrqf-vwq6, 2026-12-31); the base ships no native library for it.
 #      Same Java packages (kafka-clients only asks for a newer lz4-java, 1.11.2; the base has 1.11.1). The FILE NAME keeps the upstream version: Quarkus reads the
 #      jars at the paths of its build-time index (quarkus/quarkus-application.dat). The content is the one of the fixed
 #      version: SHA-256 checked by the build and by smoke.sh.
@@ -94,6 +95,12 @@ RUN set -eu; \
       bdef5f8841145cd76c4c605ff301bc840eea0d5292332b7b892a93316c0d8ee1; \
     replace org.apache.kafka.kafka-clients-4.2.1.jar \
       org/apache/kafka/kafka-clients/4.2.2/kafka-clients-4.2.2.jar \
-      109b6c65c134fd65a424563c8377510f4d42e278e9fef0961d0450173e65496a
+      109b6c65c134fd65a424563c8377510f4d42e278e9fef0961d0450173e65496a; \
+    replace com.aayushatharva.brotli4j.brotli4j-1.23.0.jar \
+      com/aayushatharva/brotli4j/brotli4j/1.24.0/brotli4j-1.24.0.jar \
+      cd0ac4425d2c8449723c93d66ec4379faf1093eb6609ede83e49947f90a772e8; \
+    replace com.aayushatharva.brotli4j.service-1.23.0.jar \
+      com/aayushatharva/brotli4j/service/1.24.0/service-1.24.0.jar \
+      2fee8a977d617c4904f3260eca8a294927ec5364026478f82014484e96e8bfa5
 
 USER 10000:10001
