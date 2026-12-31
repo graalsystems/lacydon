@@ -57,6 +57,7 @@ docker run --rm --entrypoint bash -e PATTERN="$PATTERN" "$IMAGE" -c '
 echo "• admin realm rendered by the chart"
 command -v helm >/dev/null || { echo "✘ helm required"; exit 1; }
 helm template graal-keycloak "$ROOT_DIR/deploy/keycloak" --namespace graal \
+  --set-string keycloakx.image.repository=smoke.invalid/graal-runtime/keycloak \
   --set-string urls.console=https://console.smoke.invalid --set-string urls.identity=https://identity.smoke.invalid \
   --set-string global.graal.identityUrl=https://identity.smoke.invalid --show-only templates/realm-configmap.yaml \
   | python3 -c '

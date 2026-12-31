@@ -1317,6 +1317,11 @@ is at **0 CRITICAL** (14 HIGH), `smoke.sh` green (same list). 26.7.5 keeps 2025.
 derivation remains necessary. 26.8.2 (0 CRITICAL, `ca-certificates` already fixed) keeps 1 emSign anchor in its
 cacerts. Upgrading is Vincent's decision (dev then prod, and `dev/compose.yaml`).
 
+**2026-12-31: Keycloak 26.8.4** (CVE-2026-127227, CRITICAL, fixed in 26.8.3): an account signed in through an identity provider could
+take the place of any other user of the realm, administrators included. Every installation that declares an identity provider must
+upgrade. The base now ships the fixed JDK and `ca-certificates`, so only the eMudhra removal is left. The upgrade migrates the
+database: take a backup first, and expect no way back to 26.7 without restoring it.
+
 Return to upstream: a Keycloak whose store no longer carries any eMudhra anchor — delete this folder and its
 Trigger, point `keycloakx.image` back to `quay-proxy`. Changing the Polaris version requires carrying the digest
 over to `BUILDER` (no check reminds you).

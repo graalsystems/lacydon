@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Proof of the Choregos -> graal token exchange against a LOCAL Keycloak (same version as the chart, 26.7.5).
+# Proof of the Choregos -> graal token exchange against a LOCAL Keycloak (same version as the chart, 26.8.4).
 # Realm `platform` = that of Choregos (sso.shared); realm `tenant1` = a graal tenant. Everything is disposable.
 # Sets up the configuration with deploy/keycloak/exchange-choregos.sh (the real script), then runs:
 #   the person's token -> (1) refusal: unlinked person -> link -> (2) `tenant1` token, aud=graal-api; (3) intruder refused;
@@ -8,7 +8,7 @@
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 S1=$(openssl rand -hex 12); S2=$(openssl rand -hex 12)  # throwaway secrets of the local Keycloak
-IMG=${1:-quay.io/keycloak/keycloak:26.7.5}; PORT=${PORT:-28432}; N=kcx-proof; KC=http://localhost:$PORT
+IMG=${1:-quay.io/keycloak/keycloak:26.8.4}; PORT=${PORT:-28432}; N=kcx-proof; KC=http://localhost:$PORT
 docker rm -f $N >/dev/null 2>&1 || true
 trap 'docker rm -f $N >/dev/null 2>&1 || true' EXIT
 # -p PORT:PORT + --http-port: the Keycloak URL is the same seen from the host and from inside (the IdP calls

@@ -12,7 +12,7 @@ description: >-
   ends up in git or in the rendered YAML.
 type: application
 version: 0.1.0
-appVersion: "26.7.4"
+appVersion: "26.8.4"
 dependencies:
   # 7.3.2 (appVersion 26.7.4) since 2026-09-26. It was at 7.1.9, whose
   # appVersion is 26.5.6, while `values.yaml` ALREADY pins the

@@ -23,7 +23,7 @@ global:
 keycloakx:
   image:
     repository: quay.io/keycloak/keycloak
-    tag: "26.7.4"
+    tag: "26.8.4"
   # No pull secret on k3d: images are loaded by `k3d image import`.
   imagePullSecrets: []
 

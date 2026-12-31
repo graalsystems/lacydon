@@ -76,7 +76,7 @@ import_images() {
   local missing=() img
   tag_trino_image
   for img in graal-api:bringup graal-lowcode:bringup graal-console:bringup graal-mcp:bringup graal-mlflow:bringup graal-llm-cpu:bringup \
-             "$SPILO_IMAGE" quay.io/keycloak/keycloak:26.7.4 "${RUNTIME_IMAGES[@]}"; do
+             "$SPILO_IMAGE" quay.io/keycloak/keycloak:26.8.4 "${RUNTIME_IMAGES[@]}"; do
     docker image inspect "$img" >/dev/null 2>&1 || missing+=("$img")
   done
   [ ${#missing[@]} -eq 0 ] || die "images missing from the docker daemon: ${missing[*]} (→ dev/k3d/platform/build-images.sh; runtime: dev/push-images.sh --runtime --dry-run)"
@@ -107,7 +107,7 @@ import_images() {
   local todo=() present_json img local_id remote_id
   present_json="$(docker exec k3d-graal-server-0 crictl images -o json 2>/dev/null || printf '{}')"
   for img in graal-api:bringup graal-lowcode:bringup graal-console:bringup graal-mcp:bringup graal-mlflow:bringup graal-llm-cpu:bringup \
-             "$SPILO_IMAGE" quay.io/keycloak/keycloak:26.7.4 "${RUNTIME_IMAGES[@]}"; do
+             "$SPILO_IMAGE" quay.io/keycloak/keycloak:26.8.4 "${RUNTIME_IMAGES[@]}"; do
     local_id="$(docker image inspect "$img" --format '{{.Id}}' 2>/dev/null || true)"
     remote_id="$(printf '%s' "$present_json" | python3 -c "
 import sys, json
