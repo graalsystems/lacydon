@@ -705,7 +705,8 @@ api:
   runtimeImages:
     # 2026-10-19: SHA + digest, no more readable tag (pushed by hand, never by CI). python = the reference proven on dev;
     # spark and toolbox = CI 8e9a0703 (dev's spark-py 75ba9f89 was NOT signed). All signed.
-    python: "graal-runtime/python:4d78676a085a7cfe06d957b50fdc01c3efe34b4d@sha256:9a73a6e71f236e96f0fb9f748658990f529f507bfd091af1ef4a537883d3a645"
+    # 2026-12-31: Debian 13 (#77). SIGNED, CRITICAL 0. Rollback: 4d78676a085a7cfe06d957b50fdc01c3efe34b4d@sha256:9a73a6e71f236e96f0fb9f748658990f529f507bfd091af1ef4a537883d3a645
+    python: "graal-runtime/python:6d38167b256172b321f8a925b2660d9282352fb4@sha256:5bc0e3d2df0877d14781290e299390e24b9361950d53a447ec87ecbd05406dd7"
     # 2026-12-27: Iceberg 1.12.0, runtime-spark-py-wnpxq: SIGNED, CRITICAL 0 outside the dated exceptions.
     # Rollback: 8864f5e8cd56a7dea2b34747c83e47944d8e3e82@sha256:cb3fcc189df95f657dd90d581cfde5dd75759ca4169d577bca7fa79b9a8e144a
     spark: "graal-runtime/spark-py:78afcc9ef61aa6882c31f8bad4860326be6e1980@sha256:0699e72c681b5de353b328f75b7d9c911777b9ad4452acf734c12149d5b57aaf"
@@ -731,7 +732,8 @@ api:
     pytorch: "graal-runtime/python-ml:4d78676a085a7cfe06d957b50fdc01c3efe34b4d@sha256:6d6f3551912835d3d9699c33b9f76adfc3576b7820a10314deefc73e86da817e"
     xgboost: "graal-runtime/python-ml:4d78676a085a7cfe06d957b50fdc01c3efe34b4d@sha256:6d6f3551912835d3d9699c33b9f76adfc3576b7820a10314deefc73e86da817e"
     # ADR 0048 (2026-10-10): distributed MXNet (ps-lite, without MXJob), frozen image D-O5, SHA published by CI.
-    mxnet: "graal-runtime/mxnet:4d78676a085a7cfe06d957b50fdc01c3efe34b4d@sha256:68d3a8b6ee1148f863166293144451cfdb9d079977913511491cc1e1541d0a91"
+    # 2026-12-31: Debian 13 (#77). SIGNED, CRITICAL 0. Rollback: 4d78676a085a7cfe06d957b50fdc01c3efe34b4d@sha256:68d3a8b6ee1148f863166293144451cfdb9d079977913511491cc1e1541d0a91
+    mxnet: "graal-runtime/mxnet:6d38167b256172b321f8a925b2660d9282352fb4@sha256:89c1bf34b344f9a12cdda849e571bb0b6cd93680ad18688d5eb30473e18d2d89"
     # Lot L05 (2026-10-10): batch KNIME and Airflow (dag.test()), one pod each, SHA published by CI.
     knime: "graal-runtime/knime:734b66199643f93d7d1bfa0b6140c7fff941e31e@sha256:a64e1272c5227451eabd926c2a7694be42ad02000b4b3e4b23f0bd4b284d254c"
     airflow: "graal-runtime/airflow:f06894185f2c0dcaf6e319250baf6aefe0ce58ad@sha256:957637a5672c6861a1aab586d6ec84fa8b68891e20df2ce82ead60d7d42e49a9"
@@ -778,7 +780,8 @@ api:
     flink: "graal-runtime/flink:78afcc9ef61aa6882c31f8bad4860326be6e1980@sha256:b500e5c4b03b759833ada470794e653e0484fe4be8b6ddff8451220492e553b7"
     # flink-beam (2026-11-09, §3.22): the TaskManagers of a PYTHON `beam` job on FlinkRunner (the JobManager stays
     # on flink). SAME SHA as beam-python, the driver (same Python, same pip lock). Empty = 501 runtime-image/flink-beam.
-    flink-beam: "graal-runtime/flink-beam:8864f5e8cd56a7dea2b34747c83e47944d8e3e82@sha256:9ad0c887220aa403c286207beccf65b03a0503384a2f306b463cb095d52d09b8"
+    # 2026-12-31: Debian 13 (#77). SIGNED, CRITICAL 0. Rollback: 8864f5e8cd56a7dea2b34747c83e47944d8e3e82@sha256:9ad0c887220aa403c286207beccf65b03a0503384a2f306b463cb095d52d09b8
+    flink-beam: "graal-runtime/flink-beam:6d38167b256172b321f8a925b2660d9282352fb4@sha256:4245ede3358ed50f576855dfea2f6e70d4903c9e8191b08e0c59048fd0556684"
     # Lot L04 (2026-10-10): jvm (spring-batch, scdf, Pekko), hadoop, beam-java, beam-python, pulsar —
     # rebuilt on 2026-10-15 (33c100ea; hadoop 31fc96ab, Hadoop 3.4.3 and yarn-bridge), signed.
     jvm: "graal-runtime/jvm:8864f5e8cd56a7dea2b34747c83e47944d8e3e82@sha256:fbc1d357e72e8c438c22258b91cb33d08e69d1888510a33089db6130e81b65f6"
@@ -805,7 +808,8 @@ api:
     mlserver: "graal-runtime/mlserver:4d78676a085a7cfe06d957b50fdc01c3efe34b4d@sha256:e4346c425eb26a0cfadda8490feecb6689da2aaab5c0173f47691928671de99b"
     unit-guard: "graal-runtime/unit-guard:3aecb8113749aa8dd839cd6a2f573968cfe82daa@sha256:0cb361bb89e0c2589a8418445b3d758655c704e13001213d0a7f7fa9f372a9f5"
     beam-java: "graal-runtime/beam-java:8864f5e8cd56a7dea2b34747c83e47944d8e3e82@sha256:101c835fd5908b54e8b7fe784bbb8450bc9e5c44302fcd94e6108b2f0bd4f924"
-    beam-python: "graal-runtime/beam-python:8864f5e8cd56a7dea2b34747c83e47944d8e3e82@sha256:60b2e7bc76ce4d6cf2688f5614a1fa4102a7cf3a95bbb0d6daf42bcb2ec5348a"
+    # 2026-12-31: Debian 13 (#77). SIGNED, CRITICAL 0. Rollback: 8864f5e8cd56a7dea2b34747c83e47944d8e3e82@sha256:60b2e7bc76ce4d6cf2688f5614a1fa4102a7cf3a95bbb0d6daf42bcb2ec5348a
+    beam-python: "graal-runtime/beam-python:6d38167b256172b321f8a925b2660d9282352fb4@sha256:e15c29efeaa8b871d5159bdb22664f2ac198ce1080baee0ee7fbff8ddde28543"
     # Low-code `polars` and `duckdb` (2026-10-27): runtime-images/polars-duckdb. EMPTY as long as CI has not
     # published and signed it (a run then answers 501 runtime-image/polars-duckdb); afterwards
     # "graal-runtime/polars-duckdb:<SHA>@sha256:<digest>", per environment.
@@ -813,8 +817,8 @@ api:
     # graal-sas (L12, ADR 0052): type `sas`. First image published by CI (PipelineRun
     # runtime-sas-qlv5l of 2026-10-19, merge #137): supply-chain green, signed.
     # 2026-12-27: rebuilt from the English sources. SIGNED, CRITICAL 0.
-    # Rollback: f06894185f2c0dcaf6e319250baf6aefe0ce58ad@sha256:16014b766e0bf98ca47f73a710e4cdb260a7482ef34e69c375b843bc50969a94
-    sas: "graal-runtime/sas:0427f7d46db6574dadad7bd9cae267a55a71e334@sha256:1b2e65ca1f5552bedab1ecb5c9c9b147cec05eb3beca4bf849063b4a16fbe9f7"
+    # 2026-12-31: Debian 13 (#77). SIGNED, CRITICAL 0. Rollback: 0427f7d46db6574dadad7bd9cae267a55a71e334@sha256:1b2e65ca1f5552bedab1ecb5c9c9b147cec05eb3beca4bf849063b4a16fbe9f7
+    sas: "graal-runtime/sas:6d38167b256172b321f8a925b2660d9282352fb4@sha256:1fa241f3f0090e6fd1aa902bdb29ae3edaf6cf8074b9ee646fe6bb460151d239"
     python-ml: ""
     # MANAGED streams (debts 53 and 57, KubernetesStreamSchedulerAdapter): kafka = one KRaft node, pulsar =
     # standalone (the same key serves the `pulsar` job type). Published and signed by CI, by digest.
