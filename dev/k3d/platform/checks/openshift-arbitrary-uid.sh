@@ -44,7 +44,7 @@ KEEP=0
 PY_NEW="${GRAAL_OPENSHIFT_PY:-graal-runtime-python:openshift-sim}"
 PY_CONTROL="${GRAAL_OPENSHIFT_PY_CONTROL:-registry.example.com/graal-runtime/python:3.11}"
 PG_IMAGE="postgres:16-alpine"
-KC_IMAGE="quay.io/keycloak/keycloak:26.7.4"
+KC_IMAGE="quay.io/keycloak/keycloak:26.8.4"
 
 kx() { kubectl --context "$K3D_CONTEXT" "$@"; }
 h() { helm --kube-context "$K3D_CONTEXT" "$@"; }
@@ -195,7 +195,7 @@ global:
     database:
       external: {host: postgres.$NS.svc, jdbcParams: ""}
 keycloakx:
-  image: {repository: quay.io/keycloak/keycloak, tag: "26.7.4"}
+  image: {repository: quay.io/keycloak/keycloak, tag: "26.8.4"}
   imagePullSecrets: []
 EOF
 GV=(-f "$CHARTS/graal/values-vanilla.example.yaml")

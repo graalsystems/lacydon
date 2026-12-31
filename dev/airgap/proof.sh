@@ -88,7 +88,7 @@ cat > "$WORKDIR_PATH/table.tsv" <<EOF
 $H/graal/graal-api:bringup graal-api:bringup
 $H/graal/graal-console:bringup graal-console:bringup
 $H/graal/graal-lowcode:bringup graal-lowcode:bringup
-$H/quay-proxy/keycloak/keycloak:26.7.4 quay.io/keycloak/keycloak:26.7.4
+$H/quay-proxy/keycloak/keycloak:26.8.4 quay.io/keycloak/keycloak:26.8.4
 $H/graal-runtime/python:3.11 $H/graal-runtime/python:3.11
 $H/graal-runtime/toolbox:3.21 $H/graal-runtime/toolbox:3.21
 $H/graal-runtime/lowcode:d9e1269421d8deda8ad9a2e058878ccf689fcf0a $H/graal-runtime/lowcode:d9e1269421d8deda8ad9a2e058878ccf689fcf0a

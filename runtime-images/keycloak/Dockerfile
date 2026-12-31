@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # keycloak: the identity server of the PLATFORM (deploy/keycloak, `keycloakx.image`), derived from the
-# upstream image quay.io/keycloak/keycloak:26.7.4 as the chart pulls it today (Harbor `quay-proxy` proxy),
-# AT THE SAME DIGEST. Vincent's decision of 2026-11-12 ("continue"), same procedure as runtime-images/polaris
+# upstream image quay.io/keycloak/keycloak:26.8.4, pinned by digest. Vincent's decision of 2026-11-12 ("continue"), same procedure as runtime-images/polaris
 # (ADR 0087, "Clarification of 2026-11-11"); reason and measurements: runtime-images/README.md, "keycloak" section.
 # Not a workload image: it is only published in graal-runtime because that is the chain that builds,
 # scans and signs derived images (Keycloak: Apache-2.0, redistributing it raises no question).
@@ -39,26 +38,19 @@
 # ENVs, the working directory and the identity: `USER 1000` = upstream's `keycloak` (uid 1000, primary gid 0),
 # numeric; the chart sets runAsUser 1000 at pod level.
 #
-# Return to upstream: as soon as a Keycloak > 26.7.4 comes out with ca-certificates ≥ 2026.2.92 AND without
+# Return to upstream: as soon as a Keycloak > 26.8.4 comes out with ca-certificates ≥ 2026.2.92 AND without
 # an eMudhra anchor (the guard says so): delete this folder and its Trigger, repoint `keycloakx.image` to
 # quay-proxy.
 #
 # Locally, without access to the private graal project of Harbor:
 #   --build-arg BUILDER=apache/polaris@sha256:347615e736cab2c9be0d8c464552ac930be4755302bb0aeb745216bbae99ba5b
-# 2026-11-12: 26.7.4 → 26.7.5 (patch release): 26.7.4 carries 4 CRITICAL in its jars (netty-handler
-# CVE-2026-75595, bcprov CVE-2026-8763 ×2, freemarker CVE-2026-84939), fixed in 26.7.5 (0 CRITICAL
-# measured, smoke green, #827).
-# Digest = linux/amd64 manifest of the Harbor proxy (index sha256:37dbaf6f…, identical to quay.io).
-# First CI build restarted by #830 (the Trigger did not exist yet at the push of #828: sync ~3 min).
-ARG BASE=quay.io/keycloak/keycloak:26.7.5@sha256:6529db34610ce6328824218dce3bbe55c4ba4757bc5c8a09b5a4c746e28b6e9d
+# 2026-12-31: 26.7.5 → 26.8.4: CVE-2026-127227 (CRITICAL: an account signed in through an identity provider could take the
+# place of any other user, realm administrators included), fixed in 26.8.3. 26.8.4 already ships JDK 21.0.13 and
+# ca-certificates 2026.2.92 and no longer ships brotli4j: only the eMudhra removal below is still ours.
+# Digest = linux/amd64 manifest (index sha256:d6fa62cd…, quay.io).
+ARG BASE=quay.io/keycloak/keycloak:26.8.4@sha256:0e7db0ed311b10b5e379c6a6315a6c107b05e58e4b2eeb3ee551a9d2c8400f4f
 ARG BUILDER=apache/polaris:1.8.0@sha256:532cb22f6ddaf479f0e6b7d50f5561cd4d5c001b4d6c02da984ca9321e8d16c0
 ARG CA_CERTIFICATES=2026.2.92_v9.0.319-90.3.el9_8
-# 2026-12-05: upstream JDK 21.0.12.1.1 → 21.0.13.1.2 (CVE-2026-114938, CRITICAL, CI's Trivy). Same
-# method as ca-certificates: the Red Hat signed package installed into the copy of the rpm database (which
-# is what Trivy reads), its files copied into the final image, the upstream versioned links repointed. The
-# guard fails as soon as upstream changes JDK: then remove this fix (Keycloak ≥ 26.8.2 already ships 21.0.13).
-ARG JDK_OLD=21.0.12.1.1-1.2.el9
-ARG JDK=21.0.13.1.2-1.2.el9
 
 FROM ${BASE} AS upstream
 
@@ -77,7 +69,7 @@ COPY --from=upstream /usr/bin/ca-legacy /usr/bin/update-ca-trust /mnt/rootfs/usr
 # /bin/sh, and the %post (ca-legacy install, update-ca-trust) would fail in upstream anyway: its
 # `trust` lacks libp11-kit. Its effect is redone further down with the tools of the stage; the %pre only touches
 # the old REGULAR files cacerts / ca-bundle.crt, which are symbolic links here (no effect).
-# The rpm database of the copy is checked right after.
+# The rpm database of the copy is checked right after. `--replacepkgs`: since 26.8.4 the base already has this version.
 # The fingerprints are read into variables first: with `set -e`, an assignment stops the build when the function
 # fails, whereas `[ "$(f a)" = "$(f b)" ]` compares two empty strings and passes.
 RUN set -eu; \
@@ -91,7 +83,7 @@ RUN set -eu; \
     ${DNF} clean all; \
     rpm -K /tmp/rpm/ca-certificates-*.rpm | grep -q ': digests signatures OK$' \
       || { echo "downloaded ca-certificates package: Red Hat signature not verified" >&2; exit 1; }; \
-    rpm --root "${R}" -U --noscripts --notriggers /tmp/rpm/ca-certificates-*.rpm; \
+    rpm --root "${R}" -U --replacepkgs --noscripts --notriggers /tmp/rpm/ca-certificates-*.rpm; \
     rm -f /tmp/rpm/ca-certificates-*.rpm; \
     [ "$(rpm -q --qf '%{VERSION}-%{RELEASE}' ca-certificates)" = "${CA_CERTIFICATES}" ] \
       || { echo "the tool's ca-certificates is not at ${CA_CERTIFICATES}" >&2; exit 1; }; \
@@ -130,54 +122,8 @@ RUN set -eu; \
     ! keytool -list -v -keystore "${E}/java/cacerts" -storepass changeit 2>/dev/null | grep -iqE 'emudhra|emsign|AAA Certificate Services' \
       || { echo "eMudhra root remaining in the Java cacerts" >&2; exit 1; }
 
-# JDK: without scriptlet or dependency (the `alternatives` of the %post are redone in the final stage).
-ARG JDK
-ARG JDK_OLD
-RUN set -eu; \
-    R=/mnt/rootfs; \
-    DNF="microdnf -y --nodocs --setopt=install_weak_deps=0 --noplugins --config=/etc/dnf/dnf.conf \
-         --setopt=reposdir=/etc/yum.repos.d --setopt=varsdir=/etc/dnf/vars --setopt=cachedir=/var/cache/dnf \
-         --releasever=9"; \
-    [ "$(rpm --root "${R}" -q --qf '%{VERSION}-%{RELEASE}' java-21-openjdk-headless)" = "${JDK_OLD}" ] \
-      || { echo "the upstream JDK is no longer ${JDK_OLD}: remove this fix or review JDK_OLD" >&2; exit 1; }; \
-    mkdir -p /tmp/rpm; \
-    ( cd /tmp/rpm && ${DNF} download "java-21-openjdk-headless-1:${JDK}.x86_64" ); \
-    ${DNF} clean all; \
-    rpm -K /tmp/rpm/java-21-openjdk-headless-*.rpm | grep -q ': digests signatures OK$' \
-      || { echo "downloaded JDK package: Red Hat signature not verified" >&2; exit 1; }; \
-    rpm --root "${R}" -U --noscripts --notriggers --nodeps --excludedocs /tmp/rpm/java-21-openjdk-headless-*.rpm; \
-    rm -rf /tmp/rpm; \
-    [ "$(rpm --root "${R}" -q --qf '%{VERSION}-%{RELEASE}' java-21-openjdk-headless)" = "${JDK}" ] \
-      || { echo "the JDK of the copy is not at ${JDK}" >&2; exit 1; }; \
-    mkdir -p /mnt/jdk/usr/lib/jvm /mnt/jdk/etc/java/java-21-openjdk /mnt/jdk/usr/lib/.build-id; \
-    cp -a "${R}/usr/lib/jvm/java-21-openjdk-${JDK}.x86_64" /mnt/jdk/usr/lib/jvm/; \
-    cp -a "${R}/etc/java/java-21-openjdk/java-21-openjdk-${JDK}.x86_64" /mnt/jdk/etc/java/java-21-openjdk/; \
-    if [ -d "${R}/usr/lib/.build-id" ]; then cp -a "${R}/usr/lib/.build-id/." /mnt/jdk/usr/lib/.build-id/; fi
-
 FROM ${BASE}
-ARG JDK
-ARG JDK_OLD
 USER 0:0
-# Fixed JDK: the upstream versioned directories go, those of the package arrive, and every link that
-# pointed to the old version (alternatives, jre-*) points to the new one.
-RUN rm -rf "/usr/lib/jvm/java-21-openjdk-${JDK_OLD}.x86_64" "/usr/lib/jvm/jre-21-openjdk-${JDK_OLD}.x86_64" \
-      "/etc/java/java-21-openjdk/java-21-openjdk-${JDK_OLD}.x86_64"; \
-    find /usr/lib/.build-id -lname "*${JDK_OLD}*" -delete 2>/dev/null || true
-COPY --from=ca /mnt/jdk/usr/lib/jvm/ /usr/lib/jvm/
-COPY --from=ca /mnt/jdk/etc/java/ /etc/java/
-COPY --from=ca /mnt/jdk/usr/lib/.build-id/ /usr/lib/.build-id/
-RUN set -eu; \
-    ln -s "java-21-openjdk-${JDK}.x86_64" "/usr/lib/jvm/jre-21-openjdk-${JDK}.x86_64"; \
-    for l in /etc/alternatives/* /usr/lib/jvm/*; do \
-      [ -L "${l}" ] || continue; \
-      t="$(readlink "${l}")"; \
-      case "${t}" in *"${JDK_OLD}"*) ln -sfn "$(printf '%s' "${t}" | sed "s/${JDK_OLD}/${JDK}/g")" "${l}";; esac; \
-    done; \
-    reste="$(find / -xdev -lname "*${JDK_OLD}*" 2>/dev/null || true)"; \
-    [ -z "${reste}" ] || { echo "links to JDK ${JDK_OLD} still present: ${reste}" >&2; exit 1; }; \
-    [ "$(readlink -f "$(command -v java)")" = "/usr/lib/jvm/java-21-openjdk-${JDK}.x86_64/bin/java" ] \
-      || { echo "java does not resolve to JDK ${JDK}" >&2; exit 1; }; \
-    java -version 2>&1 | grep -q 'version "21\.0\.13' || { echo "java -version is not 21.0.13" >&2; java -version >&2; exit 1; }
 # Empty BEFORE copying: COPY adds, it removes nothing (files of the old package, hashed entries).
 RUN rm -rf /etc/pki/ca-trust /usr/share/pki /var/lib/rpm
 COPY --from=ca /mnt/rootfs/etc/pki/ca-trust/ /etc/pki/ca-trust/

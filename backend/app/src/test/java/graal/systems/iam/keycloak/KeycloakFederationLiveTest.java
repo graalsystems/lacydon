@@ -80,7 +80,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class KeycloakFederationLiveTest {
 
-    static final String KEYCLOAK_IMAGE = "quay.io/keycloak/keycloak:26.7.4";
+    static final String KEYCLOAK_IMAGE = "quay.io/keycloak/keycloak:26.8.4";
     static final String LDAP_IMAGE = "graal-test/openldap:alpine3.21-2";
     static final String SP = "fed-tenant";
     static final String IDP = "fed-idp-saml";
