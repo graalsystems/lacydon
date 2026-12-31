@@ -31,6 +31,7 @@ import graal.systems.core.metrics.GraalMeter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.fabric8.kubernetes.api.model.Pod;
 import io.fabric8.kubernetes.api.model.batch.v1.Job;
+import io.fabric8.kubernetes.api.model.batch.v1.JobCondition;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.fabric8.kubernetes.client.Watch;
 import io.fabric8.kubernetes.client.Watcher;
@@ -391,6 +392,14 @@ public class RunEventWatcher {
     static final Duration RECONCILE_GRACE = Duration.ofMinutes(5);
 
     /**
+     * How long a Job may stay condemned ({@code FailureTarget}) before its run fails without waiting for
+     * {@code Failed}. Kubernetes sets {@code Failed} only once the pods are gone, and the pod of a node that is
+     * lost stays {@code Terminating} until the node comes back or is removed from the cluster: the run stayed
+     * {@code running}, and kept its quota, for as long. Longer than the grace period of a pod that does stop.
+     */
+    static final Duration CONDEMNED_GRACE = Duration.ofMinutes(2);
+
+    /**
      * A run still {@code unknown}: its Job is created (suspended) during the launch, which takes a few seconds,
      * and it only leaves that state on {@code SuccessfulCreate}. Still {@code unknown} and without a Job past this
      * delay: the Job was deleted before starting, or the launch was interrupted (replica stopped) after the run was
@@ -405,7 +414,8 @@ public class RunEventWatcher {
      * forever, and its workflow refused every following run ({@code max_active_runs}, 409
      * {@code workflow_concurrency}) — measured on dev on 2026-10-27 (client360 lineage, Job deleted).
      * On every re-read, for a Job run (neither continuous nor device) whose Job was created and that nothing has
-     * touched since {@link #RECONCILE_GRACE}: Job finished → the end it states ({@link #processJob}); Job
+     * touched since {@link #RECONCILE_GRACE}: Job finished, or condemned with its node lost ({@link
+     * #CONDEMNED_GRACE}) → the end it states ({@link #processJob}); Job
      * absent → {@code failed}, explicit. A Job still active changes nothing.
      */
     void reconcile(Tenant tenant, List<graal.systems.system.RunWithJob> inFlight, Instant now) {
@@ -466,18 +476,9 @@ public class RunEventWatcher {
             return;
         }
         Job job = jobs.get(0);
-        String reason = null;
-        Instant at = now;
-        if (job.getStatus() != null && job.getStatus().getConditions() != null) {
-            for (var condition : job.getStatus().getConditions()) {
-                if ("True".equalsIgnoreCase(condition.getStatus()) && ("Complete".equals(condition.getType()) || "Failed".equals(condition.getType()))) {
-                    reason = "Complete".equals(condition.getType()) ? "Completed" : "Failed";
-                    if (condition.getLastTransitionTime() != null) {
-                        at = OffsetDateTime.parse(condition.getLastTransitionTime(), DateTimeFormatter.ISO_DATE_TIME).toInstant();
-                    }
-                }
-            }
-        }
+        JobCondition end = end(job, now);
+        String reason = end == null ? null : "Complete".equals(end.getType()) ? "Completed" : "Failed";
+        Instant at = end == null || end.getLastTransitionTime() == null ? now : at(end);
         Map<String, String> labels = new java.util.HashMap<>(job.getMetadata().getLabels());
         if (reason == null && tenant.getId().equals(KubernetesUtils.tenantOf(labels)) && driverStarted(client, namespace, runId)) {
             // Backfill (security counter-review of 2026-11-23, no. 7): a lost "Started container <key>-driver" event
@@ -493,6 +494,34 @@ public class RunEventWatcher {
             labels.put(KubernetesUtils.TRUST_PROJECT, run.getProjectId());
         }
         processJob(client, namespace, labels, reason, at);
+    }
+
+    /**
+     * The condition that ends a Job: {@code Complete}, {@code Failed}, or {@code FailureTarget} once it has lasted
+     * {@link #CONDEMNED_GRACE}. {@code null}: the Job goes on.
+     */
+    static JobCondition end(Job job, Instant now) {
+        if (job.getStatus() == null || job.getStatus().getConditions() == null) {
+            return null;
+        }
+        JobCondition condemned = null;
+        for (JobCondition condition : job.getStatus().getConditions()) {
+            if (!"True".equalsIgnoreCase(condition.getStatus())) {
+                continue;
+            }
+            if ("Complete".equals(condition.getType()) || "Failed".equals(condition.getType())) {
+                return condition;
+            }
+            if ("FailureTarget".equals(condition.getType()) && condition.getLastTransitionTime() != null
+                    && !at(condition).isAfter(now.minus(CONDEMNED_GRACE))) {
+                condemned = condition;
+            }
+        }
+        return condemned;
+    }
+
+    private static Instant at(JobCondition condition) {
+        return OffsetDateTime.parse(condition.getLastTransitionTime(), DateTimeFormatter.ISO_DATE_TIME).toInstant();
     }
 
     private void watchPlatformInfrastructures() {
