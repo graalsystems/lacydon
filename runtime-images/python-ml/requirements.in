@@ -14,3 +14,5 @@ xgboost-cpu==3.3.0
 scikit-learn==1.9.1
 lightgbm==4.7.0
 mlflow==3.18.0
+# 2026-12-31: the only version that fixes the brotli decoder of the wheel (CVE-2026-111497, CRITICAL).
+pyarrow==26.0.1

@@ -2,7 +2,7 @@
 # @sha256:a8dd44932e91…, amd64): 232 names, exact versions. Collected on 2026-11-07 with
 # importlib.metadata in the image at the FROM digest (Python 3.13.18, Ubuntu 26.04).
 # python-dateutil (4.0.0 in this base) is REMOVED from the list: botocore requires < 3, requirements.in
-# brings it back at 2.9.0.post0 (231 names left).
+# brings it back at 2.9.0.post0. pyarrow (26.0.0) is removed too, requirements.in raises it (230 names left).
 # This base already ships certifi 2026.10.23, pillow 13.0.0, Brotli 1.2.1 and py-rattler 0.28.1:
 # they are no longer removed from the list (the one of 2026-10-22 removed certifi, pillow and pip).
 # Serves as CONSTRAINTS (-c) when compiling requirements.lock: the image's additions never
@@ -170,7 +170,6 @@ ptyprocess==0.7.0
 pure-eval==0.2.4
 py-cpuinfo==9.0.0
 py-rattler==0.28.1
-pyarrow==26.0.0
 pycares==5.2.1
 pycosat==0.6.6
 pycparser==3.12

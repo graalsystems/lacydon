@@ -30,6 +30,10 @@ duckdb==1.5.5
 # from base-installed.txt. `pip check` at build proves that no package of the base requires 4.
 python-dateutil==2.9.0.post0
 
+# 2026-12-31: the base ships pyarrow 26.0.0; 26.0.1 is the only version without CVE-2026-111497 (CRITICAL, brotli
+# decoder). The wheel replaces the conda package, whose libarrow stays in the base, unused.
+pyarrow==26.0.1
+
 # Added on 2026-10-19 (lot 0 of the catalog, engines part): pyiceberg, for NOTEBOOK jobs (jupyter
 # image, F3.4): `graal.read_table("t")` and `load_catalog()` read the tenant's `graal` Iceberg
 # catalog by name (run token, delegated S3 signing). Same version as the python,

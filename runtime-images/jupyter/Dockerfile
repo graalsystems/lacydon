@@ -53,7 +53,7 @@ USER 10001:100
 ENV NB_UID=10001 NB_USER=jovyan HOME=/home/jovyan
 
 # Additions: mlflow, trino, boto3, duckdb, pyiceberg. Lock of ONLY the packages absent from the base (53),
-# resolved against base-installed.txt (a single package of the base replaced: python-dateutil, see
+# resolved against base-installed.txt (two packages of the base replaced: python-dateutil and pyarrow, see
 # requirements.in); each wheel checked by its sha256, wheels only, --no-deps; `pip check` on the whole
 # (one expected line: orjson is left out, CVE-2026-120506, see requirements.in).
 # pyiceberg (lot 0 of the catalog, 2026-10-19; notebook jobs): same fix of the remote signature as

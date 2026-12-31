@@ -9,3 +9,5 @@ ray[default]==2.58.0
 # (patch_pyiceberg_signer.py, proven at build). sql-sqlite: the local catalog of the smoke only.
 pyiceberg[pyarrow,pandas,s3fs,sql-sqlite]==0.12.0
 sqlalchemy==2.1.1
+# 2026-12-31: the only version that fixes the brotli decoder of the wheel (CVE-2026-111497, CRITICAL).
+pyarrow==26.0.1

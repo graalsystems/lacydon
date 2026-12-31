@@ -152,6 +152,11 @@ flink-beam move to 26.0.1, the only fixed version. The two Beam images go past t
 has no wheel for Python 3.10. `yarn-bridge` still takes its Python 3.11 from the Debian 12 image: it copies the interpreter alone onto
 Ubuntu 24.04, no Debian package, and an interpreter built for an older glibc runs there.
 
+**`pyarrow` in the other images (2026-12-31)**: dask, ray, python-ml, mlserver, mlflow and jupyter move to 26.0.1 as
+well; every package that bounds it accepts it. In jupyter the wheel replaces the conda package of the base. mlserver
+also goes back to `orjson` 3.10.5 (CVE-2026-120506, like corpus). `spark-py` keeps 25.0.1: its Python is 3.10, for
+which 26.0.1 has no wheel, so its next build is refused until it changes Python or gets a dated exception.
+
 **Follow-up the same day (branch `fix/exceptions-expirantes`)** — each image: `docker build`,
 `smoke.sh` and Trivy 0 CRITICAL; Kaniko v1.23.2 replayed outside the cluster for the last two rows:
 
