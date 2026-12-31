@@ -192,21 +192,17 @@ keycloakx:
     relativePath: "/"
 
   image:
-    # Since 2026-11-12: DERIVED image (runtime-images/keycloak, #827, #828, #830; ADR 0116) = Keycloak 26.7.5
-    # (4 CRITICAL of 26.7.4 fixed) + ca-certificates 2026.2.92 and eMudhra roots removed (CVE-2026-114406,
-    # CVE-2026-114820). runtime-keycloak-z4dmv: SIGNED=true, CRITICAL 0. Proven on dev (#831): 2 replicas,
-    # Infinispan cluster re-formed, preflight 17/0, claire's login through the console (live e2e), platform-admin
-    # token. With a digest, the subchart renders repo@digest and ignores tag. Rollback:
-    # repository <quay.io proxy>/keycloak/keycloak, tag "26.7.4", without digest.
-    # Same version as the local loop (dev/compose.yaml, 26.7.5): a gap makes imports impossible to debug.
+    # DERIVED image (runtime-images/keycloak, ADR 0116) = Keycloak 26.8.4 without the eMudhra roots. With a digest, the subchart
+    # renders repo@digest and ignores tag. Same version as the local loop (dev/compose.yaml): a gap makes imports impossible to debug.
     # `repository`: MANDATORY, NO default (DP-1, 2026-11-12): the `graal-runtime/keycloak` repository of YOUR
     # registry, FULL reference (the vendored subchart cannot prefix a registry); the tag and digest
     # below apply to any copy of the image. Empty: templates/guard-image.yaml makes the render fail.
     repository: ""
-    # 2026-12-05 (#1008): JDK 21.0.12.1.1 → 21.0.13.1.2 (CVE-2026-114938, CRITICAL). runtime-keycloak-5s2sz:
-    # SIGNED=true, CRITICAL 0. Rollback: tag 10e3a301…, digest sha256:a3d6d851637a8a6bc9cb85b9b9298552618338f647e5cdfd16efa659fb7fcc42.
-    tag: "c3086b437ecb3b371549d30f4e851a2c3131b9c6"
-    digest: "sha256:f70b64a42f5e753f3a34d36a94031c94944a9e2e39ab3104da8ae4b1048fe26b"
+    # 2026-12-31: 26.7.5 → 26.8.4 for CVE-2026-127227 (CRITICAL): an account signed in through an identity provider could take
+    # the place of any other user. SIGNED=true, CRITICAL 0. The first start MIGRATES the database: back it up first; going back
+    # to 26.7.5 (c3086b43…, sha256:f70b64a4…) means restoring that backup.
+    tag: "5e896640457417853578ddfa83961b5ad70117de"
+    digest: "sha256:54d04da4409fc7b333db2c4fbe7d78edffeb9e050920dfd1c1c2ccb6a3a5fe7d"
     pullPolicy: IfNotPresent
 
   imagePullSecrets:

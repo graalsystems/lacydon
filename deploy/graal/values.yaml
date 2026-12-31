@@ -709,7 +709,7 @@ api:
     python: "graal-runtime/python:6d38167b256172b321f8a925b2660d9282352fb4@sha256:5bc0e3d2df0877d14781290e299390e24b9361950d53a447ec87ecbd05406dd7"
     # 2026-12-27: Iceberg 1.12.0, runtime-spark-py-wnpxq: SIGNED, CRITICAL 0 outside the dated exceptions.
     # Rollback: 8864f5e8cd56a7dea2b34747c83e47944d8e3e82@sha256:cb3fcc189df95f657dd90d581cfde5dd75759ca4169d577bca7fa79b9a8e144a
-    spark: "graal-runtime/spark-py:78afcc9ef61aa6882c31f8bad4860326be6e1980@sha256:0699e72c681b5de353b328f75b7d9c911777b9ad4452acf734c12149d5b57aaf"
+    spark: "graal-runtime/spark-py:8b490fde6859fc51dc1e693e588755ae26f0bdf7@sha256:8bc0bfb2ce498122136265b9c42041180f32059c8dcd606e4e954a897cc9f788"
     bash: "graal-runtime/toolbox:3aecb8113749aa8dd839cd6a2f573968cfe82daa@sha256:7dc7845a1ba4b508028ec29eb7ae65e4451c9ce2c13c402f0e378209b666b364"
     toolbox: "graal-runtime/toolbox:3aecb8113749aa8dd839cd6a2f573968cfe82daa@sha256:7dc7845a1ba4b508028ec29eb7ae65e4451c9ce2c13c402f0e378209b666b364"
     # 2026-10-16: the images rebuilt on 2026-10-15 (33c100ea, hadoop 31fc96ab, lowcode 8e9a0703 —
@@ -737,7 +737,7 @@ api:
     mxnet: "graal-runtime/mxnet:6d38167b256172b321f8a925b2660d9282352fb4@sha256:89c1bf34b344f9a12cdda849e571bb0b6cd93680ad18688d5eb30473e18d2d89"
     # Lot L05 (2026-10-10): batch KNIME and Airflow (dag.test()), one pod each, SHA published by CI.
     knime: "graal-runtime/knime:734b66199643f93d7d1bfa0b6140c7fff941e31e@sha256:a64e1272c5227451eabd926c2a7694be42ad02000b4b3e4b23f0bd4b284d254c"
-    airflow: "graal-runtime/airflow:f06894185f2c0dcaf6e319250baf6aefe0ce58ad@sha256:957637a5672c6861a1aab586d6ec84fa8b68891e20df2ce82ead60d7d42e49a9"
+    airflow: "graal-runtime/airflow:8b490fde6859fc51dc1e693e588755ae26f0bdf7@sha256:430d68365a64b0c5ffe3b496d2c29bb821b04d28303b49e917ee8ff19e6760a9"
     # ADR 0105, lot H6 (2026-10-29): the assessment of a Hadoop estate. Published by CI at the merge of #585 (sources
     # identical to main on 2026-11-05), cosign signature verified; empty = 501 runtime-image/hadoop-assess.
     # 2026-12-27: rebuilt from the English sources. SIGNED, CRITICAL 0.
@@ -747,12 +747,12 @@ api:
     # git-clone
     # init container). Published by CI on 2026-11-05 (runtime-dlt-dvfc9: SIGNED=true, CRITICAL 0); empty = 501
     # runtime-image/dlt.
-    dlt: "graal-runtime/dlt:ec7c63d91d5aa2a6b340f7faebc91e2864fa5ce3@sha256:3f608e03c4c2a97f5ae3789e1b4c9044b0827cff9f85ce3c132bbdf08a5cc13e"
+    dlt: "graal-runtime/dlt:8b490fde6859fc51dc1e693e588755ae26f0bdf7@sha256:b16578ff3e7adefdca9e8fbd9577b44665f2ae8efab5c0750ed2b541cd6df8d5"
     # ADR 0118 (2026-11-14): the dbmate job type (SQL migrations pulled from git, runtime-images/dbmate). Published by
     # CI on 2026-11-14 (runtime-dbmate-xzgfp, a69c3117, dbmate 2.37.0: SIGNED=true, CRITICAL 0); empty = 501 runtime-image/dbmate.
     dbmate: "graal-runtime/dbmate:a69c3117a9d1a4be113f1f9b33915287335bd47f@sha256:f1508fe974d8149efcf46dc5b52f7947b400e550fdf130ceeb318e7999b9f1c8"
     # D1, wave v1.1 (2026-10-02): dbt, dask and ray in LOCAL mode (a single pod), SHA published by CI.
-    dbt: "graal-runtime/dbt:4d78676a085a7cfe06d957b50fdc01c3efe34b4d@sha256:e5e6cb8e21fe5b47c62914889a6d6552df7bf19dcfccf663d986884c5e622a65"
+    dbt: "graal-runtime/dbt:8b490fde6859fc51dc1e693e588755ae26f0bdf7@sha256:a975e320105fdb085f4c8a5676c4fac8ae7822a3a077d7d86d80927af1f582c1"
     # 2026-12-31: pyarrow 26.0.1 (#81). SIGNED, CRITICAL 0. Rollback: ab8303118a63f4181aa8336a609fee0a955ddc07@sha256:4a0c7d844f456082ba83e19dc21f2979f10cbb422779f626625c597625247795
     dask: "graal-runtime/dask:6f9487e811f90ac88b870c715fa34944d6a6a64a@sha256:63645a89c227f1753978eb0cf565b62627903fe4d83340c60e735f6ef53c5d9d"
     # 2026-12-31: pyarrow 26.0.1 (#81). SIGNED, CRITICAL 0. Rollback: 4d78676a085a7cfe06d957b50fdc01c3efe34b4d@sha256:4d1c3e3e57073054dfe8f511f626d4bb9b72854027a95522f489b28ca074fae4
@@ -845,7 +845,7 @@ api:
     # 2026-12-31: Debian 13 (#78). SIGNED, CRITICAL 0. Rollback: 4d78676a085a7cfe06d957b50fdc01c3efe34b4d@sha256:9d57f5ffa43ed38c5e8742bf9d366378769ed4f9f6d35bb0bedb6465f9f6947e
     superset: "graal-runtime/superset:64627d8e7eba5ff4fa7881a4db18035966d023f7@sha256:dd9ba553b9fbbd03a8cc104a766b1f746f162aa93f78266f23240b27e4d7d62d"
     metabase: "graal-runtime/metabase:8864f5e8cd56a7dea2b34747c83e47944d8e3e82@sha256:c516574227ea07e07feb50593f67a4dc8e4c8a5ebd4c449ffb1e00d94ba97179"
-    grafana: "graal-runtime/grafana:c8d5293eb844900ae24e13e29642b14a8c1f38ff@sha256:45e1e050e9d0c5cdbbcdb4bd564489061bef6b908e781f5f1c5b7c0e7fd60ab4"
+    grafana: "graal-runtime/grafana:8b490fde6859fc51dc1e693e588755ae26f0bdf7@sha256:1d4de5a0ea8dd84e208adf35f87ca8ac4507ae05c436e40459a21a13282cff18"
     zeppelin: "graal-runtime/zeppelin:734b66199643f93d7d1bfa0b6140c7fff941e31e@sha256:369c4684ba63480e9fbe9b5f05fb2a3261fb60c44aa46418fc74b2f51a45bdf7"
     # Workspaces (ADR 0028, C13: no more sidecar, a single Harbor container). Empty: 501.
     # vscode ".../graal-runtime/code-server:<SHA>", jupyter ".../graal-runtime/jupyter:<SHA>",
@@ -1702,10 +1702,9 @@ trino:
     # `sha256:ba3a0900…`, SIGNED=true, verified by `cosign verify --key deploy/cosign.pub`
     # (cosign v3) on 2026-10-05. Upgrade Trino: runtime-images/README.md, section "trino".
     repository: graal-runtime/trino
-    # 2026-12-27: httpclient5 5.6.4, kafka-clients 4.3.2, `clickhouse` plugin removed; runtime-trino-t7mng: SIGNED, CRITICAL 0.
-    # Rollback: 8864f5e8cd56a7dea2b34747c83e47944d8e3e82@sha256:1cc0fbedc3f88a135f3823c633feeec74bc04e8f8eed87e2a69f5dc50f4b527e
-    tag: "78afcc9ef61aa6882c31f8bad4860326be6e1980"
-    digest: "sha256:b2e1deecbd49cdc7465fa5ba2823a190ba23f527e8a76369ebafbef2b66b99be"
+    # 2026-12-31: brotli4j 1.24.0 on top of httpclient5 5.6.4 and kafka-clients 4.3.2, `clickhouse` plugin removed; SIGNED, CRITICAL 0. Rollback: 78afcc9ef61aa6882c31f8bad4860326be6e1980@sha256:b2e1deecbd49cdc7465fa5ba2823a190ba23f527e8a76369ebafbef2b66b99be
+    tag: "8b490fde6859fc51dc1e693e588755ae26f0bdf7"
+    digest: "sha256:587f9f57105c993c723ab5811ad49853957867d4da44b611d4c711cb90acff3e"
     pullPolicy: IfNotPresent
   # The image runs as `trino` (uid 1000); PSA restricted admits it as is.
   runAsUser: 1000
@@ -1982,10 +1981,9 @@ polaris:
     # SELECT count(*) FROM preuve_polaris = 12, bilan_mensuel_2024 = 144. Rollback: the copy
     # graal/polaris:1.8.0@sha256:532cb22f6ddaf479f0e6b7d50f5561cd4d5c001b4d6c02da984ca9321e8d16c0.
     repository: graal-runtime/polaris
-    # 2026-12-05 (#1008): JDK 21.0.13.1.2 (CVE-2026-114938). runtime-polaris-hxxcm: SIGNED=true, CRITICAL 0.
-    # Rollback: tag 2e40006b…, digest sha256:56243a98406b3414f6d1d95679c3257b484a6f1578941ce2bee074d6e658f13e.
-    tag: "c3086b437ecb3b371549d30f4e851a2c3131b9c6"
-    digest: "sha256:436f29c1fd95ac2185d54dd9b23602f43207bc19e3ebb01b3232b95b4a8ed5ff"
+    # 2026-12-31: brotli4j 1.24.0, httpclient5 5.6.4, kafka-clients 4.2.2; SIGNED, CRITICAL 0. Rollback: c3086b437ecb3b371549d30f4e851a2c3131b9c6@sha256:436f29c1fd95ac2185d54dd9b23602f43207bc19e3ebb01b3232b95b4a8ed5ff
+    tag: "8b490fde6859fc51dc1e693e588755ae26f0bdf7"
+    digest: "sha256:5ba94d68c7502dc3e8ffcf8f59b335aaedcbb5b25fb0bee0ef7cb37bf0d711fb"
     pullPolicy: IfNotPresent
   # The administration tool (realm bootstrap, `bootstrap` initContainer): Harbor copy of
   # docker.io/apache/polaris-admin-tool:1.8.0, SAME
@@ -1996,10 +1994,9 @@ polaris:
   # Rollback: the copy graal/polaris-admin-tool:1.8.0@sha256:5b0a4f3a….
   adminToolImage:
     repository: graal-runtime/polaris-admin-tool
-    # 2026-12-05 (#1008): JDK 21.0.13.1.2. runtime-polaris-admin-tool-wqfnq: SIGNED=true, CRITICAL 0.
-    # Rollback: tag 10e3a301…, digest sha256:ec08112e7f4a590ec7ac89ebece73a94331cd8e48c881a5e4491fd91c07d7cdf.
-    tag: "c3086b437ecb3b371549d30f4e851a2c3131b9c6"
-    digest: "sha256:5c676e41b90956e7ac3e9ed81a3e0b8e70fa16d0227a14f8ba6c06608b5a8b78"
+    # 2026-12-31: brotli4j 1.24.0, httpclient5 5.6.4; SIGNED, CRITICAL 0. Rollback: c3086b437ecb3b371549d30f4e851a2c3131b9c6@sha256:5c676e41b90956e7ac3e9ed81a3e0b8e70fa16d0227a14f8ba6c06608b5a8b78
+    tag: "8b490fde6859fc51dc1e693e588755ae26f0bdf7"
+    digest: "sha256:fed62f48137b5855c7b965c9a78c944e5f4e63453372105544246e83b4160729"
     pullPolicy: IfNotPresent
   # Measured in both images (2026-10-23): uid=10000(polaris) gid=10001(polaris). The server and
   # the tool run with `--read-only --tmpfs /tmp --user 10000:10001`.
