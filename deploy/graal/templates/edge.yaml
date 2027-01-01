@@ -79,6 +79,13 @@ spec:
       terminationGracePeriodSeconds: 60
       securityContext:
         {{- include "graal.podSecurityContext" (dict "ctx" . "uid" (int $e.runAsUser)) | nindent 8 }}
+        {{- if .Values.podSecurity.assignIds }}
+        # When kubelet restarts, it applies the fsGroup to the mounted volume again, under a RUNNING
+        # broker: the Erlang cookie opens to the group, the liveness probe fails, and the container
+        # cannot start again (the init container below only runs with a new pod). With this policy,
+        # kubelet leaves a volume alone once its root has the right group.
+        fsGroupChangePolicy: OnRootMismatch
+        {{- end }}
       initContainers:
         # The guard AND the writing of the definitions: the SAME image, no extra pull.
         - name: edge-definitions
